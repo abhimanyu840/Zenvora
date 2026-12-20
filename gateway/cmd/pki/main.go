@@ -51,8 +51,8 @@ func main() {
 	caTmpl := &x509.Certificate{
 		SerialNumber: caSerial,
 		Subject: pkix.Name{
-			Organization: []string{"Hummingbird Dev"},
-			CommonName:   "Hummingbird Dev Root CA",
+			Organization: []string{"Zenvora Dev"},
+			CommonName:   "Zenvora Dev Root CA",
 		},
 		NotBefore:             now.Add(-5 * time.Minute),
 		NotAfter:              now.Add(365 * 24 * time.Hour),
@@ -85,8 +85,8 @@ func main() {
 	gwTmpl := &x509.Certificate{
 		SerialNumber: gwSerial,
 		Subject: pkix.Name{
-			Organization: []string{"Hummingbird Dev"},
-			CommonName:   "hummingbird-gateway",
+			Organization: []string{"Zenvora Dev"},
+			CommonName:   "zenvora-gateway",
 		},
 		NotBefore:   now.Add(-5 * time.Minute),
 		NotAfter:    now.Add(90 * 24 * time.Hour),
@@ -104,7 +104,7 @@ func main() {
 	}
 
 	// 3. Agent Client Cert (SPIFFE SAN URI, ClientAuth)
-	spiffeURI, err := url.Parse(fmt.Sprintf("spiffe://hummingbird/tenant/%s/host/%s", *tenantID, *hostID))
+	spiffeURI, err := url.Parse(fmt.Sprintf("spiffe://zenvora/tenant/%s/host/%s", *tenantID, *hostID))
 	if err != nil {
 		log.Fatalf("build SPIFFE URI: %v", err)
 	}
@@ -119,7 +119,7 @@ func main() {
 	agentTmpl := &x509.Certificate{
 		SerialNumber: agentSerial,
 		Subject: pkix.Name{
-			Organization: []string{"Hummingbird Dev"},
+			Organization: []string{"Zenvora Dev"},
 			CommonName:   fmt.Sprintf("agent-%s", *hostID),
 		},
 		NotBefore:   now.Add(-5 * time.Minute),

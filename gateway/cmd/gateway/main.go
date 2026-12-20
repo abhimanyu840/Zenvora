@@ -15,64 +15,97 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/config"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/ingest"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/jsoningest"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/live"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/otlp"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/promwrite"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/sink"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/config"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/ingest"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/jsoningest"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/live"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/otlp"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/promwrite"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/sink"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/jackc/pgx/v5/pgxpool"
 	logsv1 "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metricsv1 "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+	tracev1 "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	listenAddr := envOrDefault("HUMMINGBIRD_GATEWAY_LISTEN", "127.0.0.1:9443")
-	otlpGRPCAddr := envOrDefault("HUMMINGBIRD_OTLP_GRPC_LISTEN", "127.0.0.1:4317")
-	otlpHTTPAddr := envOrDefault("HUMMINGBIRD_OTLP_HTTP_LISTEN", "127.0.0.1:4318")
-	otlpTLSEnabled := strings.EqualFold(envOrDefault("HUMMINGBIRD_OTLP_TLS_ENABLED", "false"), "true")
+	profile, err := parseGatewayProfile(os.Getenv("ZENVORA_GATEWAY_PROFILE"))
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+	if isDeprecatedAlias(profile) {
+		log.Printf("DEPRECATION: ZENVORA_GATEWAY_PROFILE=ingest is deprecated; use otlp, promwrite, or json")
+	}
 
-	caPath := envOrDefault("HUMMINGBIRD_TLS_CA", "deploy/certs/ca.crt")
-	certPath := envOrDefault("HUMMINGBIRD_TLS_CERT", "deploy/certs/gateway.crt")
-	keyPath := envOrDefault("HUMMINGBIRD_TLS_KEY", "deploy/certs/gateway.key")
+	lcfg := listenerConfig{
+		listenAddr:        envOrDefault("ZENVORA_GATEWAY_LISTEN", "127.0.0.1:9443"),
+		otlpGRPCAddr:      envOrDefault("ZENVORA_OTLP_GRPC_LISTEN", "127.0.0.1:4317"),
+		otlpHTTPAddr:      envOrDefault("ZENVORA_OTLP_HTTP_LISTEN", "127.0.0.1:4318"),
+		promwriteHTTPAddr: strings.TrimSpace(os.Getenv("ZENVORA_PROMWRITE_HTTP_LISTEN")),
+		jsonHTTPAddr:      strings.TrimSpace(os.Getenv("ZENVORA_JSON_HTTP_LISTEN")),
+		liveHTTPAddr:      strings.TrimSpace(os.Getenv("ZENVORA_LIVE_HTTP_LISTEN")),
+		profile:           profile,
+		otlpTLSEnabled:    strings.EqualFold(envOrDefault("ZENVORA_OTLP_TLS_ENABLED", "false"), "true"),
+	}
+
+	caPath := envOrDefault("ZENVORA_TLS_CA", "deploy/certs/ca.crt")
+	certPath := envOrDefault("ZENVORA_TLS_CERT", "deploy/certs/gateway.crt")
+	keyPath := envOrDefault("ZENVORA_TLS_KEY", "deploy/certs/gateway.key")
 	queueBackend := envOrDefault("QUEUE_BACKEND", "kafka")
-	brokersEnv := envOrDefault("HUMMINGBIRD_KAFKA_BROKERS", "127.0.0.1:9092")
-	kafkaTopic := envOrDefault("HUMMINGBIRD_KAFKA_TOPIC", "hummingbird.metrics.v1")
-	chDSN := envOrDefault("HUMMINGBIRD_CH_DSN", "clickhouse://default:dev_ch_pw@127.0.0.1:9000/hummingbird")
-	pgAppDSN := envOrDefault("HUMMINGBIRD_PG_APP_DSN", "postgresql://hummingbird_app:dev_app_pw@127.0.0.1:5432/hummingbird")
+	brokersEnv := envOrDefault("ZENVORA_KAFKA_BROKERS", "127.0.0.1:9092")
+	kafkaTopic := envOrDefault("ZENVORA_KAFKA_TOPIC", "zenvora.metrics.v1")
+	chDSN := envOrDefault("ZENVORA_CH_DSN", "clickhouse://default:dev_ch_pw@127.0.0.1:9000/zenvora")
+	pgAppDSN := envOrDefault("ZENVORA_PG_APP_DSN", "postgresql://zenvora_app:dev_app_pw@127.0.0.1:5432/zenvora")
 
-	caPEM, err := os.ReadFile(caPath)
-	if err != nil {
-		log.Fatalf("read CA certificate %q: %v", caPath, err)
-	}
-	caPool := x509.NewCertPool()
-	if !caPool.AppendCertsFromPEM(caPEM) {
-		log.Fatalf("parse CA certificate %q: invalid PEM", caPath)
-	}
+	var (
+		tlsCfg        *tls.Config
+		otlpTLSConfig *tls.Config
+	)
+	if lcfg.enableAgent() || lcfg.otlpTLSEnabled {
+		caPEM, err := os.ReadFile(caPath)
+		if err != nil {
+			log.Fatalf("read CA certificate %q: %v", caPath, err)
+		}
+		caPool := x509.NewCertPool()
+		if !caPool.AppendCertsFromPEM(caPEM) {
+			log.Fatalf("parse CA certificate %q: invalid PEM", caPath)
+		}
 
-	serverCert, err := tls.LoadX509KeyPair(certPath, keyPath)
-	if err != nil {
-		log.Fatalf("load gateway TLS keypair (%q, %q): %v", certPath, keyPath, err)
-	}
+		serverCert, err := tls.LoadX509KeyPair(certPath, keyPath)
+		if err != nil {
+			log.Fatalf("load gateway TLS keypair (%q, %q): %v", certPath, keyPath, err)
+		}
 
-	tlsCfg := &tls.Config{
-		Certificates: []tls.Certificate{serverCert},
-		ClientAuth:   tls.RequireAndVerifyClientCert,
-		ClientCAs:    caPool,
-		MinVersion:   tls.VersionTLS12,
+		if lcfg.enableAgent() {
+			tlsCfg = &tls.Config{
+				Certificates: []tls.Certificate{serverCert},
+				ClientAuth:   tls.RequireAndVerifyClientCert,
+				ClientCAs:    caPool,
+				MinVersion:   tls.VersionTLS12,
+			}
+		}
+		if lcfg.otlpTLSEnabled {
+			otlpTLSConfig = &tls.Config{
+				Certificates: []tls.Certificate{serverCert},
+				ClientAuth:   tls.VerifyClientCertIfGiven,
+				ClientCAs:    caPool,
+				MinVersion:   tls.VersionTLS12,
+			}
+		}
 	}
 
 	var tokenVerifier auth.TokenVerifier
 	var pgPool *pgxpool.Pool
-	if pgAppDSN != "" {
+	if pgAppDSN != "" && lcfg.enableAnyPostgres() {
 		var err error
 		pgPool, err = pgxpool.New(ctx, pgAppDSN)
 		if err != nil {
@@ -81,123 +114,240 @@ func main() {
 		defer pgPool.Close()
 		tokenVerifier = auth.NewPostgresTokenVerifier(pgPool)
 	}
-	dualAuth := auth.NewDualAuthenticator(tokenVerifier)
+	dualAuth := auth.NewDualAuthenticator(tokenVerifier, auth.WithCacheTTLFromEnv())
+	agentBudgetLimiter := budget.NewLimiter(budget.AgentFromEnv())
+	httpBudgetLimiter := budget.NewLimiter(budget.FromEnv())
+	otlpMaxBodyBytes := budget.MaxBodyBytesFromEnv("ZENVORA_OTLP_MAX_BODY_BYTES", budget.DefaultMaxBodyBytes)
+	promwriteMaxBodyBytes := budget.MaxBodyBytesFromEnv("ZENVORA_PROMWRITE_MAX_BODY_BYTES", budget.DefaultMaxBodyBytes)
+	jsonMaxBodyBytes := budget.MaxBodyBytesFromEnv("ZENVORA_JSON_MAX_BODY_BYTES", budget.DefaultMaxBodyBytes)
 	var profileResolver jsoningest.ProfileResolver
-	if pgPool != nil {
+	if lcfg.enableJSON() && pgPool != nil {
 		profileResolver = jsoningest.NewPostgresProfileResolver(pgPool)
 	}
 
-	s, err := sink.NewSink(ctx, sink.Config{
-		QueueBackend:  queueBackend,
-		KafkaBrokers:  strings.Split(brokersEnv, ","),
-		KafkaTopic:    kafkaTopic,
-		ClickHouseDSN: chDSN,
-	})
-	if err != nil {
-		log.Fatalf("initialize sink (%s): %v", queueBackend, err)
-	}
-	defer func() {
-		if err := s.Close(); err != nil {
-			log.Printf("close sink error: %v", err)
+	var (
+		s          sink.Sink
+		tappedSink sink.Sink
+	)
+	readyBackend := "none"
+	if lcfg.enableAnySink() {
+		var err error
+		s, err = sink.NewSink(ctx, sink.Config{
+			QueueBackend:  queueBackend,
+			KafkaBrokers:  strings.Split(brokersEnv, ","),
+			KafkaTopic:    kafkaTopic,
+			ClickHouseDSN: chDSN,
+		})
+		if err != nil {
+			log.Fatalf("initialize sink (%s): %v", queueBackend, err)
 		}
-	}()
-
-	liveHub := live.NewHub()
-	if strings.TrimSpace(os.Getenv("HUMMINGBIRD_LIVE_INTERNAL_KEY")) == "" {
-		log.Printf("live hub: HUMMINGBIRD_LIVE_INTERNAL_KEY unset; internal relay path disabled (direct auth required)")
-	}
-	tappedSink := live.NewTapSink(s, liveHub)
-
-	// 1. Existing mTLS gRPC ingest/config server (:9443).
-	lis, err := net.Listen("tcp", listenAddr)
-	if err != nil {
-		log.Fatalf("listen %s: %v", listenAddr, err)
-	}
-	grpcServer := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsCfg)))
-	ingestv1.RegisterIngestServiceServer(grpcServer, ingest.NewServer(tappedSink))
-	ingestv1.RegisterConfigServiceServer(grpcServer, config.NewServer(nil))
-
-	// 2. OTLP gRPC server (:4317), optional TLS/mTLS or plaintext with Bearer auth.
-	otlpLis, err := net.Listen("tcp", otlpGRPCAddr)
-	if err != nil {
-		log.Fatalf("listen OTLP gRPC %s: %v", otlpGRPCAddr, err)
-	}
-	var otlpTLSConfig *tls.Config
-	var otlpGRPCOpts []grpc.ServerOption
-	if otlpTLSEnabled {
-		otlpTLSConfig = &tls.Config{
-			Certificates: []tls.Certificate{serverCert},
-			ClientAuth:   tls.VerifyClientCertIfGiven,
-			ClientCAs:    caPool,
-			MinVersion:   tls.VersionTLS12,
-		}
-		otlpGRPCOpts = append(otlpGRPCOpts, grpc.Creds(credentials.NewTLS(otlpTLSConfig)))
-	}
-	otlpGRPCServer := grpc.NewServer(otlpGRPCOpts...)
-	otlpSrv := otlp.NewServer(dualAuth, tappedSink)
-	metricsv1.RegisterMetricsServiceServer(otlpGRPCServer, otlpSrv.MetricsService())
-	logsv1.RegisterLogsServiceServer(otlpGRPCServer, otlpSrv.LogsService())
-
-	// 3. Combined OTLP HTTP + Prometheus remote-write + Live SSE HTTP server (:4318).
-	httpMux := http.NewServeMux()
-	otlpSrv.RegisterHTTP(httpMux)
-	promHandler := promwrite.NewHandler(dualAuth, tappedSink)
-	promHandler.RegisterHTTP(httpMux)
-	jsonHandler := jsoningest.NewHandler(dualAuth, tappedSink, profileResolver)
-	jsonHandler.RegisterHTTP(httpMux)
-	liveHub.RegisterHTTP(httpMux, dualAuth)
-	httpMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
-
-	httpServer := &http.Server{
-		Addr:              otlpHTTPAddr,
-		Handler:           httpMux,
-		ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig:         otlpTLSConfig,
+		defer func() {
+			if err := s.Close(); err != nil {
+				log.Printf("close sink error: %v", err)
+			}
+		}()
+		readyBackend = queueBackend
 	}
 
-	var wg sync.WaitGroup
-	errCh := make(chan error, 3)
+	liveHub := live.NewHubWithConfig(live.ConfigFromEnv())
+	if lcfg.enableLive() && strings.TrimSpace(os.Getenv("ZENVORA_LIVE_INTERNAL_KEY")) == "" {
+		log.Printf("live hub: ZENVORA_LIVE_INTERNAL_KEY unset; internal relay path disabled (direct auth required)")
+	}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		log.Printf("gateway mTLS gRPC listening on %s (queue_backend=%s)", listenAddr, queueBackend)
-		if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			errCh <- err
+	valkeyAddr := live.ResolveValkeyAddrFromEnv()
+	valkeyPassword := os.Getenv("ZENVORA_VALKEY_PASSWORD")
+	var (
+		valkeyPub *live.ValkeyPublisher
+		valkeySub *live.ValkeySubscriber
+	)
+	if profile != ProfileAll && valkeyAddr != "" {
+		if lcfg.enableAnySink() {
+			valkeyPub = live.NewValkeyPublisher(valkeyAddr, valkeyPassword)
+			defer func() {
+				_ = valkeyPub.Close()
+			}()
+			tappedSink = live.NewRelayTapSink(s, valkeyPub)
+			log.Printf("live relay: publishing samples to valkey %s (profile=%s)", valkeyAddr, profile)
 		}
-	}()
+		if profile == ProfileLive {
+			valkeySub = live.NewValkeySubscriber(valkeyAddr, valkeyPassword, func(evt live.SampleEvent) {
+				ts, parseErr := time.Parse(time.RFC3339Nano, evt.Timestamp)
+				if parseErr != nil {
+					ts = time.Now().UTC()
+				}
+				liveHub.PublishEnvelope(&ingestv1.Envelope{
+					TenantId: evt.TenantID,
+					HostId:   evt.HostID,
+					Payload: &ingestv1.Envelope_Metrics{
+						Metrics: &ingestv1.MetricBatch{
+							Samples: []*ingestv1.MetricSample{{
+								MetricName: evt.MetricName,
+								Unit:       evt.Unit,
+								Value:      evt.Value,
+								Timestamp:  timestamppb.New(ts),
+							}},
+						},
+					},
+				})
+			})
+			valkeySub.Start(ctx)
+			log.Printf("live relay: subscribed to %s on valkey %s (profile=%s)", live.ValkeyChannelPattern, valkeyAddr, profile)
+		}
+	} else if lcfg.enableAnySink() {
+		tappedSink = live.NewTapSink(s, liveHub)
+	} else if profile == ProfileLive {
+		log.Printf("live relay: ZENVORA_VALKEY_ADDR/ZENVORA_VALKEY_URL unset; cross-pod sample relay inactive (profile=live)")
+	}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		log.Printf("gateway OTLP gRPC listening on %s (tls=%t)", otlpGRPCAddr, otlpTLSEnabled)
-		if err := otlpGRPCServer.Serve(otlpLis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			errCh <- err
+	metrics := newGatewayMetrics()
+	metrics.SetLiveStatsProvider(liveHub.Stats)
+	rejectLogger := newThrottledRejectLogger(defaultRejectLogInterval)
+	grpcRejectCB := makeBudgetRejectCallback(metrics, rejectLogger, true)
+	httpRejectCB := makeBudgetRejectCallback(metrics, rejectLogger, false)
+	healthAddr := envOrDefault("ZENVORA_HEALTH_LISTEN", ":8081")
+	readyFn := func() (bool, string) {
+		if lcfg.enableAnySink() && s == nil {
+			return false, readyBackend
 		}
-	}()
+		if pgPool != nil {
+			pingCtx, pingCancel := context.WithTimeout(ctx, 2*time.Second)
+			defer pingCancel()
+			if err := pgPool.Ping(pingCtx); err != nil {
+				return false, readyBackend
+			}
+		}
+		if profile == ProfileLive && valkeySub != nil && !valkeySub.Connected() {
+			return false, "valkey"
+		}
+		if profile == ProfileLive && valkeySub != nil {
+			return true, "valkey"
+		}
+		return true, readyBackend
+	}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		log.Printf("gateway OTLP HTTP + Prometheus remote-write listening on %s (tls=%t)", otlpHTTPAddr, otlpTLSEnabled)
-		var serveErr error
-		if otlpTLSEnabled {
-			serveErr = httpServer.ListenAndServeTLS("", "")
-		} else {
-			serveErr = httpServer.ListenAndServe()
+	var (
+		grpcServers []*grpc.Server
+		httpServers []*http.Server
+		wg          sync.WaitGroup
+		errCh       = make(chan error, 8)
+	)
+
+	startHTTP := func(srv *http.Server, label string) {
+		httpServers = append(httpServers, srv)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			log.Printf("%s listening on %s (tls=%t, profile=%s)", label, srv.Addr, lcfg.otlpTLSEnabled, lcfg.profile)
+			var serveErr error
+			if lcfg.otlpTLSEnabled {
+				serveErr = srv.ListenAndServeTLS("", "")
+			} else {
+				serveErr = srv.ListenAndServe()
+			}
+			if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				errCh <- serveErr
+			}
+		}()
+	}
+
+	// 1. Native agent mTLS gRPC ingest/config server (:9443).
+	if lcfg.enableAgent() {
+		lis, err := net.Listen("tcp", lcfg.listenAddr)
+		if err != nil {
+			log.Fatalf("listen %s: %v", lcfg.listenAddr, err)
 		}
-		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			errCh <- serveErr
+		grpcServer := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsCfg)))
+		agentSrv := ingest.NewServer(tappedSink)
+		agentSrv.SetBudgetLimiter(agentBudgetLimiter)
+		agentSrv.SetRejectCallback(grpcRejectCB)
+		ingestv1.RegisterIngestServiceServer(grpcServer, agentSrv)
+		ingestv1.RegisterConfigServiceServer(grpcServer, config.NewServer(nil))
+		grpcServers = append(grpcServers, grpcServer)
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			log.Printf("gateway mTLS gRPC listening on %s (queue_backend=%s, profile=%s)", lcfg.listenAddr, queueBackend, lcfg.profile)
+			if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+				errCh <- err
+			}
+		}()
+	}
+
+	// 2. OTLP gRPC (:4317) + per-profile HTTP ingest/live surfaces.
+	var (
+		otlpSrv     *otlp.Server
+		promHandler *promwrite.Handler
+		jsonHandler *jsoningest.Handler
+	)
+	if lcfg.enableOTLP() {
+		otlpLis, err := net.Listen("tcp", lcfg.otlpGRPCAddr)
+		if err != nil {
+			log.Fatalf("listen OTLP gRPC %s: %v", lcfg.otlpGRPCAddr, err)
 		}
-	}()
+		var otlpGRPCOpts []grpc.ServerOption
+		if otlpTLSConfig != nil {
+			otlpGRPCOpts = append(otlpGRPCOpts, grpc.Creds(credentials.NewTLS(otlpTLSConfig)))
+		}
+		otlpGRPCServer := grpc.NewServer(otlpGRPCOpts...)
+		otlpSrv = otlp.NewServer(dualAuth, tappedSink)
+		otlpSrv.SetBudgetLimiter(httpBudgetLimiter)
+		otlpSrv.SetMaxBodyBytes(otlpMaxBodyBytes)
+		otlpSrv.SetRejectCallback(httpRejectCB)
+		otlpSrv.SetGRPCRejectCallback(grpcRejectCB)
+		metricsv1.RegisterMetricsServiceServer(otlpGRPCServer, otlpSrv.MetricsService())
+		logsv1.RegisterLogsServiceServer(otlpGRPCServer, otlpSrv.LogsService())
+		tracev1.RegisterTraceServiceServer(otlpGRPCServer, otlpSrv.TracesService())
+		grpcServers = append(grpcServers, otlpGRPCServer)
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			log.Printf("gateway OTLP gRPC listening on %s (tls=%t, profile=%s)", lcfg.otlpGRPCAddr, lcfg.otlpTLSEnabled, lcfg.profile)
+			if err := otlpGRPCServer.Serve(otlpLis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+				errCh <- err
+			}
+		}()
+	}
+	if lcfg.enablePromWrite() {
+		promHandler = promwrite.NewHandler(dualAuth, tappedSink)
+		promHandler.SetBudgetLimiter(httpBudgetLimiter)
+		promHandler.SetMaxCompressedBytes(promwriteMaxBodyBytes)
+		promHandler.SetRejectCallback(httpRejectCB)
+	}
+	if lcfg.enableJSON() {
+		jsonHandler = jsoningest.NewHandler(dualAuth, tappedSink, profileResolver)
+		jsonHandler.SetBudgetLimiter(httpBudgetLimiter)
+		jsonHandler.SetMaxBodyBytes(jsonMaxBodyBytes)
+		jsonHandler.SetRejectCallback(httpRejectCB)
+	}
+
+	for _, spec := range buildHTTPListenerSpecs(lcfg, otlpSrv, promHandler, jsonHandler, liveHub, dualAuth, readyFn, metrics) {
+		startHTTP(&http.Server{
+			Addr:              spec.addr,
+			Handler:           instrumentHTTPHandler(metrics, spec.mux),
+			ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig:         otlpTLSConfig,
+		}, spec.label)
+	}
+
+	// 4. Dedicated Health & Prometheus /metrics HTTP surface (:8081 by default).
+	if !strings.EqualFold(healthAddr, "off") {
+		healthSrv := &http.Server{
+			Addr:              healthAddr,
+			Handler:           buildHealthMux(readyFn, metrics),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		httpServers = append(httpServers, healthSrv)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			log.Printf("gateway health/metrics HTTP listening on %s (profile=%s)", healthSrv.Addr, lcfg.profile)
+			if serveErr := healthSrv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				errCh <- serveErr
+			}
+		}()
+	}
 
 	select {
 	case <-ctx.Done():
@@ -207,12 +357,12 @@ func main() {
 		cancel()
 	}
 
-	grpcServer.GracefulStop()
-	otlpGRPCServer.GracefulStop()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		log.Printf("http server shutdown error: %v", err)
+	cancel()
+	shutdownServers(shutdownCtx, grpcServers, httpServers)
+	if valkeySub != nil {
+		valkeySub.Wait()
 	}
 	wg.Wait()
 }

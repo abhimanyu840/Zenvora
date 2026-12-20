@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/golang/snappy"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -221,4 +222,75 @@ func TestPromWriteHandler(t *testing.T) {
 			t.Fatalf("expected 413, got %d", w.Code)
 		}
 	})
+}
+
+func TestPromWriteDefaultsAndRejectCallbacks(t *testing.T) {
+	if DefaultMaxCompressedBytes != 16<<20 {
+		t.Fatalf("DefaultMaxCompressedBytes = %d, want %d (16 MiB)", DefaultMaxCompressedBytes, 16<<20)
+	}
+	if DefaultMaxDecompressedBytes != 64<<20 {
+		t.Fatalf("DefaultMaxDecompressedBytes = %d, want %d (64 MiB bomb guard)", DefaultMaxDecompressedBytes, 64<<20)
+	}
+
+	realTenant := uuid.New().String()
+	token := "prom_cb_token"
+	verifier := &stubVerifier{
+		tokens: map[string]string{sha256Hex(token): realTenant},
+	}
+	h := NewHandler(auth.NewDualAuthenticator(verifier), &recordingSink{})
+	h.SetMaxCompressedBytes(64)
+	h.SetMaxCompressedBytes(-1) // ignored
+
+	type rejectEvent struct {
+		profile  string
+		reason   budget.RejectReason
+		tenantID string
+	}
+	var events []rejectEvent
+	h.SetRejectCallback(func(profile string, reason budget.RejectReason, tenantID string) {
+		events = append(events, rejectEvent{profile: profile, reason: reason, tenantID: tenantID})
+	})
+
+	mux := http.NewServeMux()
+	h.RegisterHTTP(mux)
+
+	req413 := httptest.NewRequest(http.MethodPost, "/api/v1/write", bytes.NewReader(bytes.Repeat([]byte("a"), 128)))
+	req413.Header.Set("Authorization", "Bearer "+token)
+	w413 := httptest.NewRecorder()
+	mux.ServeHTTP(w413, req413)
+	if w413.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413, got %d", w413.Code)
+	}
+	if len(events) != 1 || events[0].profile != "promwrite" || events[0].reason != budget.ReasonBodySize || events[0].tenantID != realTenant {
+		t.Fatalf("unexpected body_size reject event: %+v", events)
+	}
+
+	// Budget exhaustion -> 429 + ReasonRPS.
+	h.SetMaxCompressedBytes(16 << 20)
+	h.SetBudgetLimiter(budget.NewLimiter(budget.Config{
+		RequestsPerSecond: 1,
+		Burst:             1,
+		MaxInFlight:       4,
+		RetryAfterSeconds: 1,
+	}))
+	compressed := snappy.Encode(nil, encodeTestWriteRequest(nil))
+
+	r1 := httptest.NewRequest(http.MethodPost, "/api/v1/write", bytes.NewReader(compressed))
+	r1.Header.Set("Authorization", "Bearer "+token)
+	w1 := httptest.NewRecorder()
+	mux.ServeHTTP(w1, r1)
+	if w1.Code != http.StatusNoContent {
+		t.Fatalf("first request expected 204, got %d", w1.Code)
+	}
+
+	r2 := httptest.NewRequest(http.MethodPost, "/api/v1/write", bytes.NewReader(compressed))
+	r2.Header.Set("Authorization", "Bearer "+token)
+	w2 := httptest.NewRecorder()
+	mux.ServeHTTP(w2, r2)
+	if w2.Code != http.StatusTooManyRequests {
+		t.Fatalf("second request expected 429, got %d", w2.Code)
+	}
+	if len(events) != 2 || events[1].profile != "promwrite" || events[1].reason != budget.ReasonRPS {
+		t.Fatalf("unexpected rps reject events: %+v", events)
+	}
 }

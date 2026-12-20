@@ -102,7 +102,7 @@ func TestDualAuthenticatorHTTP(t *testing.T) {
 	auth := NewDualAuthenticator(verifier, WithCacheConfig(60*time.Second, 2))
 
 	t.Run("accepts valid mTLS SPIFFE SAN without Bearer", func(t *testing.T) {
-		cert := makeTestCertWithSAN(t, "spiffe://hummingbird/tenant/"+tenantA+"/host/web-01")
+		cert := makeTestCertWithSAN(t, "spiffe://zenvora/tenant/"+tenantA+"/host/web-01")
 		req := httptest.NewRequest(http.MethodPost, "/v1/metrics", nil)
 		req.TLS = &tls.ConnectionState{
 			VerifiedChains: [][]*x509.Certificate{{cert}},
@@ -219,7 +219,7 @@ func TestDualAuthenticatorGRPC(t *testing.T) {
 	auth := NewDualAuthenticator(verifier)
 
 	t.Run("accepts mTLS peer in gRPC context", func(t *testing.T) {
-		cert := makeTestCertWithSAN(t, "spiffe://hummingbird/tenant/"+tenantA+"/host/db-01")
+		cert := makeTestCertWithSAN(t, "spiffe://zenvora/tenant/"+tenantA+"/host/db-01")
 		ctx := peer.NewContext(context.Background(), &peer.Peer{
 			AuthInfo: credentials.TLSInfo{
 				State: tls.ConnectionState{
@@ -257,4 +257,193 @@ func TestDualAuthenticatorGRPC(t *testing.T) {
 			t.Fatalf("expected codes.Unauthenticated, got %v", err)
 		}
 	})
+}
+
+func TestWithCacheTTLFromEnv(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want time.Duration
+	}{
+		{"unset defaults to 60s", "", 60 * time.Second},
+		{"whitespace defaults to 60s", "   ", 60 * time.Second},
+		{"invalid defaults to 60s", "notanint", 60 * time.Second},
+		{"below min clamps to 1s", "0", 1 * time.Second},
+		{"negative clamps to 1s", "-5", 1 * time.Second},
+		{"valid 5s", "5", 5 * time.Second},
+		{"valid 120s", "120", 120 * time.Second},
+		{"above max clamps to 300s", "999", 300 * time.Second},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tokenCacheTTLEnvVar, tc.raw)
+			a := NewDualAuthenticator(nil, WithCacheTTLFromEnv())
+			if a.ttl != tc.want {
+				t.Fatalf("got ttl=%v, want %v", a.ttl, tc.want)
+			}
+		})
+	}
+}
+
+func TestAuthenticateHTTPNoCache_BypassesPositiveCacheAndEvicts(t *testing.T) {
+	tenantA := uuid.New().String()
+	tok := "hb_live_revoke_me"
+	tokHash := sha256Hex(tok)
+
+	verifier := &mockTokenVerifier{
+		tokens: map[string]struct {
+			tenantID  string
+			expiresAt time.Time
+		}{
+			tokHash: {
+				tenantID:  tenantA,
+				expiresAt: time.Now().Add(time.Hour),
+			},
+		},
+	}
+	a := NewDualAuthenticator(verifier, WithCacheConfig(60*time.Second, 16))
+
+	// Populate positive cache via AuthenticateHTTP.
+	req := httptest.NewRequest(http.MethodGet, "/v1/live/stream", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	id, err := a.AuthenticateHTTP(req)
+	if err != nil {
+		t.Fatalf("initial AuthenticateHTTP failed: %v", err)
+	}
+	if id.TenantID != tenantA || id.Method != "bearer" {
+		t.Fatalf("unexpected identity: %+v", id)
+	}
+	if got := a.cacheLen(); got != 1 {
+		t.Fatalf("expected cacheLen=1 after AuthenticateHTTP, got %d", got)
+	}
+	if got := verifier.calls.Load(); got != 1 {
+		t.Fatalf("expected 1 verifier call, got %d", got)
+	}
+
+	// Revoke token in backing store.
+	delete(verifier.tokens, tokHash)
+
+	// Cached AuthenticateHTTP still hits cache before NoCache check.
+	if _, err := a.AuthenticateHTTP(req); err != nil {
+		t.Fatalf("expected cached hit before eviction, got %v", err)
+	}
+	if got := verifier.calls.Load(); got != 1 {
+		t.Fatalf("expected cached hit not to call verifier, got %d calls", got)
+	}
+
+	// AuthenticateHTTPNoCache must bypass cache, fail closed, and evict entry.
+	if _, err := a.AuthenticateHTTPNoCache(req); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("expected ErrUnauthenticated from AuthenticateHTTPNoCache, got %v", err)
+	}
+	if got := verifier.calls.Load(); got != 2 {
+		t.Fatalf("expected AuthenticateHTTPNoCache to hit verifier (calls=2), got %d", got)
+	}
+	if got := a.cacheLen(); got != 0 {
+		t.Fatalf("expected revoked token evicted (cacheLen=0), got %d", got)
+	}
+
+	// Subsequent AuthenticateHTTP must now also fail closed.
+	if _, err := a.AuthenticateHTTP(req); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("expected ErrUnauthenticated after eviction, got %v", err)
+	}
+	if got := verifier.calls.Load(); got != 3 {
+		t.Fatalf("expected 3rd verifier call after eviction, got %d", got)
+	}
+
+	// Also verify expired-on-recheck evicts and fails closed.
+	verifier.tokens[tokHash] = struct {
+		tenantID  string
+		expiresAt time.Time
+	}{
+		tenantID:  tenantA,
+		expiresAt: time.Now().Add(time.Hour),
+	}
+	if _, err := a.AuthenticateHTTP(req); err != nil {
+		t.Fatalf("re-populate cache failed: %v", err)
+	}
+	if got := a.cacheLen(); got != 1 {
+		t.Fatalf("expected cacheLen=1 after re-populate, got %d", got)
+	}
+	verifier.tokens[tokHash] = struct {
+		tenantID  string
+		expiresAt time.Time
+	}{
+		tenantID:  tenantA,
+		expiresAt: time.Now().Add(-time.Second),
+	}
+	if _, err := a.AuthenticateHTTPNoCache(req); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("expected ErrUnauthenticated for expired token on recheck, got %v", err)
+	}
+	if got := a.cacheLen(); got != 0 {
+		t.Fatalf("expected expired token evicted (cacheLen=0), got %d", got)
+	}
+}
+
+func TestAuthenticateHTTPNoCache_BackendErrorFailsClosedAndEvicts(t *testing.T) {
+	tenantA := uuid.New().String()
+	tok := "hb_live_backend_err"
+	tokHash := sha256Hex(tok)
+
+	verifier := &mockTokenVerifier{
+		tokens: map[string]struct {
+			tenantID  string
+			expiresAt time.Time
+		}{
+			tokHash: {
+				tenantID:  tenantA,
+				expiresAt: time.Now().Add(time.Hour),
+			},
+		},
+	}
+	a := NewDualAuthenticator(verifier, WithCacheConfig(60*time.Second, 16))
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/live/stream", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	if _, err := a.AuthenticateHTTP(req); err != nil {
+		t.Fatalf("initial auth failed: %v", err)
+	}
+	if got := a.cacheLen(); got != 1 {
+		t.Fatalf("expected cacheLen=1, got %d", got)
+	}
+
+	verifier.err = errors.New("postgres unreachable")
+	if _, err := a.AuthenticateHTTPNoCache(req); !errors.Is(err, ErrAuthBackend) {
+		t.Fatalf("expected ErrAuthBackend, got %v", err)
+	}
+	if got := a.cacheLen(); got != 0 {
+		t.Fatalf("expected cache entry evicted on backend error, got %d", got)
+	}
+
+	// Nil verifier + bypassCache must also evict and fail closed.
+	a.verifier = nil
+	a.putCache(tokHash, tenantA, time.Now().Add(time.Hour), time.Now())
+	if _, err := a.AuthenticateHTTPNoCache(req); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("expected ErrUnauthenticated with nil verifier, got %v", err)
+	}
+	if got := a.cacheLen(); got != 0 {
+		t.Fatalf("expected cache entry evicted with nil verifier, got %d", got)
+	}
+}
+
+func TestAuthenticateHTTPNoCache_PreservesMTLSSpiffe(t *testing.T) {
+	tenantA := uuid.New().String()
+	verifier := &mockTokenVerifier{}
+	a := NewDualAuthenticator(verifier)
+
+	cert := makeTestCertWithSAN(t, "spiffe://zenvora/tenant/"+tenantA+"/host/web-02")
+	req := httptest.NewRequest(http.MethodGet, "/v1/live/stream", nil)
+	req.TLS = &tls.ConnectionState{
+		VerifiedChains: [][]*x509.Certificate{{cert}},
+	}
+
+	id, err := a.AuthenticateHTTPNoCache(req)
+	if err != nil {
+		t.Fatalf("expected nil error for valid mTLS SAN, got %v", err)
+	}
+	if id.TenantID != tenantA || id.HostID != "web-02" || id.Method != "mtls" {
+		t.Fatalf("unexpected identity: %+v", id)
+	}
+	if got := verifier.calls.Load(); got != 0 {
+		t.Fatalf("expected 0 token verifier calls for mTLS, got %d", got)
+	}
 }

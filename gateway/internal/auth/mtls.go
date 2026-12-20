@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -15,10 +15,10 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const spiffeHost = "hummingbird"
+const spiffeHost = "zenvora"
 
 // ParseSpiffeSAN extracts and validates tenant_id and host_id from a client
-// certificate's SPIFFE SAN URI: spiffe://hummingbird/tenant/<uuid>/host/<host_id>.
+// certificate's SPIFFE SAN URI: spiffe://zenvora/tenant/<uuid>/host/<host_id>.
 func ParseSpiffeSAN(cert *x509.Certificate) (tenantID string, hostID string, err error) {
 	if cert == nil {
 		return "", "", errors.New("nil client certificate")
@@ -30,7 +30,7 @@ func ParseSpiffeSAN(cert *x509.Certificate) (tenantID string, hostID string, err
 			continue
 		}
 		if matched {
-			return "", "", errors.New("multiple hummingbird SPIFFE SAN URIs in certificate")
+			return "", "", errors.New("multiple zenvora SPIFFE SAN URIs in certificate")
 		}
 		parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
 		if len(parts) != 4 || parts[0] != "tenant" || parts[2] != "host" {
@@ -49,7 +49,7 @@ func ParseSpiffeSAN(cert *x509.Certificate) (tenantID string, hostID string, err
 	}
 
 	if !matched {
-		return "", "", errors.New("missing spiffe://hummingbird/tenant/<uuid>/host/<host_id> SAN URI")
+		return "", "", errors.New("missing spiffe://zenvora/tenant/<uuid>/host/<host_id> SAN URI")
 	}
 	return tenantID, hostID, nil
 }

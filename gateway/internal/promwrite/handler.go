@@ -9,17 +9,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/sink"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/sink"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/golang/snappy"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
-	// DefaultMaxCompressedBytes caps compressed remote-write HTTP bodies at 32 MiB.
-	DefaultMaxCompressedBytes int64 = 32 << 20
+	// DefaultMaxCompressedBytes caps compressed remote-write HTTP bodies at 16 MiB.
+	DefaultMaxCompressedBytes int64 = 16 << 20
 	// DefaultMaxDecompressedBytes caps Snappy-decompressed payloads at 64 MiB.
 	DefaultMaxDecompressedBytes int64 = 64 << 20
 
@@ -30,6 +31,8 @@ const (
 type Handler struct {
 	auth                 *auth.DualAuthenticator
 	sink                 sink.Sink
+	budget               *budget.Limiter
+	onReject             budget.RejectFunc
 	maxCompressedBytes   int64
 	maxDecompressedBytes int64
 }
@@ -41,6 +44,31 @@ func NewHandler(authenticator *auth.DualAuthenticator, s sink.Sink) *Handler {
 		sink:                 s,
 		maxCompressedBytes:   DefaultMaxCompressedBytes,
 		maxDecompressedBytes: DefaultMaxDecompressedBytes,
+	}
+}
+
+// SetBudgetLimiter attaches an optional per-tenant rate/concurrency limiter
+// evaluated post-authentication using Identity.TenantID.
+func (h *Handler) SetBudgetLimiter(l *budget.Limiter) {
+	h.budget = l
+}
+
+// SetMaxCompressedBytes overrides the maximum allowed compressed HTTP body size in bytes.
+// Non-positive values are ignored.
+func (h *Handler) SetMaxCompressedBytes(n int64) {
+	if n > 0 {
+		h.maxCompressedBytes = n
+	}
+}
+
+// SetRejectCallback attaches an optional callback notified on budget and body-size rejections.
+func (h *Handler) SetRejectCallback(fn budget.RejectFunc) {
+	h.onReject = fn
+}
+
+func (h *Handler) recordReject(reason budget.RejectReason, tenantID string) {
+	if h.onReject != nil {
+		h.onReject("promwrite", reason, tenantID)
 	}
 }
 
@@ -61,6 +89,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication error", http.StatusInternalServerError)
 		return
 	}
+	if h.budget != nil {
+		release, ok, retryAfter, reason := h.budget.AcquireWithReason(id.TenantID)
+		if !ok {
+			h.recordReject(reason, id.TenantID)
+			budget.WriteHTTPTooManyRequests(w, retryAfter)
+			return
+		}
+		defer release()
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -80,6 +117,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
+			h.recordReject(budget.ReasonBodySize, id.TenantID)
 			http.Error(w, "compressed request body too large", http.StatusRequestEntityTooLarge)
 			return
 		}

@@ -1,12 +1,12 @@
-module github.com/abhimanyu840/HummingBird/mapper
+module github.com/abhimanyu840/Zenvora/mapper
 
 go 1.26.0
 
-replace github.com/abhimanyu840/HummingBird/proto/gen/go => ../proto/gen/go
+replace github.com/abhimanyu840/Zenvora/proto/gen/go => ../proto/gen/go
 
 require (
 	cel.dev/cel-go v0.33.4
-	github.com/abhimanyu840/HummingBird/proto/gen/go v0.0.0
+	github.com/abhimanyu840/Zenvora/proto/gen/go v0.0.0
 	github.com/tidwall/gjson v1.21.2
 	google.golang.org/protobuf v1.36.12
 )

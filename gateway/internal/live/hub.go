@@ -8,19 +8,120 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/sink"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/sink"
+	"github.com/abhimanyu840/Zenvora/storage/writer"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 )
 
 const (
-	defaultSubscriberBuffer = 64
-	keepaliveInterval       = 15 * time.Second
+	defaultSubscriberBuffer    = 64
+	defaultMaxConsecDrops      = 100
+	defaultMaxConnsPerTenant   = 100
+	defaultMaxConnsTotal       = 2000
+	defaultAuthRecheckInterval = 5 * time.Minute
+	defaultMaxStreamDuration   = 30 * time.Minute
+	authRecheckTimeout         = 5 * time.Second
+	keepaliveInterval          = 15 * time.Second
+	capRetryAfterSeconds       = 5
 )
+
+type capRejectScope int
+
+const (
+	rejectNone capRejectScope = iota
+	rejectEmptyTenant
+	rejectTenantCap
+	rejectGlobalCap
+)
+
+// Config configures Hub buffering, connection caps, and auth/lifetime bounds.
+type Config struct {
+	SubBuffer           int
+	MaxConsecDrops      int
+	MaxConnsPerTenant   int
+	MaxConnsTotal       int
+	AuthRecheckInterval time.Duration
+	MaxStreamDuration   time.Duration
+	InternalKey         string
+}
+
+// ConfigFromEnv reads ZENVORA_LIVE_* settings with safe production defaults.
+func ConfigFromEnv() Config {
+	return normalizeConfig(Config{
+		SubBuffer:           envIntOrDefault("ZENVORA_LIVE_SUB_BUFFER", defaultSubscriberBuffer),
+		MaxConsecDrops:      envIntOrDefault("ZENVORA_LIVE_MAX_CONSEC_DROPS", defaultMaxConsecDrops),
+		MaxConnsPerTenant:   envIntOrDefault("ZENVORA_LIVE_MAX_CONNS_PER_TENANT", defaultMaxConnsPerTenant),
+		MaxConnsTotal:       envIntOrDefault("ZENVORA_LIVE_MAX_CONNS_TOTAL", defaultMaxConnsTotal),
+		AuthRecheckInterval: envDurationOrDefault("ZENVORA_LIVE_AUTH_RECHECK_INTERVAL", defaultAuthRecheckInterval),
+		MaxStreamDuration:   envDurationOrDefault("ZENVORA_LIVE_MAX_STREAM_DURATION", defaultMaxStreamDuration),
+		InternalKey:         strings.TrimSpace(os.Getenv("ZENVORA_LIVE_INTERNAL_KEY")),
+	})
+}
+
+func normalizeConfig(cfg Config) Config {
+	if cfg.SubBuffer <= 0 {
+		cfg.SubBuffer = defaultSubscriberBuffer
+	}
+	if cfg.MaxConsecDrops <= 0 {
+		cfg.MaxConsecDrops = defaultMaxConsecDrops
+	}
+	if cfg.MaxConnsPerTenant <= 0 {
+		cfg.MaxConnsPerTenant = defaultMaxConnsPerTenant
+	}
+	if cfg.MaxConnsTotal <= 0 {
+		cfg.MaxConnsTotal = defaultMaxConnsTotal
+	}
+	if cfg.AuthRecheckInterval <= 0 {
+		cfg.AuthRecheckInterval = defaultAuthRecheckInterval
+	}
+	if cfg.MaxStreamDuration <= 0 {
+		cfg.MaxStreamDuration = defaultMaxStreamDuration
+	}
+	cfg.InternalKey = strings.TrimSpace(cfg.InternalKey)
+	return cfg
+}
+
+func envIntOrDefault(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
+
+func envDurationOrDefault(key string, fallback time.Duration) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return fallback
+	}
+	return d
+}
+
+// Stats holds aggregate, tenant-free live hub telemetry for /metrics.
+type Stats struct {
+	Connections         int
+	TenantCapRejects    uint64
+	GlobalCapRejects    uint64
+	DroppedSamples      uint64
+	OverflowDisconnects uint64
+	AuthDisconnects     uint64
+}
 
 // SampleEvent matches the JSON payload consumed by the UI MetricPoint SSE parser.
 type SampleEvent struct {
@@ -33,57 +134,141 @@ type SampleEvent struct {
 }
 
 type subscriber struct {
-	tenantID   string
-	hostID     string
-	metricName string
-	ch         chan SampleEvent
+	tenantID     string
+	hostID       string
+	metricName   string
+	ch           chan SampleEvent
+	overflowCh   chan struct{}
+	overflowOnce sync.Once
+	pendingDrops atomic.Uint64
+	consecDrops  atomic.Uint64
 }
 
-// Hub fans out live metric samples to SSE subscribers without blocking ingest.
+// Hub fans out live metric samples to SSE subscribers indexed by tenantID
+// without blocking ingest, with bounded buffers, connection caps, periodic
+// cache-bypassing auth re-checks, and hard maximum stream lifetimes.
 type Hub struct {
-	mu          sync.RWMutex
-	subscribers map[*subscriber]struct{}
-	internalKey string
+	cfg Config
+
+	mu         sync.RWMutex
+	byTenant   map[string]map[*subscriber]struct{}
+	totalConns int
+
+	tenantCapRejects         atomic.Uint64
+	globalCapRejects         atomic.Uint64
+	dropsTotal               atomic.Uint64
+	overflowDisconnectsTotal atomic.Uint64
+	authDisconnectsTotal     atomic.Uint64
 }
 
-// NewHub creates a live telemetry broadcast hub.
+// NewHub creates a live telemetry broadcast hub using ConfigFromEnv().
 func NewHub() *Hub {
+	return NewHubWithConfig(ConfigFromEnv())
+}
+
+// NewHubWithConfig creates a live telemetry broadcast hub with normalized cfg.
+func NewHubWithConfig(cfg Config) *Hub {
 	return &Hub{
-		subscribers: make(map[*subscriber]struct{}),
-		internalKey: strings.TrimSpace(os.Getenv("HUMMINGBIRD_LIVE_INTERNAL_KEY")),
+		cfg:      normalizeConfig(cfg),
+		byTenant: make(map[string]map[*subscriber]struct{}),
 	}
 }
 
 // NewHubWithInternalKey creates a live hub with an explicit internal proxy key (for tests/config).
 func NewHubWithInternalKey(internalKey string) *Hub {
-	return &Hub{
-		subscribers: make(map[*subscriber]struct{}),
-		internalKey: strings.TrimSpace(internalKey),
+	return NewHubWithConfig(Config{
+		InternalKey: strings.TrimSpace(internalKey),
+	})
+}
+
+// ConnectionCount returns the current number of active SSE subscribers.
+func (h *Hub) ConnectionCount() int {
+	if h == nil {
+		return 0
+	}
+	h.mu.RLock()
+	n := h.totalConns
+	h.mu.RUnlock()
+	return n
+}
+
+// Stats returns aggregate live hub counters and active connection gauge.
+func (h *Hub) Stats() Stats {
+	if h == nil {
+		return Stats{}
+	}
+	return Stats{
+		Connections:         h.ConnectionCount(),
+		TenantCapRejects:    h.tenantCapRejects.Load(),
+		GlobalCapRejects:    h.globalCapRejects.Load(),
+		DroppedSamples:      h.dropsTotal.Load(),
+		OverflowDisconnects: h.overflowDisconnectsTotal.Load(),
+		AuthDisconnects:     h.authDisconnectsTotal.Load(),
 	}
 }
 
-func (h *Hub) subscribe(tenantID, hostID, metricName string) *subscriber {
+func (h *Hub) trySubscribe(tenantID, hostID, metricName string) (*subscriber, capRejectScope) {
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return nil, rejectEmptyTenant
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.totalConns >= h.cfg.MaxConnsTotal {
+		h.globalCapRejects.Add(1)
+		return nil, rejectGlobalCap
+	}
+	tenantSubs := h.byTenant[tenantID]
+	if len(tenantSubs) >= h.cfg.MaxConnsPerTenant {
+		h.tenantCapRejects.Add(1)
+		return nil, rejectTenantCap
+	}
+
 	sub := &subscriber{
-		tenantID:   strings.TrimSpace(tenantID),
+		tenantID:   tenantID,
 		hostID:     strings.TrimSpace(hostID),
 		metricName: strings.TrimSpace(metricName),
-		ch:         make(chan SampleEvent, defaultSubscriberBuffer),
+		ch:         make(chan SampleEvent, h.cfg.SubBuffer),
+		overflowCh: make(chan struct{}),
 	}
-	h.mu.Lock()
-	h.subscribers[sub] = struct{}{}
-	h.mu.Unlock()
-	return sub
+	if tenantSubs == nil {
+		tenantSubs = make(map[*subscriber]struct{})
+		h.byTenant[tenantID] = tenantSubs
+	}
+	tenantSubs[sub] = struct{}{}
+	h.totalConns++
+	return sub, rejectNone
 }
 
 func (h *Hub) unsubscribe(sub *subscriber) {
+	if h == nil || sub == nil {
+		return
+	}
 	h.mu.Lock()
-	delete(h.subscribers, sub)
+	if tenantSubs, ok := h.byTenant[sub.tenantID]; ok {
+		if _, exists := tenantSubs[sub]; exists {
+			delete(tenantSubs, sub)
+			h.totalConns--
+			if len(tenantSubs) == 0 {
+				delete(h.byTenant, sub.tenantID)
+			}
+		}
+	}
 	h.mu.Unlock()
 }
 
-// PublishEnvelope extracts metric samples from env and broadcasts them non-blockingly.
+// PublishEnvelope extracts metric samples from env and broadcasts them non-blockingly
+// to subscribers of env.GetTenantId() only (O(tenant), zero empty-tenant wildcard).
+// Publishers NEVER close sub.ch to avoid send-on-closed-channel panics; sustained
+// overflow signals sub.overflowCh once via sync.Once.
 func (h *Hub) PublishEnvelope(env *ingestv1.Envelope) {
 	if h == nil || env == nil {
+		return
+	}
+	tenantID := strings.TrimSpace(env.GetTenantId())
+	if tenantID == "" {
 		return
 	}
 	mb := env.GetMetrics()
@@ -92,17 +277,15 @@ func (h *Hub) PublishEnvelope(env *ingestv1.Envelope) {
 	}
 
 	h.mu.RLock()
-	hasSubs := len(h.subscribers) > 0
-	if !hasSubs {
+	tenantSubs := h.byTenant[tenantID]
+	if len(tenantSubs) == 0 {
 		h.mu.RUnlock()
 		return
 	}
-	subs := make([]*subscriber, 0, len(h.subscribers))
-	for s := range h.subscribers {
-		if s.tenantID != "" && s.tenantID != env.GetTenantId() {
-			continue
-		}
-		if s.hostID != "" && s.hostID != env.GetHostId() {
+	hostID := env.GetHostId()
+	subs := make([]*subscriber, 0, len(tenantSubs))
+	for s := range tenantSubs {
+		if s.hostID != "" && s.hostID != hostID {
 			continue
 		}
 		subs = append(subs, s)
@@ -117,6 +300,7 @@ func (h *Hub) PublishEnvelope(env *ingestv1.Envelope) {
 	if ts := env.GetSentAt(); ts != nil {
 		sentFallback = ts.AsTime().UTC()
 	}
+	maxConsec := uint64(h.cfg.MaxConsecDrops)
 
 	for _, sample := range mb.GetSamples() {
 		ts := sentFallback
@@ -124,10 +308,10 @@ func (h *Hub) PublishEnvelope(env *ingestv1.Envelope) {
 			ts = st.AsTime().UTC()
 		}
 		evt := SampleEvent{
-			TenantID:   env.GetTenantId(),
+			TenantID:   tenantID,
 			Timestamp:  ts.Format(time.RFC3339Nano),
 			Value:      sample.GetValue(),
-			HostID:     env.GetHostId(),
+			HostID:     hostID,
 			MetricName: sample.GetMetricName(),
 			Unit:       sample.GetUnit(),
 		}
@@ -137,8 +321,20 @@ func (h *Hub) PublishEnvelope(env *ingestv1.Envelope) {
 			}
 			select {
 			case sub.ch <- evt:
+				sub.consecDrops.Store(0)
 			default:
-				// Drop when slow subscriber buffer is full so ingest never stalls.
+				sub.pendingDrops.Add(1)
+				h.dropsTotal.Add(1)
+				if sub.consecDrops.Add(1) >= maxConsec {
+					var triggered bool
+					sub.overflowOnce.Do(func() {
+						close(sub.overflowCh)
+						triggered = true
+					})
+					if triggered {
+						h.overflowDisconnectsTotal.Add(1)
+					}
+				}
 			}
 		}
 	}
@@ -154,12 +350,15 @@ func (h *Hub) RegisterHTTP(mux *http.ServeMux, dualAuth *auth.DualAuthenticator)
 
 		q := r.URL.Query()
 		queryTenantID := strings.TrimSpace(q.Get("tenant_id"))
-		var tenantID string
+		var (
+			tenantID        string
+			usedInternalKey bool
+		)
 
-		if h.internalKey != "" {
+		if h.cfg.InternalKey != "" {
 			provided := r.Header.Get("X-Internal-Live-Key")
 			if provided != "" {
-				if subtle.ConstantTimeCompare([]byte(provided), []byte(h.internalKey)) != 1 {
+				if subtle.ConstantTimeCompare([]byte(provided), []byte(h.cfg.InternalKey)) != 1 {
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
@@ -168,6 +367,7 @@ func (h *Hub) RegisterHTTP(mux *http.ServeMux, dualAuth *auth.DualAuthenticator)
 					return
 				}
 				tenantID = queryTenantID
+				usedInternalKey = true
 			}
 		}
 
@@ -185,11 +385,12 @@ func (h *Hub) RegisterHTTP(mux *http.ServeMux, dualAuth *auth.DualAuthenticator)
 				http.Error(w, "auth backend unavailable", http.StatusServiceUnavailable)
 				return
 			}
-			if id.TenantID == "" || (queryTenantID != "" && queryTenantID != id.TenantID) {
+			idTenant := strings.TrimSpace(id.TenantID)
+			if idTenant == "" || (queryTenantID != "" && queryTenantID != idTenant) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			tenantID = id.TenantID
+			tenantID = idTenant
 		}
 
 		flusher, ok := w.(http.Flusher)
@@ -198,7 +399,18 @@ func (h *Hub) RegisterHTTP(mux *http.ServeMux, dualAuth *auth.DualAuthenticator)
 			return
 		}
 
-		sub := h.subscribe(tenantID, q.Get("host_id"), q.Get("metric_name"))
+		sub, rejectScope := h.trySubscribe(tenantID, q.Get("host_id"), q.Get("metric_name"))
+		if sub == nil {
+			switch rejectScope {
+			case rejectEmptyTenant:
+				http.Error(w, "tenant_id is required", http.StatusBadRequest)
+			case rejectTenantCap, rejectGlobalCap:
+				budget.WriteHTTPTooManyRequests(w, capRetryAfterSeconds)
+			default:
+				budget.WriteHTTPTooManyRequests(w, capRetryAfterSeconds)
+			}
+			return
+		}
 		defer h.unsubscribe(sub)
 
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -211,11 +423,36 @@ func (h *Hub) RegisterHTTP(mux *http.ServeMux, dualAuth *auth.DualAuthenticator)
 		ticker := time.NewTicker(keepaliveInterval)
 		defer ticker.Stop()
 
+		recheckTicker := time.NewTicker(h.cfg.AuthRecheckInterval)
+		defer recheckTicker.Stop()
+
+		maxTimer := time.NewTimer(h.cfg.MaxStreamDuration)
+		defer maxTimer.Stop()
+
+		flushGap := func() {
+			if n := sub.pendingDrops.Swap(0); n > 0 {
+				_, _ = fmt.Fprintf(w, "event: gap\ndata: {\"dropped\":%d}\n\n", n)
+				flusher.Flush()
+			}
+		}
+
 		for {
+			// Prioritize overflow disconnect and client cancellation over buffered samples.
+			select {
+			case <-sub.overflowCh:
+				return
+			case <-r.Context().Done():
+				return
+			default:
+			}
+
 			select {
 			case <-r.Context().Done():
 				return
+			case <-sub.overflowCh:
+				return
 			case evt := <-sub.ch:
+				flushGap()
 				data, err := json.Marshal(evt)
 				if err != nil {
 					continue
@@ -223,8 +460,37 @@ func (h *Hub) RegisterHTTP(mux *http.ServeMux, dualAuth *auth.DualAuthenticator)
 				_, _ = fmt.Fprintf(w, "event: sample\nid: %s\ndata: %s\n\n", evt.Timestamp, data)
 				flusher.Flush()
 			case <-ticker.C:
+				flushGap()
 				_, _ = fmt.Fprint(w, ": ping\n\n")
 				flusher.Flush()
+			case <-recheckTicker.C:
+				if r.Context().Err() != nil {
+					return
+				}
+				recheckCtx, cancelRecheck := context.WithTimeout(r.Context(), authRecheckTimeout)
+				var recheckOK bool
+				if usedInternalKey {
+					provided := r.Header.Get("X-Internal-Live-Key")
+					recheckOK = h.cfg.InternalKey != "" &&
+						subtle.ConstantTimeCompare([]byte(provided), []byte(h.cfg.InternalKey)) == 1
+				} else if dualAuth != nil {
+					recheckID, err := dualAuth.AuthenticateHTTPNoCache(r.Clone(recheckCtx))
+					recheckOK = err == nil && strings.TrimSpace(recheckID.TenantID) == tenantID
+				}
+				cancelRecheck()
+				if r.Context().Err() != nil {
+					return
+				}
+				if !recheckOK {
+					h.authDisconnectsTotal.Add(1)
+					_, _ = fmt.Fprint(w, "event: reconnect\ndata: {\"reason\":\"auth_invalid\"}\n\n")
+					flusher.Flush()
+					return
+				}
+			case <-maxTimer.C:
+				_, _ = fmt.Fprint(w, "event: reconnect\ndata: {\"reason\":\"max_duration\"}\n\n")
+				flusher.Flush()
+				return
 			}
 		}
 	})
@@ -244,6 +510,16 @@ func NewTapSink(inner sink.Sink, hub *Hub) *TapSink {
 func (t *TapSink) Publish(ctx context.Context, env *ingestv1.Envelope) error {
 	t.hub.PublishEnvelope(env)
 	return t.inner.Publish(ctx, env)
+}
+
+// PublishSpans delegates spans to inner when it implements sink.TracesSink
+// without broadcasting trace payloads to SSE metric subscribers.
+func (t *TapSink) PublishSpans(ctx context.Context, spans []writer.SpanRecord) error {
+	ts, ok := t.inner.(sink.TracesSink)
+	if !ok {
+		return fmt.Errorf("inner sink %T does not support traces", t.inner)
+	}
+	return ts.PublishSpans(ctx, spans)
 }
 
 func (t *TapSink) Close() error {

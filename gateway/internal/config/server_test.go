@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"testing"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -15,7 +15,7 @@ import (
 )
 
 func mTLSPeerCtx(tenantID, hostID string) context.Context {
-	u, _ := url.Parse("spiffe://hummingbird/tenant/" + tenantID + "/host/" + hostID)
+	u, _ := url.Parse("spiffe://zenvora/tenant/" + tenantID + "/host/" + hostID)
 	cert := &x509.Certificate{URIs: []*url.URL{u}}
 	tlsInfo := credentials.TLSInfo{
 		State: tls.ConnectionState{

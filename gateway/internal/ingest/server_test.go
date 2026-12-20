@@ -7,7 +7,8 @@ import (
 	"net/url"
 	"testing"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -30,7 +31,7 @@ func (s *spySink) Publish(_ context.Context, env *ingestv1.Envelope) error {
 func (s *spySink) Close() error { return nil }
 
 func mTLSPeerCtx(tenantID, hostID string) context.Context {
-	u, _ := url.Parse("spiffe://hummingbird/tenant/" + tenantID + "/host/" + hostID)
+	u, _ := url.Parse("spiffe://zenvora/tenant/" + tenantID + "/host/" + hostID)
 	cert := &x509.Certificate{URIs: []*url.URL{u}}
 	tlsInfo := credentials.TLSInfo{
 		State: tls.ConnectionState{
@@ -194,4 +195,70 @@ func TestIngestBatchAuthAndPublish(t *testing.T) {
 			t.Fatalf("expected 2 published envelopes, got %d", len(spy.published))
 		}
 	})
+}
+
+func TestIngestBatchBudgetEnforcementPostAuth(t *testing.T) {
+	const tenantA = "00000000-0000-0000-0000-000000000001"
+	const hostA = "agent-01"
+
+	spy := &spySink{}
+	srv := NewServer(spy)
+	lim := budget.NewLimiter(budget.Config{
+		RequestsPerSecond: 1,
+		Burst:             1,
+		MaxInFlight:       4,
+		MaxTenants:        100,
+		RetryAfterSeconds: 1,
+	})
+	srv.SetBudgetLimiter(lim)
+
+	var gotProfile, gotTenant string
+	var gotReason budget.RejectReason
+	var rejects int
+	srv.SetRejectCallback(func(profile string, reason budget.RejectReason, tenantID string) {
+		rejects++
+		gotProfile = profile
+		gotReason = reason
+		gotTenant = tenantID
+	})
+
+	req := &ingestv1.IngestBatchRequest{
+		BatchId: "b-budget",
+		Envelope: &ingestv1.Envelope{
+			TenantId: tenantA,
+			HostId:   hostA,
+			Payload: &ingestv1.Envelope_Metrics{
+				Metrics: &ingestv1.MetricBatch{
+					Samples: []*ingestv1.MetricSample{{MetricName: "cpu", Value: 0.5}},
+				},
+			},
+		},
+	}
+
+	// Unauthenticated request must fail with Unauthenticated BEFORE consuming budget.
+	_, err := srv.IngestBatch(context.Background(), req)
+	if status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("unauth code = %v, want Unauthenticated", status.Code(err))
+	}
+	if rejects != 0 {
+		t.Fatalf("expected 0 budget rejects on unauthenticated request, got %d", rejects)
+	}
+
+	// First authenticated request consumes the single burst token and succeeds.
+	ctx := mTLSPeerCtx(tenantA, hostA)
+	if _, err := srv.IngestBatch(ctx, req); err != nil {
+		t.Fatalf("first authenticated request failed: %v", err)
+	}
+
+	// Second authenticated request hits ResourceExhausted and invokes reject callback.
+	_, err = srv.IngestBatch(ctx, req)
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("second request code = %v, want ResourceExhausted", status.Code(err))
+	}
+	if rejects != 1 || gotProfile != "agent" || gotReason != budget.ReasonRPS || gotTenant != tenantA {
+		t.Fatalf("unexpected reject callback: count=%d profile=%q reason=%q tenant=%q", rejects, gotProfile, gotReason, gotTenant)
+	}
+	if len(spy.published) != 1 {
+		t.Fatalf("expected 1 published envelope, got %d", len(spy.published))
+	}
 }

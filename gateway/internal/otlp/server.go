@@ -11,9 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/sink"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/sink"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	logsv1 "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metricsv1 "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	commonv1 "go.opentelemetry.io/proto/otlp/common/v1"
@@ -27,8 +28,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// DefaultMaxBodyBytes caps OTLP HTTP request bodies at 64 MiB.
-const DefaultMaxBodyBytes int64 = 64 << 20
+// DefaultMaxBodyBytes caps OTLP HTTP request bodies at 16 MiB.
+const DefaultMaxBodyBytes int64 = 16 << 20
 
 const defaultHostID = "otlp-unknown"
 
@@ -36,6 +37,9 @@ const defaultHostID = "otlp-unknown"
 type Server struct {
 	auth         *auth.DualAuthenticator
 	sink         sink.Sink
+	budget       *budget.Limiter
+	onReject     budget.RejectFunc
+	onGRPCReject budget.RejectFunc
 	maxBodyBytes int64
 }
 
@@ -45,6 +49,49 @@ func NewServer(authenticator *auth.DualAuthenticator, s sink.Sink) *Server {
 		auth:         authenticator,
 		sink:         s,
 		maxBodyBytes: DefaultMaxBodyBytes,
+	}
+}
+
+// SetBudgetLimiter attaches an optional per-tenant rate/concurrency limiter
+// evaluated post-authentication using Identity.TenantID.
+func (s *Server) SetBudgetLimiter(l *budget.Limiter) {
+	s.budget = l
+}
+
+// SetMaxBodyBytes overrides the maximum allowed OTLP HTTP body size in bytes.
+// Non-positive values are ignored.
+func (s *Server) SetMaxBodyBytes(n int64) {
+	if n > 0 {
+		s.maxBodyBytes = n
+	}
+}
+
+// SetRejectCallback attaches an optional callback notified on HTTP (and gRPC,
+// unless SetGRPCRejectCallback is set) budget and body-size rejections.
+func (s *Server) SetRejectCallback(fn budget.RejectFunc) {
+	s.onReject = fn
+}
+
+// SetGRPCRejectCallback attaches an optional callback notified on gRPC budget
+// rejections only, allowing callers to track gRPC rejections separately from
+// HTTP handlers wrapped by middleware.
+func (s *Server) SetGRPCRejectCallback(fn budget.RejectFunc) {
+	s.onGRPCReject = fn
+}
+
+func (s *Server) recordReject(reason budget.RejectReason, tenantID string) {
+	if s.onReject != nil {
+		s.onReject("otlp", reason, tenantID)
+	}
+}
+
+func (s *Server) recordGRPCReject(reason budget.RejectReason, tenantID string) {
+	if s.onGRPCReject != nil {
+		s.onGRPCReject("otlp", reason, tenantID)
+		return
+	}
+	if s.onReject != nil {
+		s.onReject("otlp", reason, tenantID)
 	}
 }
 
@@ -58,10 +105,11 @@ func (s *Server) LogsService() logsv1.LogsServiceServer {
 	return &logsGRPCServer{srv: s}
 }
 
-// RegisterHTTP mounts OTLP HTTP endpoints (/v1/metrics, /v1/logs) on mux.
+// RegisterHTTP mounts OTLP HTTP endpoints (/v1/metrics, /v1/logs, /v1/traces) on mux.
 func (s *Server) RegisterHTTP(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/metrics", s.HandleMetricsHTTP)
 	mux.HandleFunc("/v1/logs", s.HandleLogsHTTP)
+	mux.HandleFunc("/v1/traces", s.HandleTracesHTTP)
 }
 
 type metricsGRPCServer struct {
@@ -73,6 +121,14 @@ func (m *metricsGRPCServer) Export(ctx context.Context, req *metricsv1.ExportMet
 	id, err := m.srv.auth.AuthenticateGRPC(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if m.srv.budget != nil {
+		release, ok, _, reason := m.srv.budget.AcquireWithReason(id.TenantID)
+		if !ok {
+			m.srv.recordGRPCReject(reason, id.TenantID)
+			return nil, status.Error(codes.ResourceExhausted, "tenant request budget exceeded")
+		}
+		defer release()
 	}
 	if err := m.srv.ingestMetrics(ctx, id, req); err != nil {
 		return nil, status.Errorf(codes.Internal, "ingest otlp metrics: %v", err)
@@ -90,6 +146,14 @@ func (l *logsGRPCServer) Export(ctx context.Context, req *logsv1.ExportLogsServi
 	if err != nil {
 		return nil, err
 	}
+	if l.srv.budget != nil {
+		release, ok, _, reason := l.srv.budget.AcquireWithReason(id.TenantID)
+		if !ok {
+			l.srv.recordGRPCReject(reason, id.TenantID)
+			return nil, status.Error(codes.ResourceExhausted, "tenant request budget exceeded")
+		}
+		defer release()
+	}
 	if err := l.srv.ingestLogs(ctx, id, req); err != nil {
 		return nil, status.Errorf(codes.Internal, "ingest otlp logs: %v", err)
 	}
@@ -98,9 +162,12 @@ func (l *logsGRPCServer) Export(ctx context.Context, req *logsv1.ExportLogsServi
 
 // HandleMetricsHTTP handles POST /v1/metrics for protobuf and JSON OTLP payloads.
 func (s *Server) HandleMetricsHTTP(w http.ResponseWriter, r *http.Request) {
-	id, body, isJSON, ok := s.authenticateAndReadHTTP(w, r)
+	id, body, isJSON, release, ok := s.authenticateAndReadHTTP(w, r)
 	if !ok {
 		return
+	}
+	if release != nil {
+		defer release()
 	}
 	req := &metricsv1.ExportMetricsServiceRequest{}
 	if err := unmarshalOTLP(body, isJSON, req); err != nil {
@@ -116,9 +183,12 @@ func (s *Server) HandleMetricsHTTP(w http.ResponseWriter, r *http.Request) {
 
 // HandleLogsHTTP handles POST /v1/logs for protobuf and JSON OTLP payloads.
 func (s *Server) HandleLogsHTTP(w http.ResponseWriter, r *http.Request) {
-	id, body, isJSON, ok := s.authenticateAndReadHTTP(w, r)
+	id, body, isJSON, release, ok := s.authenticateAndReadHTTP(w, r)
 	if !ok {
 		return
+	}
+	if release != nil {
+		defer release()
 	}
 	req := &logsv1.ExportLogsServiceRequest{}
 	if err := unmarshalOTLP(body, isJSON, req); err != nil {
@@ -132,25 +202,43 @@ func (s *Server) HandleLogsHTTP(w http.ResponseWriter, r *http.Request) {
 	writeOTLPResponse(w, isJSON, &logsv1.ExportLogsServiceResponse{})
 }
 
-func (s *Server) authenticateAndReadHTTP(w http.ResponseWriter, r *http.Request) (auth.Identity, []byte, bool, bool) {
+func (s *Server) authenticateAndReadHTTP(w http.ResponseWriter, r *http.Request) (auth.Identity, []byte, bool, func(), bool) {
 	id, err := s.auth.AuthenticateHTTP(r)
 	if err != nil {
 		if errors.Is(err, auth.ErrUnauthenticated) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return auth.Identity{}, nil, false, false
+			return auth.Identity{}, nil, false, nil, false
 		}
 		http.Error(w, "authentication error", http.StatusInternalServerError)
-		return auth.Identity{}, nil, false, false
+		return auth.Identity{}, nil, false, nil, false
+	}
+	var release func()
+	if s.budget != nil {
+		var ok bool
+		var retryAfter int
+		var reason budget.RejectReason
+		release, ok, retryAfter, reason = s.budget.AcquireWithReason(id.TenantID)
+		if !ok {
+			s.recordReject(reason, id.TenantID)
+			budget.WriteHTTPTooManyRequests(w, retryAfter)
+			return auth.Identity{}, nil, false, nil, false
+		}
 	}
 	if r.Method != http.MethodPost {
+		if release != nil {
+			release()
+		}
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return auth.Identity{}, nil, false, false
+		return auth.Identity{}, nil, false, nil, false
 	}
 
 	isJSON, err := isJSONContentType(r.Header.Get("Content-Type"))
 	if err != nil {
+		if release != nil {
+			release()
+		}
 		http.Error(w, err.Error(), http.StatusUnsupportedMediaType)
-		return auth.Identity{}, nil, false, false
+		return auth.Identity{}, nil, false, nil, false
 	}
 
 	limit := s.maxBodyBytes
@@ -160,15 +248,19 @@ func (s *Server) authenticateAndReadHTTP(w http.ResponseWriter, r *http.Request)
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		if release != nil {
+			release()
+		}
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
+			s.recordReject(budget.ReasonBodySize, id.TenantID)
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			return auth.Identity{}, nil, false, false
+			return auth.Identity{}, nil, false, nil, false
 		}
 		http.Error(w, "read request body", http.StatusBadRequest)
-		return auth.Identity{}, nil, false, false
+		return auth.Identity{}, nil, false, nil, false
 	}
-	return id, body, isJSON, true
+	return id, body, isJSON, release, true
 }
 
 func isJSONContentType(raw string) (bool, error) {

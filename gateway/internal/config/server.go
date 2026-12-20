@@ -6,8 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -32,7 +32,7 @@ func (defaultProvider) GetConfig(_ context.Context, tenantID, hostID string) ([]
 	return json.Marshal(payload)
 }
 
-// Server implements hummingbird.ingest.v1.ConfigServiceServer.
+// Server implements zenvora.ingest.v1.ConfigServiceServer.
 type Server struct {
 	ingestv1.UnimplementedConfigServiceServer
 	provider Provider

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/mapper"
+	"github.com/abhimanyu840/Zenvora/mapper"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

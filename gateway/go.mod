@@ -1,17 +1,17 @@
-module github.com/abhimanyu840/HummingBird/gateway
+module github.com/abhimanyu840/Zenvora/gateway
 
 go 1.26.0
 
 replace (
-	github.com/abhimanyu840/HummingBird/mapper => ../mapper
-	github.com/abhimanyu840/HummingBird/proto/gen/go => ../proto/gen/go
-	github.com/abhimanyu840/HummingBird/storage => ../storage
+	github.com/abhimanyu840/Zenvora/mapper => ../mapper
+	github.com/abhimanyu840/Zenvora/proto/gen/go => ../proto/gen/go
+	github.com/abhimanyu840/Zenvora/storage => ../storage
 )
 
 require (
-	github.com/abhimanyu840/HummingBird/mapper v0.0.0
-	github.com/abhimanyu840/HummingBird/proto/gen/go v0.0.0
-	github.com/abhimanyu840/HummingBird/storage v0.0.0-00010101000000-000000000000
+	github.com/abhimanyu840/Zenvora/mapper v0.0.0
+	github.com/abhimanyu840/Zenvora/proto/gen/go v0.0.0
+	github.com/abhimanyu840/Zenvora/storage v0.0.0-00010101000000-000000000000
 	github.com/golang/snappy v1.0.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0

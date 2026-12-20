@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,7 +26,10 @@ import (
 
 const (
 	defaultTokenCacheTTL        = 60 * time.Second
+	minTokenCacheTTL            = 1 * time.Second
+	maxTokenCacheTTL            = 300 * time.Second
 	defaultTokenCacheMaxEntries = 10_000
+	tokenCacheTTLEnvVar         = "ZENVORA_TOKEN_CACHE_TTL_SECONDS"
 )
 
 var (
@@ -98,6 +103,34 @@ func WithCacheConfig(ttl time.Duration, maxEntries int) AuthOption {
 	}
 }
 
+// WithCacheTTLFromEnv reads ZENVORA_TOKEN_CACHE_TTL_SECONDS, clamping valid
+// integer seconds to [1s, 300s] and falling back to defaultTokenCacheTTL (60s)
+// when unset or unparseable.
+func WithCacheTTLFromEnv() AuthOption {
+	return func(a *DualAuthenticator) {
+		a.ttl = tokenCacheTTLFromEnv(os.Getenv(tokenCacheTTLEnvVar))
+	}
+}
+
+func tokenCacheTTLFromEnv(raw string) time.Duration {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return defaultTokenCacheTTL
+	}
+	secs, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultTokenCacheTTL
+	}
+	d := time.Duration(secs) * time.Second
+	if d < minTokenCacheTTL {
+		return minTokenCacheTTL
+	}
+	if d > maxTokenCacheTTL {
+		return maxTokenCacheTTL
+	}
+	return d
+}
+
 // DualAuthenticator authenticates OTLP and Prometheus requests using either
 // verified mTLS SPIFFE SANs or SHA-256 Bearer tokens with a bounded TTL cache.
 type DualAuthenticator struct {
@@ -131,24 +164,42 @@ func NewDualAuthenticator(verifier TokenVerifier, opts ...AuthOption) *DualAuthe
 // AuthenticateHTTP verifies an HTTP request via mTLS SPIFFE SAN first, then
 // Authorization: Bearer <token>. Unauthenticated headers like X-Tenant-ID are ignored.
 func (a *DualAuthenticator) AuthenticateHTTP(r *http.Request) (Identity, error) {
+	return a.authenticateHTTP(r, false)
+}
+
+// AuthenticateHTTPNoCache verifies an HTTP request via mTLS SPIFFE SAN first,
+// then Authorization: Bearer <token>, always bypassing the positive LRU cache
+// for Bearer tokens and evicting any cached entry on failure, expiry, or error.
+func (a *DualAuthenticator) AuthenticateHTTPNoCache(r *http.Request) (Identity, error) {
+	return a.authenticateHTTP(r, true)
+}
+
+func (a *DualAuthenticator) authenticateHTTP(r *http.Request, bypassCache bool) (Identity, error) {
 	if r == nil {
 		return Identity{}, ErrUnauthenticated
 	}
-	if r.TLS != nil && len(r.TLS.VerifiedChains) > 0 && len(r.TLS.VerifiedChains[0]) > 0 {
-		if tenantID, hostID, err := ParseSpiffeSAN(r.TLS.VerifiedChains[0][0]); err == nil {
-			return Identity{
-				TenantID: tenantID,
-				HostID:   hostID,
-				Method:   "mtls",
-			}, nil
-		}
+	if id, ok := extractHTTPSpiffeIdentity(r); ok {
+		return id, nil
 	}
 
 	token, ok := extractBearerToken(r.Header.Get("Authorization"))
 	if !ok {
 		return Identity{}, ErrUnauthenticated
 	}
-	return a.verifyBearer(r.Context(), token)
+	return a.verifyBearer(r.Context(), token, bypassCache)
+}
+
+func extractHTTPSpiffeIdentity(r *http.Request) (Identity, bool) {
+	if r.TLS != nil && len(r.TLS.VerifiedChains) > 0 && len(r.TLS.VerifiedChains[0]) > 0 {
+		if tenantID, hostID, err := ParseSpiffeSAN(r.TLS.VerifiedChains[0][0]); err == nil {
+			return Identity{
+				TenantID: tenantID,
+				HostID:   hostID,
+				Method:   "mtls",
+			}, true
+		}
+	}
+	return Identity{}, false
 }
 
 // AuthenticateGRPC verifies a gRPC incoming context via mTLS SPIFFE SAN first,
@@ -180,7 +231,7 @@ func (a *DualAuthenticator) AuthenticateGRPC(ctx context.Context) (Identity, err
 		return Identity{}, status.Error(codes.Unauthenticated, "invalid bearer authorization header")
 	}
 
-	id, err := a.verifyBearer(ctx, token)
+	id, err := a.verifyBearer(ctx, token, false)
 	if err != nil {
 		if errors.Is(err, ErrUnauthenticated) {
 			return Identity{}, status.Error(codes.Unauthenticated, "invalid or expired bearer token")
@@ -190,30 +241,44 @@ func (a *DualAuthenticator) AuthenticateGRPC(ctx context.Context) (Identity, err
 	return id, nil
 }
 
-func (a *DualAuthenticator) verifyBearer(ctx context.Context, rawToken string) (Identity, error) {
+func (a *DualAuthenticator) verifyBearer(ctx context.Context, rawToken string, bypassCache bool) (Identity, error) {
 	sum := sha256.Sum256([]byte(rawToken))
 	tokenHash := hex.EncodeToString(sum[:])
 
 	now := time.Now()
-	if tenantID, ok := a.lookupCache(tokenHash, now); ok {
-		return Identity{
-			TenantID: tenantID,
-			Method:   "bearer",
-		}, nil
+	if !bypassCache {
+		if tenantID, ok := a.lookupCache(tokenHash, now); ok {
+			return Identity{
+				TenantID: tenantID,
+				Method:   "bearer",
+			}, nil
+		}
 	}
 
 	if a.verifier == nil {
+		if bypassCache {
+			a.deleteCache(tokenHash)
+		}
 		return Identity{}, ErrUnauthenticated
 	}
 
 	tenantID, expiresAt, ok, err := a.verifier.VerifyToken(ctx, tokenHash)
 	if err != nil {
+		if bypassCache {
+			a.deleteCache(tokenHash)
+		}
 		return Identity{}, fmt.Errorf("%w: %v", ErrAuthBackend, err)
 	}
 	if !ok || tenantID == "" {
+		if bypassCache {
+			a.deleteCache(tokenHash)
+		}
 		return Identity{}, ErrUnauthenticated
 	}
 	if !expiresAt.IsZero() && !expiresAt.After(now) {
+		if bypassCache {
+			a.deleteCache(tokenHash)
+		}
 		return Identity{}, ErrUnauthenticated
 	}
 
@@ -222,6 +287,23 @@ func (a *DualAuthenticator) verifyBearer(ctx context.Context, rawToken string) (
 		TenantID: tenantID,
 		Method:   "bearer",
 	}, nil
+}
+
+func (a *DualAuthenticator) deleteCache(tokenHash string) {
+	if a == nil || tokenHash == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cache == nil {
+		return
+	}
+	if elem, ok := a.cache[tokenHash]; ok {
+		delete(a.cache, tokenHash)
+		if a.order != nil {
+			a.order.Remove(elem)
+		}
+	}
 }
 
 func (a *DualAuthenticator) lookupCache(tokenHash string, now time.Time) (string, bool) {

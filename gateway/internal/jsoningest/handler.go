@@ -9,10 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	"github.com/abhimanyu840/HummingBird/gateway/internal/sink"
-	"github.com/abhimanyu840/HummingBird/mapper"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/sink"
+	"github.com/abhimanyu840/Zenvora/mapper"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -27,6 +28,8 @@ type Handler struct {
 	auth         *auth.DualAuthenticator
 	sink         sink.Sink
 	resolver     ProfileResolver
+	budget       *budget.Limiter
+	onReject     budget.RejectFunc
 	maxBodyBytes int64
 }
 
@@ -37,6 +40,31 @@ func NewHandler(authenticator *auth.DualAuthenticator, s sink.Sink, resolver Pro
 		sink:         s,
 		resolver:     resolver,
 		maxBodyBytes: DefaultMaxJSONBytes,
+	}
+}
+
+// SetBudgetLimiter attaches an optional per-tenant rate/concurrency limiter
+// evaluated post-authentication using Identity.TenantID.
+func (h *Handler) SetBudgetLimiter(l *budget.Limiter) {
+	h.budget = l
+}
+
+// SetMaxBodyBytes overrides the maximum allowed JSON HTTP body size in bytes.
+// Non-positive values are ignored.
+func (h *Handler) SetMaxBodyBytes(n int64) {
+	if n > 0 {
+		h.maxBodyBytes = n
+	}
+}
+
+// SetRejectCallback attaches an optional callback notified on budget, CPU, and body-size rejections.
+func (h *Handler) SetRejectCallback(fn budget.RejectFunc) {
+	h.onReject = fn
+}
+
+func (h *Handler) recordReject(reason budget.RejectReason, tenantID string) {
+	if h.onReject != nil {
+		h.onReject("json", reason, tenantID)
 	}
 }
 
@@ -56,6 +84,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication error", http.StatusInternalServerError)
 		return
 	}
+	if h.budget != nil {
+		release, ok, retryAfter, reason := h.budget.AcquireWithReason(id.TenantID)
+		if !ok {
+			h.recordReject(reason, id.TenantID)
+			budget.WriteHTTPTooManyRequests(w, retryAfter)
+			return
+		}
+		defer release()
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -70,6 +107,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
+			h.recordReject(budget.ReasonBodySize, id.TenantID)
 			http.Error(w, "json payload exceeds limit", http.StatusRequestEntityTooLarge)
 			return
 		}
@@ -112,7 +150,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "resolve mapping profile: "+resErr.Error(), http.StatusInternalServerError)
 			return
 		}
+		if h.budget != nil {
+			if ok, retryAfter := h.budget.AllowCPU(id.TenantID); !ok {
+				h.recordReject(budget.ReasonCPUBudget, id.TenantID)
+				budget.WriteHTTPTooManyRequests(w, retryAfter)
+				return
+			}
+		}
+		evalStart := time.Now()
 		grouped, warnings, err = compiled.Evaluate(rawBody, defaultHost, now)
+		if h.budget != nil {
+			h.budget.ConsumeCPU(id.TenantID, time.Since(evalStart))
+		}
 		if err != nil {
 			http.Error(w, "evaluate mapping profile: "+err.Error(), http.StatusBadRequest)
 			return

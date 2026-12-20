@@ -2,10 +2,11 @@ package sink
 
 import (
 	"context"
+	"strings"
 	"testing"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
-	"github.com/abhimanyu840/HummingBird/storage/writer"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/storage/writer"
 )
 
 type noopInserter struct{}
@@ -20,7 +21,7 @@ func TestNewSinkSelectsBackend(t *testing.T) {
 		s, err := NewSink(context.Background(), Config{
 			QueueBackend: "kafka",
 			KafkaBrokers: []string{"127.0.0.1:9092"},
-			KafkaTopic:   "hummingbird.metrics.v1",
+			KafkaTopic:   "zenvora.metrics.v1",
 		})
 		if err != nil {
 			t.Fatalf("NewSink(kafka) failed: %v", err)
@@ -29,6 +30,38 @@ func TestNewSinkSelectsBackend(t *testing.T) {
 
 		if _, ok := s.(*KafkaSink); !ok {
 			t.Fatalf("expected *KafkaSink, got %T", s)
+		}
+	})
+
+	t.Run("empty backend defaults to KafkaSink", func(t *testing.T) {
+		s, err := NewSink(context.Background(), Config{
+			QueueBackend: "",
+			KafkaBrokers: []string{"127.0.0.1:9092"},
+			KafkaTopic:   "zenvora.metrics.v1",
+		})
+		if err != nil {
+			t.Fatalf("NewSink(empty) failed: %v", err)
+		}
+		defer s.Close()
+
+		if _, ok := s.(*KafkaSink); !ok {
+			t.Fatalf("expected *KafkaSink, got %T", s)
+		}
+	})
+
+	t.Run("lite backend selects LiteSink", func(t *testing.T) {
+		bw := writer.NewBatchWriter(noopInserter{})
+		s, err := NewSink(context.Background(), Config{
+			QueueBackend: " Lite ",
+			BatchWriter:  bw,
+		})
+		if err != nil {
+			t.Fatalf("NewSink(lite) failed: %v", err)
+		}
+		defer s.Close()
+
+		if _, ok := s.(*LiteSink); !ok {
+			t.Fatalf("expected *LiteSink, got %T", s)
 		}
 	})
 
@@ -49,8 +82,14 @@ func TestNewSinkSelectsBackend(t *testing.T) {
 	})
 
 	t.Run("unknown backend returns error", func(t *testing.T) {
-		if _, err := NewSink(context.Background(), Config{QueueBackend: "rabbitmq"}); err == nil {
+		_, err := NewSink(context.Background(), Config{QueueBackend: "rabbitmq"})
+		if err == nil {
 			t.Fatal("expected error for unknown queue backend, got nil")
+		}
+		for _, want := range []string{"kafka", "none", "lite"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected error %q to mention %q", err.Error(), want)
+			}
 		}
 	})
 }
@@ -116,4 +155,77 @@ func TestKafkaSinkTopicRouting(t *testing.T) {
 			}
 		})
 	}
+}
+
+type recordingTraceInserter struct {
+	batches [][]writer.SpanRecord
+}
+
+func (m *recordingTraceInserter) InsertSpans(_ context.Context, rows []writer.SpanRecord) error {
+	cp := make([]writer.SpanRecord, len(rows))
+	copy(cp, rows)
+	m.batches = append(m.batches, cp)
+	return nil
+}
+
+func TestKafkaSinkAndLiteSink_PublishSpans(t *testing.T) {
+	if TopicTraces != "zenvora.traces.v1" {
+		t.Fatalf("TopicTraces = %q, want zenvora.traces.v1", TopicTraces)
+	}
+	sample := []writer.SpanRecord{
+		{
+			TenantID:    "11111111-1111-1111-1111-111111111111",
+			TraceID:     "0123456789abcdef0123456789abcdef",
+			SpanID:      "0123456789abcdef",
+			ServiceName: "orders",
+			SpanName:    "GET /items",
+		},
+	}
+
+	t.Run("KafkaSink encodes SpanRecord JSON to zenvora.traces.v1 keyed by tenant_id:trace_id", func(t *testing.T) {
+		ks := &KafkaSink{topic: TopicMetrics}
+		recs, err := ks.buildSpanRecords(sample)
+		if err != nil {
+			t.Fatalf("buildSpanRecords failed: %v", err)
+		}
+		if len(recs) != 1 {
+			t.Fatalf("expected 1 record, got %d", len(recs))
+		}
+		if recs[0].Topic != TopicTraces {
+			t.Fatalf("topic = %q, want %q", recs[0].Topic, TopicTraces)
+		}
+		wantKey := sample[0].TenantID + ":" + sample[0].TraceID
+		if string(recs[0].Key) != wantKey {
+			t.Fatalf("key = %q, want %q", string(recs[0].Key), wantKey)
+		}
+		if !strings.Contains(string(recs[0].Value), `"service_name":"orders"`) {
+			t.Fatalf("unexpected JSON value: %s", string(recs[0].Value))
+		}
+	})
+
+	t.Run("LiteSink delegates PublishSpans to TracesWriter", func(t *testing.T) {
+		bw := writer.NewBatchWriter(noopInserter{})
+		ti := &recordingTraceInserter{}
+		tw := writer.NewTracesWriter(ti)
+		s, err := NewSink(context.Background(), Config{
+			QueueBackend: "lite",
+			BatchWriter:  bw,
+			TracesWriter: tw,
+		})
+		if err != nil {
+			t.Fatalf("NewSink(lite) failed: %v", err)
+		}
+		defer s.Close()
+
+		ts, ok := s.(TracesSink)
+		if !ok {
+			t.Fatalf("expected LiteSink to implement TracesSink")
+		}
+		if err := ts.PublishSpans(context.Background(), sample); err != nil {
+			t.Fatalf("LiteSink.PublishSpans failed: %v", err)
+		}
+		if len(ti.batches) != 1 || len(ti.batches[0]) != 1 {
+			t.Fatalf("expected 1 trace batch of 1 span, got %+v", ti.batches)
+		}
+	})
 }

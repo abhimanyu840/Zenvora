@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"testing"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -31,7 +31,7 @@ func peerCtxWithURI(rawURI string) context.Context {
 
 func TestParseSpiffeSAN(t *testing.T) {
 	t.Run("valid SAN URI", func(t *testing.T) {
-		u, _ := url.Parse("spiffe://hummingbird/tenant/00000000-0000-0000-0000-000000000001/host/dev-host-01")
+		u, _ := url.Parse("spiffe://zenvora/tenant/00000000-0000-0000-0000-000000000001/host/dev-host-01")
 		tenantID, hostID, err := ParseSpiffeSAN(&x509.Certificate{URIs: []*url.URL{u}})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -47,11 +47,11 @@ func TestParseSpiffeSAN(t *testing.T) {
 	t.Run("malformed SAN URIs", func(t *testing.T) {
 		cases := []string{
 			"",
-			"https://hummingbird/tenant/00000000-0000-0000-0000-000000000001/host/dev-host-01",
+			"https://zenvora/tenant/00000000-0000-0000-0000-000000000001/host/dev-host-01",
 			"spiffe://other/tenant/00000000-0000-0000-0000-000000000001/host/dev-host-01",
-			"spiffe://hummingbird/tenant/not-a-uuid/host/dev-host-01",
-			"spiffe://hummingbird/tenant/00000000-0000-0000-0000-000000000001/host/",
-			"spiffe://hummingbird/wrong/path",
+			"spiffe://zenvora/tenant/not-a-uuid/host/dev-host-01",
+			"spiffe://zenvora/tenant/00000000-0000-0000-0000-000000000001/host/",
+			"spiffe://zenvora/wrong/path",
 		}
 		for _, raw := range cases {
 			var uris []*url.URL
@@ -72,7 +72,7 @@ func TestAuthorizeEnvelope(t *testing.T) {
 	const hostA = "dev-host-01"
 
 	t.Run("valid SAN and matching envelope", func(t *testing.T) {
-		ctx := peerCtxWithURI("spiffe://hummingbird/tenant/" + tenantA + "/host/" + hostA)
+		ctx := peerCtxWithURI("spiffe://zenvora/tenant/" + tenantA + "/host/" + hostA)
 		gotTenant, gotHost, err := AuthorizeEnvelope(ctx, &ingestv1.Envelope{
 			TenantId: tenantA,
 			HostId:   hostA,
@@ -96,7 +96,7 @@ func TestAuthorizeEnvelope(t *testing.T) {
 	})
 
 	t.Run("malformed SAN returns Unauthenticated", func(t *testing.T) {
-		ctx := peerCtxWithURI("spiffe://hummingbird/tenant/invalid/host/dev-host-01")
+		ctx := peerCtxWithURI("spiffe://zenvora/tenant/invalid/host/dev-host-01")
 		_, _, err := AuthorizeEnvelope(ctx, &ingestv1.Envelope{
 			TenantId: tenantA,
 			HostId:   hostA,
@@ -107,7 +107,7 @@ func TestAuthorizeEnvelope(t *testing.T) {
 	})
 
 	t.Run("tenant_id mismatch returns PermissionDenied", func(t *testing.T) {
-		ctx := peerCtxWithURI("spiffe://hummingbird/tenant/" + tenantA + "/host/" + hostA)
+		ctx := peerCtxWithURI("spiffe://zenvora/tenant/" + tenantA + "/host/" + hostA)
 		_, _, err := AuthorizeEnvelope(ctx, &ingestv1.Envelope{
 			TenantId: tenantB,
 			HostId:   hostA,
@@ -118,7 +118,7 @@ func TestAuthorizeEnvelope(t *testing.T) {
 	})
 
 	t.Run("host_id mismatch returns PermissionDenied", func(t *testing.T) {
-		ctx := peerCtxWithURI("spiffe://hummingbird/tenant/" + tenantA + "/host/" + hostA)
+		ctx := peerCtxWithURI("spiffe://zenvora/tenant/" + tenantA + "/host/" + hostA)
 		_, _, err := AuthorizeEnvelope(ctx, &ingestv1.Envelope{
 			TenantId: tenantA,
 			HostId:   "spoofed-host",

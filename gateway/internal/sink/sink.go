@@ -2,27 +2,34 @@ package sink
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
-	"github.com/abhimanyu840/HummingBird/storage/writer"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/storage/writer"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
 )
 
 const (
-	TopicMetrics = "hummingbird.metrics.v1"
-	TopicLogs    = "hummingbird.logs.v1"
-	TopicEvents  = "hummingbird.events.v1"
+	TopicMetrics = "zenvora.metrics.v1"
+	TopicLogs    = "zenvora.logs.v1"
+	TopicEvents  = "zenvora.events.v1"
+	TopicTraces  = "zenvora.traces.v1"
 )
 
 // Sink abstracts telemetry publication for standard (Kafka) and lite (direct) modes.
 type Sink interface {
 	Publish(ctx context.Context, env *ingestv1.Envelope) error
 	Close() error
+}
+
+// TracesSink is an optional interface implemented by sinks that accept OTLP spans.
+type TracesSink interface {
+	PublishSpans(ctx context.Context, spans []writer.SpanRecord) error
 }
 
 // Config configures which Sink implementation NewSink builds.
@@ -32,10 +39,11 @@ type Config struct {
 	KafkaTopic    string
 	ClickHouseDSN string
 	BatchWriter   *writer.BatchWriter
+	TracesWriter  *writer.TracesWriter
 }
 
 // NewSink selects KafkaSink when QueueBackend is "kafka" (or empty) and
-// LiteSink when QueueBackend is "none".
+// LiteSink when QueueBackend is "none" or "lite" (alias for direct ClickHouse writes).
 func NewSink(ctx context.Context, cfg Config) (Sink, error) {
 	backend := strings.ToLower(strings.TrimSpace(cfg.QueueBackend))
 	if backend == "" {
@@ -49,7 +57,7 @@ func NewSink(ctx context.Context, cfg Config) (Sink, error) {
 		}
 		topic := strings.TrimSpace(cfg.KafkaTopic)
 		if topic == "" {
-			topic = "hummingbird.metrics.v1"
+			topic = "zenvora.metrics.v1"
 		}
 		client, err := kgo.NewClient(
 			kgo.SeedBrokers(cfg.KafkaBrokers...),
@@ -63,19 +71,20 @@ func NewSink(ctx context.Context, cfg Config) (Sink, error) {
 			topic:  topic,
 		}, nil
 
-	case "none":
+	case "none", "lite":
 		if cfg.BatchWriter != nil {
-			return NewLiteSink(cfg.BatchWriter, nil), nil
+			return NewLiteSinkWithTraces(cfg.BatchWriter, cfg.TracesWriter, nil), nil
 		}
 		conn, err := writer.OpenClickHouse(ctx, cfg.ClickHouseDSN)
 		if err != nil {
 			return nil, err
 		}
 		bw := writer.NewBatchWriter(writer.NewClickHouseInserter(conn))
-		return NewLiteSink(bw, conn), nil
+		tw := writer.NewTracesWriter(writer.NewClickHouseTraceInserter(conn))
+		return NewLiteSinkWithTraces(bw, tw, conn), nil
 
 	default:
-		return nil, fmt.Errorf("unsupported QUEUE_BACKEND %q (expected kafka or none)", cfg.QueueBackend)
+		return nil, fmt.Errorf("unsupported QUEUE_BACKEND %q (expected kafka, none, or lite)", cfg.QueueBackend)
 	}
 }
 
@@ -129,6 +138,41 @@ func (k *KafkaSink) Publish(ctx context.Context, env *ingestv1.Envelope) error {
 	return nil
 }
 
+func (k *KafkaSink) buildSpanRecords(spans []writer.SpanRecord) ([]*kgo.Record, error) {
+	recs := make([]*kgo.Record, 0, len(spans))
+	for _, sp := range spans {
+		payload, err := json.Marshal(sp)
+		if err != nil {
+			return nil, fmt.Errorf("marshal span: %w", err)
+		}
+		recs = append(recs, &kgo.Record{
+			Topic: TopicTraces,
+			Key:   []byte(sp.TenantID + ":" + sp.TraceID),
+			Value: payload,
+		})
+	}
+	return recs, nil
+}
+
+// PublishSpans encodes each SpanRecord as JSON and produces it to TopicTraces
+// keyed by tenant_id:trace_id.
+func (k *KafkaSink) PublishSpans(ctx context.Context, spans []writer.SpanRecord) error {
+	if len(spans) == 0 {
+		return nil
+	}
+	if k == nil || k.client == nil {
+		return fmt.Errorf("kafka sink not initialized")
+	}
+	recs, err := k.buildSpanRecords(spans)
+	if err != nil {
+		return err
+	}
+	if err := k.client.ProduceSync(ctx, recs...).FirstErr(); err != nil {
+		return fmt.Errorf("produce to Kafka topic %s: %w", TopicTraces, err)
+	}
+	return nil
+}
+
 func (k *KafkaSink) Close() error {
 	if k.client != nil {
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -140,15 +184,21 @@ func (k *KafkaSink) Close() error {
 	return nil
 }
 
-// LiteSink writes Envelopes directly to storage/writer.BatchWriter without Kafka.
+// LiteSink writes Envelopes and optional SpanRecords directly to ClickHouse without Kafka.
 type LiteSink struct {
-	writer *writer.BatchWriter
-	closer io.Closer
+	writer       *writer.BatchWriter
+	tracesWriter *writer.TracesWriter
+	closer       io.Closer
 }
 
 // NewLiteSink constructs a LiteSink wrapping the given BatchWriter.
 func NewLiteSink(bw *writer.BatchWriter, closer io.Closer) *LiteSink {
 	return &LiteSink{writer: bw, closer: closer}
+}
+
+// NewLiteSinkWithTraces constructs a LiteSink wrapping both BatchWriter and TracesWriter.
+func NewLiteSinkWithTraces(bw *writer.BatchWriter, tw *writer.TracesWriter, closer io.Closer) *LiteSink {
+	return &LiteSink{writer: bw, tracesWriter: tw, closer: closer}
 }
 
 func (l *LiteSink) Publish(ctx context.Context, env *ingestv1.Envelope) error {
@@ -157,6 +207,17 @@ func (l *LiteSink) Publish(ctx context.Context, env *ingestv1.Envelope) error {
 	}
 	_, err := l.writer.WriteEnvelopes(ctx, []*ingestv1.Envelope{env})
 	return err
+}
+
+// PublishSpans writes spans directly via TracesWriter.
+func (l *LiteSink) PublishSpans(ctx context.Context, spans []writer.SpanRecord) error {
+	if len(spans) == 0 {
+		return nil
+	}
+	if l == nil || l.tracesWriter == nil {
+		return fmt.Errorf("lite sink traces writer not configured")
+	}
+	return l.tracesWriter.WriteSpans(ctx, spans)
 }
 
 func (l *LiteSink) Close() error {

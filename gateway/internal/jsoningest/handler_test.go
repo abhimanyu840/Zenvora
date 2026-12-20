@@ -12,9 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/gateway/internal/auth"
-	"github.com/abhimanyu840/HummingBird/mapper"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/mapper"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/google/uuid"
 )
 
@@ -176,5 +177,106 @@ func TestJSONIngestProfileMappedAndErrors(t *testing.T) {
 	samples := rec.envelopes[0].GetMetrics().GetSamples()
 	if len(samples) != 1 || samples[0].MetricName != "storage.hitachi.iops" || samples[0].Value != 9120 {
 		t.Fatalf("unexpected mapped sample: %+v", samples)
+	}
+}
+
+func TestJSONIngestBodyCapAndCPUBudget(t *testing.T) {
+	if DefaultMaxJSONBytes != 16<<20 {
+		t.Fatalf("DefaultMaxJSONBytes = %d, want %d (16 MiB)", DefaultMaxJSONBytes, 16<<20)
+	}
+
+	tenantID := uuid.NewString()
+	rawToken := "hb_live_budget_test"
+	compiled, err := mapper.CompileProfile(mapper.Profile{
+		Name:         "cpu-budget-test",
+		VendorFamily: "generic",
+		MappingRules: []mapper.MappingRule{
+			{
+				ArrayPath:  "data",
+				MetricName: "test.metric",
+				Unit:       "1",
+				Kind:       "gauge",
+				ValueExpr:  "v",
+				HostIDPath: "h",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CompileProfile: %v", err)
+	}
+
+	verifier := &stubVerifier{
+		tokens: map[string]string{sha256Hex(rawToken): tenantID},
+	}
+	dual := auth.NewDualAuthenticator(verifier)
+	rec := &recordingSink{}
+	resolver := &stubResolver{
+		profiles: map[string]*mapper.CompiledProfile{
+			tenantID + ":cpu-prof": compiled,
+		},
+	}
+	h := NewHandler(dual, rec, resolver)
+	lim := budget.NewLimiter(budget.Config{
+		RequestsPerSecond: 1000,
+		Burst:             1000,
+		MaxInFlight:       16,
+		CPUMsPerSecond:    100,
+		CPUMsBurst:        100,
+		RetryAfterSeconds: 2,
+	})
+	h.SetBudgetLimiter(lim)
+	h.SetMaxBodyBytes(64)
+	h.SetMaxBodyBytes(0) // ignored
+
+	type rejectEvent struct {
+		profile  string
+		reason   budget.RejectReason
+		tenantID string
+	}
+	var events []rejectEvent
+	h.SetRejectCallback(func(profile string, reason budget.RejectReason, tid string) {
+		events = append(events, rejectEvent{profile: profile, reason: reason, tenantID: tid})
+	})
+
+	mux := http.NewServeMux()
+	h.RegisterHTTP(mux)
+
+	// 1. Body size > 64 -> 413 + ReasonBodySize.
+	req413 := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json/cpu-prof", bytes.NewReader(bytes.Repeat([]byte("a"), 128)))
+	req413.Header.Set("Authorization", "Bearer "+rawToken)
+	w413 := httptest.NewRecorder()
+	mux.ServeHTTP(w413, req413)
+	if w413.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413, got %d", w413.Code)
+	}
+	if len(events) != 1 || events[0].profile != "json" || events[0].reason != budget.ReasonBodySize || events[0].tenantID != tenantID {
+		t.Fatalf("unexpected body_size reject events: %+v", events)
+	}
+
+	// 2. Restore body limit; valid request succeeds and charges CPU time.
+	h.SetMaxBodyBytes(16 << 20)
+	body := `{"data":[{"h":"node-1","v":42}]}`
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json/cpu-prof", bytes.NewBufferString(body))
+	reqOK.Header.Set("Authorization", "Bearer "+rawToken)
+	wOK := httptest.NewRecorder()
+	mux.ServeHTTP(wOK, reqOK)
+	if wOK.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d: %s", wOK.Code, wOK.Body.String())
+	}
+
+	// 3. Exhaust tenant CPU budget -> 429 + Retry-After + ReasonCPUBudget.
+	lim.ConsumeCPU(tenantID, 500*time.Millisecond)
+	reqCPU := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json/cpu-prof", bytes.NewBufferString(body))
+	reqCPU.Header.Set("Authorization", "Bearer "+rawToken)
+	wCPU := httptest.NewRecorder()
+	mux.ServeHTTP(wCPU, reqCPU)
+	if wCPU.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on exhausted CPU budget, got %d", wCPU.Code)
+	}
+	if wCPU.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected Retry-After header on 429")
+	}
+	if len(events) != 2 || events[1].profile != "json" || events[1].reason != budget.ReasonCPUBudget || events[1].tenantID != tenantID {
+		t.Fatalf("unexpected cpu_budget reject events: %+v", events)
 	}
 }

@@ -12,6 +12,7 @@ const (
 	MinValueBytes         = 16
 	MaxRulesPerProfile    = 128
 	MaxItemsPerPayload    = 10_000
+	MaxRequestBodyBytes   = 64 * 1024
 	DefaultHostID         = "universal-telemetry"
 	MetricKindGauge       = "gauge"
 	MetricKindCounter     = "counter"
@@ -55,14 +56,17 @@ type LabelBudget struct {
 
 // Profile represents a stored telemetry_mapping_profiles record.
 type Profile struct {
-	ID               string           `json:"id"`
-	Name             string           `json:"name"`
-	VendorFamily     string           `json:"vendor_family"`
-	AuthConfig       AuthConfig       `json:"auth_config"`
-	PaginationConfig PaginationConfig `json:"pagination_config"`
-	MappingRules     []MappingRule    `json:"mapping_rules"`
-	LabelBudget      LabelBudget      `json:"label_budget"`
-	Version          int              `json:"version"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name"`
+	VendorFamily     string            `json:"vendor_family"`
+	AuthConfig       AuthConfig        `json:"auth_config"`
+	PaginationConfig PaginationConfig  `json:"pagination_config"`
+	RequestMethod    string            `json:"request_method,omitempty"`
+	RequestBody      string            `json:"request_body,omitempty"`
+	RequestHeaders   map[string]string `json:"request_headers,omitempty"`
+	MappingRules     []MappingRule     `json:"mapping_rules"`
+	LabelBudget      LabelBudget       `json:"label_budget"`
+	Version          int               `json:"version"`
 }
 
 // Normalize clamps LabelBudget to safe ClickHouse bounds.
@@ -93,6 +97,20 @@ func (p Profile) Validate() (Profile, error) {
 		return Profile{}, fmt.Errorf("mapping_rules exceeds max %d", MaxRulesPerProfile)
 	}
 	out := p
+	method := strings.ToUpper(strings.TrimSpace(p.RequestMethod))
+	if method == "" {
+		method = "GET"
+	}
+	if method != "GET" && method != "POST" {
+		return Profile{}, fmt.Errorf("request_method must be GET or POST, got %q", p.RequestMethod)
+	}
+	if len(p.RequestBody) > MaxRequestBodyBytes {
+		return Profile{}, fmt.Errorf("request_body exceeds max %d bytes", MaxRequestBodyBytes)
+	}
+	if method == "GET" && strings.TrimSpace(p.RequestBody) != "" {
+		return Profile{}, errors.New("request_body is only allowed when request_method is POST")
+	}
+	out.RequestMethod = method
 	out.LabelBudget = p.LabelBudget.Normalize()
 	rules := make([]MappingRule, len(p.MappingRules))
 	for i, r := range p.MappingRules {

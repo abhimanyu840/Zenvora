@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 )
 
 type genericJSONSample struct {
