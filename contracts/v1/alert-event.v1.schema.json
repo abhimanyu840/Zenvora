@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/alert-event.v1.schema.json",
+  "title": "Zenvora Stateful AlertEvent v1",
+  "description": "Canonical stateful alert event contract for 1st-party rules and 3rd-party alert/event ingestion (BigPanda, Moogsoft, Dynatrace, ManageEngine, ServiceNow, SNMP Trap) with fingerprint dedup, flapping/maintenance/parent-down suppression, enrichment, and audit preservation (ADR-016, 48-10b).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "alert_event_id",
+    "fingerprint",
+    "external_alert_id",
+    "status",
+    "severity",
+    "original_severity",
+    "title",
+    "flapping_state",
+    "suppression_state",
+    "timestamps",
+    "original_payload_json"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "alert_event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable Zenvora-assigned UUID for this alert event transition."
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Deterministic tenant+source_instance-scoped deduplication key linking open/update/ack/resolve transitions."
+    },
+    "external_alert_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Originating tool alert/problem ID (namespaced by source_instance_id)."
+    },
+    "source_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "entity_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Resolved canonical Entity UUID if matched."
+    },
+    "host_id": {
+      "type": ["string", "null"],
+      "maxLength": 256
+    },
+    "rule_id": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "metric_name": {
+      "type": ["string", "null"],
+      "maxLength": 256
+    },
+    "metric_value": {
+      "type": ["number", "null"]
+    },
+    "threshold": {
+      "type": ["number", "null"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["firing", "acknowledged", "suppressed", "resolved", "auto_closed"]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["info", "warning", "minor", "major", "critical", "cleared"],
+      "description": "Normalized Zenvora severity after optional enrichment/policy rules."
+    },
+    "original_severity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Unmodified severity string from originating source for audit fidelity."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "summary": {
+      "type": ["string", "null"],
+      "maxLength": 4096
+    },
+    "dedup_count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of duplicate firings folded into this stateful alert."
+    },
+    "flapping_state": {
+      "type": "string",
+      "enum": ["stable", "flapping", "recovered"]
+    },
+    "suppression_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suppressed"],
+      "properties": {
+        "suppressed": { "type": "boolean" },
+        "reason": {
+          "type": ["string", "null"],
+          "enum": [
+            null,
+            "maintenance_window",
+            "flapping_dampened",
+            "parent_down",
+            "deduplicated",
+            "manual_silence"
+          ]
+        },
+        "suppressed_by_entity_id": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "maintenance_window_id": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "suppressed_until": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "enrichment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "description": "Bounded enrichment tags (<= 16 keys, <= 128 bytes/value per AGENTS.md)."
+        },
+        "owner_team": { "type": ["string", "null"], "maxLength": 128 },
+        "business_service": { "type": ["string", "null"], "maxLength": 160 },
+        "site_id": { "type": ["string", "null"], "maxLength": 128 },
+        "environment": { "type": ["string", "null"], "maxLength": 64 },
+        "enrichment_source_ids": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "type": "string", "format": "uuid" }
+        }
+      }
+    },
+    "incident_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Assigned correlated Incident UUID if correlated."
+    },
+    "correlation_explanation": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["rule_id", "rule_version", "matched_tags", "hop_distance", "window_seconds", "reason"],
+      "properties": {
+        "rule_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rule_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "matched_tags": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "type": "string", "maxLength": 128 }
+        },
+        "hop_distance": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "window_seconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "root_alert",
+            "same_host_window",
+            "tag_equality_window",
+            "time_window_k_hop",
+            "tag_and_topology_window",
+            "parent_down_grouped"
+          ]
+        },
+        "matched_entity_path": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "format": "uuid" }
+        }
+      }
+    },
+    "timestamps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observed_time", "collected_time", "ingested_time"],
+      "properties": {
+        "source_event_time": { "type": ["string", "null"], "format": "date-time" },
+        "observed_time": { "type": "string", "format": "date-time" },
+        "collected_time": { "type": "string", "format": "date-time" },
+        "ingested_time": { "type": "string", "format": "date-time" }
+      }
+    },
+    "original_payload_json": {
+      "type": "string",
+      "maxLength": 16384,
+      "description": "Bounded JSON-serialized original vendor alert payload preserved for audit & replay (secrets redacted)."
+    }
+  }
+}

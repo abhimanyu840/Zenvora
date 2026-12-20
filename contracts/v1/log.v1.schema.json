@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/log.v1.schema.json",
+  "title": "Zenvora Canonical Log Record v1",
+  "description": "Canonical Log record contract covering agent tailing, OTLP logs, and Syslog RFC 5424 / RFC 3164 ingestion (ADR-007, 48-09).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "timestamp",
+    "severity",
+    "source",
+    "body"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "host_id": {
+      "type": ["string", "null"],
+      "maxLength": 256,
+      "description": "Legacy host identifier matching ClickHouse logs.host_id."
+    },
+    "entity_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Resolved canonical entity UUID when matched."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp matching ClickHouse logs.timestamp DateTime64(3, 'UTC')."
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["trace", "debug", "info", "warn", "error", "fatal", "unspecified"],
+      "description": "Normalized severity aligned with proto zenvora.ingest.v1.LogSeverity."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Originating source/unit/service/app-name (e.g., syslog:sshd, journald, otlp, varlog)."
+    },
+    "body": {
+      "type": "string",
+      "maxLength": 65536,
+      "description": "Log message body (ZSTD(1) compressed in ClickHouse)."
+    },
+    "attributes": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 1024
+      },
+      "description": "Structured key/value attributes stored in ClickHouse logs.attributes Map(String, String)."
+    },
+    "syslog": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Optional parsed Syslog RFC 5424 / RFC 3164 metadata.",
+      "properties": {
+        "rfc": {
+          "type": "string",
+          "enum": ["rfc5424", "rfc3164"]
+        },
+        "facility": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "syslog_severity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "RFC 5424 severity code (0=emerg .. 7=debug)."
+        },
+        "hostname": {
+          "type": ["string", "null"],
+          "maxLength": 255
+        },
+        "app_name": {
+          "type": ["string", "null"],
+          "maxLength": 48
+        },
+        "proc_id": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "msg_id": {
+          "type": ["string", "null"],
+          "maxLength": 32
+        },
+        "transport": {
+          "type": "string",
+          "enum": ["udp_514", "tcp_514", "tls_6514"]
+        },
+        "structured_data": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        }
+      }
+    },
+    "trace_id": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "Optional correlation placeholder only; distributed tracing ingestion is deferred (ADR-007)."
+    },
+    "span_id": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "Optional correlation placeholder only; distributed tracing ingestion is deferred (ADR-007)."
+    }
+  }
+}

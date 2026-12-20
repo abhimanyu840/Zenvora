@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/ingestion-envelope.v1.schema.json",
+  "title": "Zenvora Canonical Ingestion Envelope v1",
+  "description": "Versioned ingestion envelope binding authenticated tenant_id, source identity, collection_method, idempotency_key, and delivery/DLQ semantics identically across standard (Kafka) and lite (direct) modes (ADR-008, D-05, 48-10).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_id",
+    "source_instance_id",
+    "collection_method",
+    "idempotency_key",
+    "sent_at",
+    "payload_type",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Contract version string. Maps to proto uint32 schema_version = 1."
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "MUST be derived from verified mTLS SPIFFE SAN, OIDC/JWT claim, or tenant-scoped API token — NEVER trusted from unauthenticated payload body."
+    },
+    "host_id": {
+      "type": ["string", "null"],
+      "maxLength": 256,
+      "description": "Optional legacy host identifier retained for backwards compatibility with proto zenvora.ingest.v1.Envelope."
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Logical emitter identifier (e.g., agent host_id, collector node ID, or connector name)."
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable SourceInstance UUID unique within tenant_id (ADR-009)."
+    },
+    "source_type": {
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "Optional connector/emitter family (e.g., agent, snmp_collector, netflow, servicenow, dynatrace)."
+    },
+    "site_id": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "Optional site or PoP identifier for site-collector-originated traffic."
+    },
+    "collection_method": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "agentless",
+        "site_collector",
+        "integration",
+        "external_push"
+      ]
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 256,
+      "description": "Deterministic dedup key scoped to (tenant_id, source_instance_id) for at-least-once retry and replay safety."
+    },
+    "batch_id": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "Transport batch identifier matching proto IngestBatchRequest.batch_id."
+    },
+    "sequence_number": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Optional monotonic sequence number per (source_instance_id, source_id) stream for gap detection."
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC transmission timestamp."
+    },
+    "ingested_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Set by the Zenvora gateway upon authenticated acceptance (never trusted from caller)."
+    },
+    "retry_attempt": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Delivery attempt counter incremented on replay from sitebuf, Kafka, or DLQ."
+    },
+    "mapping_profile_id": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "mapping_profile_version": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "payload_type": {
+      "type": "string",
+      "enum": [
+        "metrics",
+        "logs",
+        "events",
+        "heartbeat",
+        "flows",
+        "entities"
+      ]
+    },
+    "payload": {
+      "type": "object",
+      "description": "Typed batch payload matching payload_type."
+    },
+    "dlq_metadata": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Populated only when routed to dead-letter queue/spool after validation or poison-message failure.",
+      "required": ["error_code", "error_message", "failed_stage", "failed_at"],
+      "properties": {
+        "error_code": {
+          "type": "string",
+          "enum": [
+            "SCHEMA_VALIDATION_FAILED",
+            "TENANT_MISMATCH",
+            "PAYLOAD_TOO_LARGE",
+            "LABEL_BUDGET_EXCEEDED",
+            "UNSUPPORTED_SCHEMA_VERSION",
+            "DESERIALIZATION_ERROR",
+            "STORAGE_WRITE_EXHAUSTED",
+            "POISON_MESSAGE"
+          ]
+        },
+        "error_message": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "failed_stage": {
+          "type": "string",
+          "enum": ["gateway", "mapper", "kafka_consumer", "storage_writer", "lite_sink"]
+        },
+        "failed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "original_topic_or_sink": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "attempt_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "payload_type": { "const": "metrics" } },
+        "required": ["payload_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["samples"],
+            "properties": {
+              "samples": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10000,
+                "items": { "$ref": "https://zenvora.io/contracts/v1/metric.v1.schema.json" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "payload_type": { "const": "logs" } },
+        "required": ["payload_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["records"],
+            "properties": {
+              "records": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10000,
+                "items": { "$ref": "https://zenvora.io/contracts/v1/log.v1.schema.json" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "payload_type": { "const": "events" } },
+        "required": ["payload_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["events"],
+            "properties": {
+              "events": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10000,
+                "items": { "$ref": "https://zenvora.io/contracts/v1/event.v1.schema.json" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "payload_type": { "const": "flows" } },
+        "required": ["payload_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["flows"],
+            "properties": {
+              "flows": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10000,
+                "items": { "$ref": "https://zenvora.io/contracts/v1/flow-record.v1.schema.json" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "payload_type": { "const": "heartbeat" } },
+        "required": ["payload_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["agent_version", "uptime_seconds", "sqlite_buffer_bytes"],
+            "properties": {
+              "agent_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "uptime_seconds": { "type": "integer", "minimum": 0 },
+              "sqlite_buffer_bytes": { "type": "integer", "minimum": 0 },
+              "host_labels": {
+                "type": "object",
+                "maxProperties": 16,
+                "additionalProperties": { "type": "string", "maxLength": 128 }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

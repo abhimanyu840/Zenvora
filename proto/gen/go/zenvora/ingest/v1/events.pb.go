@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        (unknown)
-// source: hummingbird/ingest/v1/events.proto
+// source: zenvora/ingest/v1/events.proto
 
 package ingestv1
 
@@ -37,7 +37,7 @@ type EventRecord struct {
 
 func (x *EventRecord) Reset() {
 	*x = EventRecord{}
-	mi := &file_hummingbird_ingest_v1_events_proto_msgTypes[0]
+	mi := &file_zenvora_ingest_v1_events_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49,7 +49,7 @@ func (x *EventRecord) String() string {
 func (*EventRecord) ProtoMessage() {}
 
 func (x *EventRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_events_proto_msgTypes[0]
+	mi := &file_zenvora_ingest_v1_events_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -62,7 +62,7 @@ func (x *EventRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventRecord.ProtoReflect.Descriptor instead.
 func (*EventRecord) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_events_proto_rawDescGZIP(), []int{0}
+	return file_zenvora_ingest_v1_events_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *EventRecord) GetEventId() string {
@@ -123,7 +123,7 @@ type EventBatch struct {
 
 func (x *EventBatch) Reset() {
 	*x = EventBatch{}
-	mi := &file_hummingbird_ingest_v1_events_proto_msgTypes[1]
+	mi := &file_zenvora_ingest_v1_events_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -135,7 +135,7 @@ func (x *EventBatch) String() string {
 func (*EventBatch) ProtoMessage() {}
 
 func (x *EventBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_events_proto_msgTypes[1]
+	mi := &file_zenvora_ingest_v1_events_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -148,7 +148,7 @@ func (x *EventBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventBatch.ProtoReflect.Descriptor instead.
 func (*EventBatch) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_events_proto_rawDescGZIP(), []int{1}
+	return file_zenvora_ingest_v1_events_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *EventBatch) GetEvents() []*EventRecord {
@@ -170,7 +170,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_hummingbird_ingest_v1_events_proto_msgTypes[2]
+	mi := &file_zenvora_ingest_v1_events_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -182,7 +182,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_events_proto_msgTypes[2]
+	mi := &file_zenvora_ingest_v1_events_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -195,7 +195,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_events_proto_rawDescGZIP(), []int{2}
+	return file_zenvora_ingest_v1_events_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Heartbeat) GetAgentVersion() string {
@@ -226,65 +226,36 @@ func (x *Heartbeat) GetHostLabels() map[string]string {
 	return nil
 }
 
-var File_hummingbird_ingest_v1_events_proto protoreflect.FileDescriptor
+var File_zenvora_ingest_v1_events_proto protoreflect.FileDescriptor
 
-const file_hummingbird_ingest_v1_events_proto_rawDesc = "" +
-	"\n" +
-	"\"hummingbird/ingest/v1/events.proto\x12\x15hummingbird.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe2\x02\n" +
-	"\vEventRecord\x12\x19\n" +
-	"\bevent_id\x18\x01 \x01(\tR\aeventId\x128\n" +
-	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n" +
-	"\x06source\x18\x03 \x01(\tR\x06source\x12\x1d\n" +
-	"\n" +
-	"event_type\x18\x04 \x01(\tR\teventType\x12\x1a\n" +
-	"\bseverity\x18\x05 \x01(\tR\bseverity\x12\x18\n" +
-	"\asummary\x18\x06 \x01(\tR\asummary\x12R\n" +
-	"\n" +
-	"attributes\x18\a \x03(\v22.hummingbird.ingest.v1.EventRecord.AttributesEntryR\n" +
-	"attributes\x1a=\n" +
-	"\x0fAttributesEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"H\n" +
-	"\n" +
-	"EventBatch\x12:\n" +
-	"\x06events\x18\x01 \x03(\v2\".hummingbird.ingest.v1.EventRecordR\x06events\"\x99\x02\n" +
-	"\tHeartbeat\x12#\n" +
-	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12%\n" +
-	"\x0euptime_seconds\x18\x02 \x01(\x04R\ruptimeSeconds\x12.\n" +
-	"\x13sqlite_buffer_bytes\x18\x03 \x01(\x04R\x11sqliteBufferBytes\x12Q\n" +
-	"\vhost_labels\x18\x04 \x03(\v20.hummingbird.ingest.v1.Heartbeat.HostLabelsEntryR\n" +
-	"hostLabels\x1a=\n" +
-	"\x0fHostLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\xef\x01\n" +
-	"\x19com.hummingbird.ingest.v1B\vEventsProtoP\x01ZOgithub.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x15Hummingbird.Ingest.V1\xca\x02\x15Hummingbird\\Ingest\\V1\xe2\x02!Hummingbird\\Ingest\\V1\\GPBMetadata\xea\x02\x17Hummingbird::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_events_proto_rawDesc = "\n\x1ezenvora/ingest/v1/events.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xde\x02\n\x0bEventRecord\x12\x19\n\x08event_id\x18\x01 \x01(\tR\x07eventId\x128\n\ttimestamp\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n\x06source\x18\x03 \x01(\tR\x06source\x12\x1d\n\nevent_type\x18\x04 \x01(\tR\teventType\x12\x1a\n\x08severity\x18\x05 \x01(\tR\x08severity\x12\x18\n\x07summary\x18\x06 \x01(\tR\x07summary\x12N\n\nattributes\x18\x07 \x03(\x0b2..zenvora.ingest.v1.EventRecord.AttributesEntryR\nattributes\x1a=\n\x0fAttributesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"D\n\nEventBatch\x126\n\x06events\x18\x01 \x03(\x0b2\x1e.zenvora.ingest.v1.EventRecordR\x06events\"\x95\x02\n\tHeartbeat\x12#\n\ragent_version\x18\x01 \x01(\tR\x0cagentVersion\x12%\n\x0euptime_seconds\x18\x02 \x01(\x04R\ruptimeSeconds\x12.\n\x13sqlite_buffer_bytes\x18\x03 \x01(\x04R\x11sqliteBufferBytes\x12M\n\x0bhost_labels\x18\x04 \x03(\x0b2,.zenvora.ingest.v1.Heartbeat.HostLabelsEntryR\nhostLabels\x1a=\n\x0fHostLabelsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\xd3\x01\n\x15com.zenvora.ingest.v1B\x0bEventsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
-	file_hummingbird_ingest_v1_events_proto_rawDescOnce sync.Once
-	file_hummingbird_ingest_v1_events_proto_rawDescData []byte
+	file_zenvora_ingest_v1_events_proto_rawDescOnce sync.Once
+	file_zenvora_ingest_v1_events_proto_rawDescData []byte
 )
 
-func file_hummingbird_ingest_v1_events_proto_rawDescGZIP() []byte {
-	file_hummingbird_ingest_v1_events_proto_rawDescOnce.Do(func() {
-		file_hummingbird_ingest_v1_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_hummingbird_ingest_v1_events_proto_rawDesc), len(file_hummingbird_ingest_v1_events_proto_rawDesc)))
+func file_zenvora_ingest_v1_events_proto_rawDescGZIP() []byte {
+	file_zenvora_ingest_v1_events_proto_rawDescOnce.Do(func() {
+		file_zenvora_ingest_v1_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_zenvora_ingest_v1_events_proto_rawDesc), len(file_zenvora_ingest_v1_events_proto_rawDesc)))
 	})
-	return file_hummingbird_ingest_v1_events_proto_rawDescData
+	return file_zenvora_ingest_v1_events_proto_rawDescData
 }
 
-var file_hummingbird_ingest_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
-var file_hummingbird_ingest_v1_events_proto_goTypes = []any{
-	(*EventRecord)(nil),           // 0: hummingbird.ingest.v1.EventRecord
-	(*EventBatch)(nil),            // 1: hummingbird.ingest.v1.EventBatch
-	(*Heartbeat)(nil),             // 2: hummingbird.ingest.v1.Heartbeat
-	nil,                           // 3: hummingbird.ingest.v1.EventRecord.AttributesEntry
-	nil,                           // 4: hummingbird.ingest.v1.Heartbeat.HostLabelsEntry
+var file_zenvora_ingest_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_zenvora_ingest_v1_events_proto_goTypes = []any{
+	(*EventRecord)(nil),           // 0: zenvora.ingest.v1.EventRecord
+	(*EventBatch)(nil),            // 1: zenvora.ingest.v1.EventBatch
+	(*Heartbeat)(nil),             // 2: zenvora.ingest.v1.Heartbeat
+	nil,                           // 3: zenvora.ingest.v1.EventRecord.AttributesEntry
+	nil,                           // 4: zenvora.ingest.v1.Heartbeat.HostLabelsEntry
 	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
 }
-var file_hummingbird_ingest_v1_events_proto_depIdxs = []int32{
-	5, // 0: hummingbird.ingest.v1.EventRecord.timestamp:type_name -> google.protobuf.Timestamp
-	3, // 1: hummingbird.ingest.v1.EventRecord.attributes:type_name -> hummingbird.ingest.v1.EventRecord.AttributesEntry
-	0, // 2: hummingbird.ingest.v1.EventBatch.events:type_name -> hummingbird.ingest.v1.EventRecord
-	4, // 3: hummingbird.ingest.v1.Heartbeat.host_labels:type_name -> hummingbird.ingest.v1.Heartbeat.HostLabelsEntry
+var file_zenvora_ingest_v1_events_proto_depIdxs = []int32{
+	5, // 0: zenvora.ingest.v1.EventRecord.timestamp:type_name -> google.protobuf.Timestamp
+	3, // 1: zenvora.ingest.v1.EventRecord.attributes:type_name -> zenvora.ingest.v1.EventRecord.AttributesEntry
+	0, // 2: zenvora.ingest.v1.EventBatch.events:type_name -> zenvora.ingest.v1.EventRecord
+	4, // 3: zenvora.ingest.v1.Heartbeat.host_labels:type_name -> zenvora.ingest.v1.Heartbeat.HostLabelsEntry
 	4, // [4:4] is the sub-list for method output_type
 	4, // [4:4] is the sub-list for method input_type
 	4, // [4:4] is the sub-list for extension type_name
@@ -292,26 +263,26 @@ var file_hummingbird_ingest_v1_events_proto_depIdxs = []int32{
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_hummingbird_ingest_v1_events_proto_init() }
-func file_hummingbird_ingest_v1_events_proto_init() {
-	if File_hummingbird_ingest_v1_events_proto != nil {
+func init() { file_zenvora_ingest_v1_events_proto_init() }
+func file_zenvora_ingest_v1_events_proto_init() {
+	if File_zenvora_ingest_v1_events_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hummingbird_ingest_v1_events_proto_rawDesc), len(file_hummingbird_ingest_v1_events_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zenvora_ingest_v1_events_proto_rawDesc), len(file_zenvora_ingest_v1_events_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_hummingbird_ingest_v1_events_proto_goTypes,
-		DependencyIndexes: file_hummingbird_ingest_v1_events_proto_depIdxs,
-		MessageInfos:      file_hummingbird_ingest_v1_events_proto_msgTypes,
+		GoTypes:           file_zenvora_ingest_v1_events_proto_goTypes,
+		DependencyIndexes: file_zenvora_ingest_v1_events_proto_depIdxs,
+		MessageInfos:      file_zenvora_ingest_v1_events_proto_msgTypes,
 	}.Build()
-	File_hummingbird_ingest_v1_events_proto = out.File
-	file_hummingbird_ingest_v1_events_proto_goTypes = nil
-	file_hummingbird_ingest_v1_events_proto_depIdxs = nil
+	File_zenvora_ingest_v1_events_proto = out.File
+	file_zenvora_ingest_v1_events_proto_goTypes = nil
+	file_zenvora_ingest_v1_events_proto_depIdxs = nil
 }

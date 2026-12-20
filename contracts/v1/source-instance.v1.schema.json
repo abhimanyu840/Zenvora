@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/source-instance.v1.schema.json",
+  "title": "Zenvora Source Instance Registry Record v1",
+  "description": "Immutable multi-instance source registration separating connector/product source_type from tenant-unique source_instance_id (ADR-009, 48-11).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "instance_key",
+    "source_type",
+    "display_name",
+    "operating_mode",
+    "enabled",
+    "paused",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Tenant isolation identifier enforced by Postgres FORCE ROW LEVEL SECURITY."
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable unique identifier for this specific vendor/collector/fleet instance."
+    },
+    "instance_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+      "description": "Tenant-unique human-readable slug (e.g., servicenow-prod-eu)."
+    },
+    "source_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "Connector family or vendor product (e.g., servicenow, dynatrace, manageengine, agent, snmp, restapi, storage_profile)."
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "operating_mode": {
+      "type": "string",
+      "enum": ["standalone", "aggregation", "coexist_day1"]
+    },
+    "site_id": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "Optional site or datacenter identifier for site-collector affinity."
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "paused": {
+      "type": "boolean",
+      "description": "When true, freshness evaluators emit state=paused rather than delayed/stale."
+    },
+    "pause_reason": {
+      "type": ["string", "null"],
+      "maxLength": 500
+    },
+    "cadence_seconds": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 604800,
+      "description": "Expected polling or emission interval in seconds; null for purely event-driven sources."
+    },
+    "endpoint_url": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "maxLength": 2048,
+      "description": "Remote endpoint URI without embedded credentials."
+    },
+    "secret_ref": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9._/-]+$",
+      "description": "Vault KVv2 relative secret reference (tenants/<tenant_id>/<secret_ref>); raw secrets are forbidden."
+    },
+    "mapping_profile_id": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "mapping_profile_version": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "tls_verify": {
+      "type": "boolean",
+      "default": true,
+      "description": "TLS certificate verification enabled by default per ADR-002 D9."
+    },
+    "health_status": {
+      "type": "string",
+      "enum": ["healthy", "degraded", "credential_error", "unreachable", "unknown"],
+      "default": "unknown",
+      "description": "Operational connector/transport health, kept strictly separate from data freshness state."
+    },
+    "labels": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "Bounded labels matching AGENTS.md label budgets (<= 16 keys, <= 128 bytes/value)."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

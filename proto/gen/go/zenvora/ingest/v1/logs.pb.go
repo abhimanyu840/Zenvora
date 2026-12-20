@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        (unknown)
-// source: hummingbird/ingest/v1/logs.proto
+// source: zenvora/ingest/v1/logs.proto
 
 package ingestv1
 
@@ -67,11 +67,11 @@ func (x LogSeverity) String() string {
 }
 
 func (LogSeverity) Descriptor() protoreflect.EnumDescriptor {
-	return file_hummingbird_ingest_v1_logs_proto_enumTypes[0].Descriptor()
+	return file_zenvora_ingest_v1_logs_proto_enumTypes[0].Descriptor()
 }
 
 func (LogSeverity) Type() protoreflect.EnumType {
-	return &file_hummingbird_ingest_v1_logs_proto_enumTypes[0]
+	return &file_zenvora_ingest_v1_logs_proto_enumTypes[0]
 }
 
 func (x LogSeverity) Number() protoreflect.EnumNumber {
@@ -80,13 +80,13 @@ func (x LogSeverity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogSeverity.Descriptor instead.
 func (LogSeverity) EnumDescriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_logs_proto_rawDescGZIP(), []int{0}
+	return file_zenvora_ingest_v1_logs_proto_rawDescGZIP(), []int{0}
 }
 
 type LogRecord struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Severity      LogSeverity            `protobuf:"varint,2,opt,name=severity,proto3,enum=hummingbird.ingest.v1.LogSeverity" json:"severity,omitempty"`
+	Severity      LogSeverity            `protobuf:"varint,2,opt,name=severity,proto3,enum=zenvora.ingest.v1.LogSeverity" json:"severity,omitempty"`
 	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
 	Body          string                 `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
 	Attributes    map[string]string      `protobuf:"bytes,5,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -96,7 +96,7 @@ type LogRecord struct {
 
 func (x *LogRecord) Reset() {
 	*x = LogRecord{}
-	mi := &file_hummingbird_ingest_v1_logs_proto_msgTypes[0]
+	mi := &file_zenvora_ingest_v1_logs_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -108,7 +108,7 @@ func (x *LogRecord) String() string {
 func (*LogRecord) ProtoMessage() {}
 
 func (x *LogRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_logs_proto_msgTypes[0]
+	mi := &file_zenvora_ingest_v1_logs_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -121,7 +121,7 @@ func (x *LogRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogRecord.ProtoReflect.Descriptor instead.
 func (*LogRecord) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_logs_proto_rawDescGZIP(), []int{0}
+	return file_zenvora_ingest_v1_logs_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *LogRecord) GetTimestamp() *timestamppb.Timestamp {
@@ -168,7 +168,7 @@ type LogBatch struct {
 
 func (x *LogBatch) Reset() {
 	*x = LogBatch{}
-	mi := &file_hummingbird_ingest_v1_logs_proto_msgTypes[1]
+	mi := &file_zenvora_ingest_v1_logs_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -180,7 +180,7 @@ func (x *LogBatch) String() string {
 func (*LogBatch) ProtoMessage() {}
 
 func (x *LogBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_logs_proto_msgTypes[1]
+	mi := &file_zenvora_ingest_v1_logs_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -193,7 +193,7 @@ func (x *LogBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogBatch.ProtoReflect.Descriptor instead.
 func (*LogBatch) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_logs_proto_rawDescGZIP(), []int{1}
+	return file_zenvora_ingest_v1_logs_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *LogBatch) GetRecords() []*LogRecord {
@@ -203,60 +203,36 @@ func (x *LogBatch) GetRecords() []*LogRecord {
 	return nil
 }
 
-var File_hummingbird_ingest_v1_logs_proto protoreflect.FileDescriptor
+var File_zenvora_ingest_v1_logs_proto protoreflect.FileDescriptor
 
-const file_hummingbird_ingest_v1_logs_proto_rawDesc = "" +
-	"\n" +
-	" hummingbird/ingest/v1/logs.proto\x12\x15hummingbird.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc2\x02\n" +
-	"\tLogRecord\x128\n" +
-	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12>\n" +
-	"\bseverity\x18\x02 \x01(\x0e2\".hummingbird.ingest.v1.LogSeverityR\bseverity\x12\x16\n" +
-	"\x06source\x18\x03 \x01(\tR\x06source\x12\x12\n" +
-	"\x04body\x18\x04 \x01(\tR\x04body\x12P\n" +
-	"\n" +
-	"attributes\x18\x05 \x03(\v20.hummingbird.ingest.v1.LogRecord.AttributesEntryR\n" +
-	"attributes\x1a=\n" +
-	"\x0fAttributesEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"F\n" +
-	"\bLogBatch\x12:\n" +
-	"\arecords\x18\x01 \x03(\v2 .hummingbird.ingest.v1.LogRecordR\arecords*\xb9\x01\n" +
-	"\vLogSeverity\x12\x1c\n" +
-	"\x18LOG_SEVERITY_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12LOG_SEVERITY_TRACE\x10\x01\x12\x16\n" +
-	"\x12LOG_SEVERITY_DEBUG\x10\x02\x12\x15\n" +
-	"\x11LOG_SEVERITY_INFO\x10\x03\x12\x15\n" +
-	"\x11LOG_SEVERITY_WARN\x10\x04\x12\x16\n" +
-	"\x12LOG_SEVERITY_ERROR\x10\x05\x12\x16\n" +
-	"\x12LOG_SEVERITY_FATAL\x10\x06B\xed\x01\n" +
-	"\x19com.hummingbird.ingest.v1B\tLogsProtoP\x01ZOgithub.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x15Hummingbird.Ingest.V1\xca\x02\x15Hummingbird\\Ingest\\V1\xe2\x02!Hummingbird\\Ingest\\V1\\GPBMetadata\xea\x02\x17Hummingbird::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_logs_proto_rawDesc = "\n\x1czenvora/ingest/v1/logs.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xba\x02\n\tLogRecord\x128\n\ttimestamp\x18\x01 \x01(\x0b2\x1a.google.protobuf.TimestampR\ttimestamp\x12:\n\x08severity\x18\x02 \x01(\x0e2\x1e.zenvora.ingest.v1.LogSeverityR\x08severity\x12\x16\n\x06source\x18\x03 \x01(\tR\x06source\x12\x12\n\x04body\x18\x04 \x01(\tR\x04body\x12L\n\nattributes\x18\x05 \x03(\x0b2,.zenvora.ingest.v1.LogRecord.AttributesEntryR\nattributes\x1a=\n\x0fAttributesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"B\n\x08LogBatch\x126\n\x07records\x18\x01 \x03(\x0b2\x1c.zenvora.ingest.v1.LogRecordR\x07records*\xb9\x01\n\x0bLogSeverity\x12\x1c\n\x18LOG_SEVERITY_UNSPECIFIED\x10\x00\x12\x16\n\x12LOG_SEVERITY_TRACE\x10\x01\x12\x16\n\x12LOG_SEVERITY_DEBUG\x10\x02\x12\x15\n\x11LOG_SEVERITY_INFO\x10\x03\x12\x15\n\x11LOG_SEVERITY_WARN\x10\x04\x12\x16\n\x12LOG_SEVERITY_ERROR\x10\x05\x12\x16\n\x12LOG_SEVERITY_FATAL\x10\x06B\xd1\x01\n\x15com.zenvora.ingest.v1B\tLogsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
-	file_hummingbird_ingest_v1_logs_proto_rawDescOnce sync.Once
-	file_hummingbird_ingest_v1_logs_proto_rawDescData []byte
+	file_zenvora_ingest_v1_logs_proto_rawDescOnce sync.Once
+	file_zenvora_ingest_v1_logs_proto_rawDescData []byte
 )
 
-func file_hummingbird_ingest_v1_logs_proto_rawDescGZIP() []byte {
-	file_hummingbird_ingest_v1_logs_proto_rawDescOnce.Do(func() {
-		file_hummingbird_ingest_v1_logs_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_hummingbird_ingest_v1_logs_proto_rawDesc), len(file_hummingbird_ingest_v1_logs_proto_rawDesc)))
+func file_zenvora_ingest_v1_logs_proto_rawDescGZIP() []byte {
+	file_zenvora_ingest_v1_logs_proto_rawDescOnce.Do(func() {
+		file_zenvora_ingest_v1_logs_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_zenvora_ingest_v1_logs_proto_rawDesc), len(file_zenvora_ingest_v1_logs_proto_rawDesc)))
 	})
-	return file_hummingbird_ingest_v1_logs_proto_rawDescData
+	return file_zenvora_ingest_v1_logs_proto_rawDescData
 }
 
-var file_hummingbird_ingest_v1_logs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_hummingbird_ingest_v1_logs_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
-var file_hummingbird_ingest_v1_logs_proto_goTypes = []any{
-	(LogSeverity)(0),              // 0: hummingbird.ingest.v1.LogSeverity
-	(*LogRecord)(nil),             // 1: hummingbird.ingest.v1.LogRecord
-	(*LogBatch)(nil),              // 2: hummingbird.ingest.v1.LogBatch
-	nil,                           // 3: hummingbird.ingest.v1.LogRecord.AttributesEntry
+var file_zenvora_ingest_v1_logs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_zenvora_ingest_v1_logs_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_zenvora_ingest_v1_logs_proto_goTypes = []any{
+	(LogSeverity)(0),              // 0: zenvora.ingest.v1.LogSeverity
+	(*LogRecord)(nil),             // 1: zenvora.ingest.v1.LogRecord
+	(*LogBatch)(nil),              // 2: zenvora.ingest.v1.LogBatch
+	nil,                           // 3: zenvora.ingest.v1.LogRecord.AttributesEntry
 	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
 }
-var file_hummingbird_ingest_v1_logs_proto_depIdxs = []int32{
-	4, // 0: hummingbird.ingest.v1.LogRecord.timestamp:type_name -> google.protobuf.Timestamp
-	0, // 1: hummingbird.ingest.v1.LogRecord.severity:type_name -> hummingbird.ingest.v1.LogSeverity
-	3, // 2: hummingbird.ingest.v1.LogRecord.attributes:type_name -> hummingbird.ingest.v1.LogRecord.AttributesEntry
-	1, // 3: hummingbird.ingest.v1.LogBatch.records:type_name -> hummingbird.ingest.v1.LogRecord
+var file_zenvora_ingest_v1_logs_proto_depIdxs = []int32{
+	4, // 0: zenvora.ingest.v1.LogRecord.timestamp:type_name -> google.protobuf.Timestamp
+	0, // 1: zenvora.ingest.v1.LogRecord.severity:type_name -> zenvora.ingest.v1.LogSeverity
+	3, // 2: zenvora.ingest.v1.LogRecord.attributes:type_name -> zenvora.ingest.v1.LogRecord.AttributesEntry
+	1, // 3: zenvora.ingest.v1.LogBatch.records:type_name -> zenvora.ingest.v1.LogRecord
 	4, // [4:4] is the sub-list for method output_type
 	4, // [4:4] is the sub-list for method input_type
 	4, // [4:4] is the sub-list for extension type_name
@@ -264,27 +240,27 @@ var file_hummingbird_ingest_v1_logs_proto_depIdxs = []int32{
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_hummingbird_ingest_v1_logs_proto_init() }
-func file_hummingbird_ingest_v1_logs_proto_init() {
-	if File_hummingbird_ingest_v1_logs_proto != nil {
+func init() { file_zenvora_ingest_v1_logs_proto_init() }
+func file_zenvora_ingest_v1_logs_proto_init() {
+	if File_zenvora_ingest_v1_logs_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hummingbird_ingest_v1_logs_proto_rawDesc), len(file_hummingbird_ingest_v1_logs_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zenvora_ingest_v1_logs_proto_rawDesc), len(file_zenvora_ingest_v1_logs_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_hummingbird_ingest_v1_logs_proto_goTypes,
-		DependencyIndexes: file_hummingbird_ingest_v1_logs_proto_depIdxs,
-		EnumInfos:         file_hummingbird_ingest_v1_logs_proto_enumTypes,
-		MessageInfos:      file_hummingbird_ingest_v1_logs_proto_msgTypes,
+		GoTypes:           file_zenvora_ingest_v1_logs_proto_goTypes,
+		DependencyIndexes: file_zenvora_ingest_v1_logs_proto_depIdxs,
+		EnumInfos:         file_zenvora_ingest_v1_logs_proto_enumTypes,
+		MessageInfos:      file_zenvora_ingest_v1_logs_proto_msgTypes,
 	}.Build()
-	File_hummingbird_ingest_v1_logs_proto = out.File
-	file_hummingbird_ingest_v1_logs_proto_goTypes = nil
-	file_hummingbird_ingest_v1_logs_proto_depIdxs = nil
+	File_zenvora_ingest_v1_logs_proto = out.File
+	file_zenvora_ingest_v1_logs_proto_goTypes = nil
+	file_zenvora_ingest_v1_logs_proto_depIdxs = nil
 }

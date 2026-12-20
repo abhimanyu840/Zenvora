@@ -1,23 +1,32 @@
 syntax = "proto3";
 
-package hummingbird.ingest.v1;
+package zenvora.ingest.v1;
 
 import "google/protobuf/timestamp.proto";
-import "hummingbird/ingest/v1/events.proto";
-import "hummingbird/ingest/v1/logs.proto";
-import "hummingbird/ingest/v1/metrics.proto";
+import "zenvora/ingest/v1/events.proto";
+import "zenvora/ingest/v1/logs.proto";
+import "zenvora/ingest/v1/metrics.proto";
 
 message Envelope {
   string tenant_id = 1;
   string host_id = 2;
   uint32 schema_version = 3;
   google.protobuf.Timestamp sent_at = 4;
+  // Additive canonical envelope fields (ADR-008, ADR-014).
+  string source_id = 5;
+  string source_instance_id = 6;
+  string collection_method = 7;
+  google.protobuf.Timestamp observed_at = 8;
+  google.protobuf.Timestamp collected_at = 9;
+  // Tags 14 and 15 are reserved for future additive FlowBatch / EntityBatch arms (ADR-014:26).
   oneof payload {
     MetricBatch metrics = 10;
     LogBatch logs = 11;
     EventBatch events = 12;
     Heartbeat heartbeat = 13;
   }
+  string idempotency_key = 16;
+  string mapping_profile_version = 17;
 }
 
 message IngestBatchRequest {

@@ -1,0 +1,831 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/universal-profile-pack.v1.schema.json",
+  "title": "Zenvora Universal Signed Profile Pack v1",
+  "description": "Generalizes zenvora/storage-profile/v1 across SNMP scalar/table/trap, REST pipeline, Redfish/Swordfish, SSH command, WinRM query, and local-json with Ed25519 signing metadata (SEC-15), bounded budgets, and 100% compatibility mapping for storage-profile.v1.schema.json (ADR-015, 48-09b).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "apiVersion",
+    "pack_id",
+    "version",
+    "vendor",
+    "product",
+    "domain",
+    "status",
+    "protocols",
+    "budgets",
+    "pipeline",
+    "signature"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Tenant isolation identifier enforced by Postgres FORCE ROW LEVEL SECURITY (or platform catalog UUID for built-in signed packs)."
+    },
+    "source_instance_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Optional SourceInstance UUID when a pack override is bound to a specific collector or integration instance."
+    },
+    "apiVersion": {
+      "type": "string",
+      "const": "zenvora/universal-profile-pack/v1"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,127}$",
+      "description": "Stable slug identifier (maps 1:1 to storage-profile.v1 id)."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9.-]+)?$",
+      "description": "SemVer 2.0.0 pack version recorded in provenance.mapping_profile_version."
+    },
+    "vendor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "product": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "domain": {
+      "type": "string",
+      "enum": [
+        "storage",
+        "network",
+        "compute",
+        "virtualization",
+        "cloud",
+        "kubernetes",
+        "application",
+        "power_env"
+      ]
+    },
+    "source_level": {
+      "type": "string",
+      "enum": [
+        "device",
+        "array",
+        "manager",
+        "cluster",
+        "host",
+        "service"
+      ],
+      "description": "Target granularity; storage-profile.v1 values 'array' and 'manager' map directly."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["experimental", "supported", "deprecated"]
+    },
+    "min_version": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "max_version": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "protocols": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "snmp_scalar",
+          "snmp_table",
+          "snmp_trap",
+          "rest_pipeline",
+          "redfish",
+          "ssh_command",
+          "winrm_query",
+          "local_json"
+        ]
+      }
+    },
+    "match_rules": {
+      "type": "array",
+      "maxItems": 64,
+      "description": "Fingerprinting rules used by Auto-Discovery to match this pack to discovered devices.",
+      "items": {
+        "$ref": "#/$defs/matchRule"
+      }
+    },
+    "auth": {
+      "$ref": "#/$defs/auth"
+    },
+    "allowlist": {
+      "type": "array",
+      "maxItems": 256,
+      "description": "Explicit read-only allowlist required for REST/Redfish, SSH, WinRM, and local_json steps.",
+      "items": {
+        "$ref": "#/$defs/allowlistEntry"
+      }
+    },
+    "headers": {
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 1024
+      }
+    },
+    "budgets": {
+      "$ref": "#/$defs/budgets"
+    },
+    "pagination": {
+      "$ref": "#/$defs/pagination"
+    },
+    "pipeline": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/pipelineStep"
+      }
+    },
+    "trap_mappings": {
+      "type": "array",
+      "maxItems": 256,
+      "description": "Optional SNMP Trap v1/v2c/v3 OID-to-Event mappings.",
+      "items": {
+        "$ref": "#/$defs/trapMapping"
+      }
+    },
+    "health_rules": {
+      "type": "array",
+      "maxItems": 64,
+      "description": "Optional declarative CEL health rules executed with cel-go cost cap <= 10,000.",
+      "items": {
+        "$ref": "#/$defs/healthRuleRef"
+      }
+    },
+    "legacy_compat": {
+      "$ref": "#/$defs/legacyStorageCompat"
+    },
+    "signature": {
+      "$ref": "#/$defs/ed25519Signature"
+    }
+  },
+  "$defs": {
+    "ed25519Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "content_sha256",
+        "signature_base64",
+        "signed_at"
+      ],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Trusted Ed25519 signing key identifier pinned in collector trust store (SEC-15)."
+        },
+        "signer": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "content_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of canonical pack payload excluding signature block."
+        },
+        "signature_base64": {
+          "type": "string",
+          "minLength": 80,
+          "maxLength": 128,
+          "description": "Base64-encoded 64-byte Ed25519 detached signature."
+        },
+        "signed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "matchRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pattern", "priority"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "snmp_sys_object_id_prefix",
+            "snmp_sys_descr_regex",
+            "http_banner_regex",
+            "redfish_odata_type",
+            "api_version_probe",
+            "ssh_uname_regex",
+            "winrm_os_regex"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "probe_path": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer_static",
+            "session_login",
+            "oauth2_client_credentials",
+            "client_cert",
+            "snmpv2c_community_ref",
+            "snmpv3_usm_ref",
+            "ssh_key_ref",
+            "winrm_kerberos_ref"
+          ]
+        },
+        "secret_ref": {
+          "type": ["string", "null"],
+          "maxLength": 256,
+          "description": "Vault KVv2 secret reference (tenants/<tenant_id>/<secret_ref>); raw secrets forbidden."
+        },
+        "login": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": { "type": "string", "enum": ["GET", "POST"] },
+            "path": { "type": "string", "pattern": "^/" },
+            "credentials": { "type": "string", "enum": ["basic", "body_form", "body_json"] },
+            "body": { "type": "object" },
+            "headers": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        },
+        "oauth2": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "token_path"],
+          "properties": {
+            "method": { "type": "string", "const": "POST" },
+            "token_path": { "type": "string", "pattern": "^/" },
+            "scope": { "type": "string" }
+          }
+        },
+        "extract": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "token": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from"],
+              "properties": {
+                "from": { "type": "string", "enum": ["body", "header"] },
+                "path": { "type": "string", "minLength": 1 },
+                "header": { "type": "string", "minLength": 1 }
+              }
+            },
+            "csrf": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from"],
+              "properties": {
+                "from": { "type": "string", "enum": ["body", "header"] },
+                "path": { "type": "string", "minLength": 1 },
+                "header": { "type": "string", "minLength": 1 },
+                "echo_header": { "type": "string", "minLength": 1 }
+              }
+            },
+            "expires_in_path": { "type": "string" }
+          }
+        },
+        "apply": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "header": { "type": "string", "minLength": 1 },
+            "scheme": { "type": "string" },
+            "cookie_jar": { "type": "boolean" },
+            "csrf_echo_header": { "type": "string", "minLength": 1 }
+          }
+        },
+        "relogin_on": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "integer", "minimum": 400, "maximum": 599 }
+        },
+        "logout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": { "type": "string", "enum": ["DELETE", "POST"] },
+            "path": { "type": "string", "pattern": "^/" }
+          }
+        },
+        "version_probe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "version_path"],
+          "properties": {
+            "method": { "type": "string", "const": "GET" },
+            "path": { "type": "string", "pattern": "^/" },
+            "version_path": { "type": "string", "minLength": 1 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "session_login" } } },
+          "then": { "required": ["login"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "oauth2_client_credentials" } } },
+          "then": { "required": ["oauth2"] }
+        }
+      ]
+    },
+    "allowlistEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "reads"],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "rest_pipeline",
+            "redfish",
+            "snmp_scalar",
+            "snmp_table",
+            "ssh_command",
+            "winrm_query",
+            "local_json"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "HEAD"]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "oid_prefix": {
+          "type": "string",
+          "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$"
+        },
+        "command_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Exact SHA-256 hash of approved read-only SSH/WinRM command template."
+        },
+        "reads": {
+          "type": "boolean",
+          "const": true
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_calls",
+        "max_seconds",
+        "max_fanout",
+        "max_pages",
+        "max_bytes",
+        "cel_cost_limit",
+        "max_labels",
+        "max_label_value_bytes"
+      ],
+      "properties": {
+        "max_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Matches scripts/validate-storage-profile.py BUDGET_LIMITS['max_calls']."
+        },
+        "max_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "max_fanout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216,
+          "description": "16 MiB gateway/collector hard cap (<= 1 MiB for local_json enforced by agent)."
+        },
+        "cel_cost_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "Hard cel-go sandbox cost cap per AGENTS.md."
+        },
+        "max_labels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "Hard label count budget per AGENTS.md."
+        },
+        "max_label_value_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "description": "Hard label value byte budget per AGENTS.md."
+        }
+      }
+    },
+    "pagination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["none", "offset", "cursor", "next_link", "page_token", "snmp_getbulk"]
+        },
+        "limit_param": { "type": "string" },
+        "offset_param": { "type": "string" },
+        "cursor_param": { "type": "string" },
+        "cursor_path": { "type": "string" },
+        "next_path": { "type": "string" },
+        "page_token_param": { "type": "string" },
+        "page_token_path": { "type": "string" },
+        "max_repetitions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "httpRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path"],
+      "properties": {
+        "method": { "type": "string", "enum": ["GET", "POST", "HEAD"] },
+        "path": { "type": "string", "pattern": "^/" },
+        "query": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "body": { "type": "object" }
+      }
+    },
+    "snmpSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation", "oids"],
+      "properties": {
+        "operation": {
+          "type": "string",
+          "enum": ["get", "getbulk", "walk"]
+        },
+        "oids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$"
+          }
+        },
+        "max_repetitions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "counter_wrap": {
+          "type": "string",
+          "enum": ["none", "counter32_delta", "counter64_delta"]
+        },
+        "interval_seconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600
+        }
+      }
+    },
+    "commandSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transport", "command_template", "command_sha256"],
+      "properties": {
+        "transport": {
+          "type": "string",
+          "enum": ["ssh_command", "winrm_query"]
+        },
+        "command_template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "command_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "parser": {
+          "type": "string",
+          "enum": ["json", "xml", "regex", "csv"]
+        }
+      }
+    },
+    "localJsonSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["loopback_url", "max_body_bytes"],
+      "properties": {
+        "loopback_url": {
+          "type": "string",
+          "pattern": "^https?://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]+)?/",
+          "description": "Strict loopback-only pull target enforced by Rust host agent."
+        },
+        "max_body_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576,
+          "description": "Hard 1 MiB cap for local-json puller per AGENTS.md."
+        },
+        "interval_seconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600
+        }
+      }
+    },
+    "pipelineStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "request",
+            "snmp_scalar",
+            "snmp_table",
+            "ssh_command",
+            "winrm_query",
+            "local_json",
+            "paginate",
+            "foreach",
+            "async_job",
+            "join",
+            "map",
+            "derive",
+            "emit"
+          ]
+        },
+        "request": { "$ref": "#/$defs/httpRequest" },
+        "snmp": { "$ref": "#/$defs/snmpSpec" },
+        "command": { "$ref": "#/$defs/commandSpec" },
+        "local_json": { "$ref": "#/$defs/localJsonSpec" },
+        "paginate": { "$ref": "#/$defs/pagination" },
+        "from": { "type": "string" },
+        "items_path": { "type": "string" },
+        "max_fanout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "async_job": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["submit", "status", "result"],
+          "properties": {
+            "submit": { "$ref": "#/$defs/httpRequest" },
+            "status": { "$ref": "#/$defs/httpRequest" },
+            "result": { "$ref": "#/$defs/httpRequest" },
+            "abort": { "$ref": "#/$defs/httpRequest" },
+            "job_id_path": { "type": "string" },
+            "status_path": { "type": "string" },
+            "done_values": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "join": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string" }
+        },
+        "on": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "map": { "type": "string" },
+        "derive": { "type": "string" },
+        "emit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "array",
+                "pool",
+                "port",
+                "access_group",
+                "initiator",
+                "volume",
+                "mapping",
+                "path",
+                "metric",
+                "health",
+                "entity",
+                "relationship",
+                "event",
+                "log"
+              ]
+            },
+            "map": { "type": "string" }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "request" } } },
+          "then": { "required": ["request"] }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["snmp_scalar", "snmp_table"] } } },
+          "then": { "required": ["snmp"] }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["ssh_command", "winrm_query"] } } },
+          "then": { "required": ["command"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "local_json" } } },
+          "then": { "required": ["local_json"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "foreach" } } },
+          "then": { "required": ["from", "request"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "async_job" } } },
+          "then": { "required": ["async_job"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "join" } } },
+          "then": { "required": ["join"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "emit" } } },
+          "then": { "required": ["emit"] }
+        }
+      ]
+    },
+    "trapMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trap_oid", "event_type", "severity"],
+      "properties": {
+        "trap_oid": {
+          "type": "string",
+          "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$"
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warning", "minor", "major", "critical", "cleared"]
+        },
+        "summary_template": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "clear_oid": {
+          "type": ["string", "null"],
+          "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$"
+        },
+        "varbind_map": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "healthRuleRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_id", "path", "engine", "cost_limit"],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "engine": {
+          "type": "string",
+          "enum": ["cel", "yaml_rules"]
+        },
+        "cost_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      }
+    },
+    "legacyStorageCompat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_api_version", "adapter", "lossless"],
+      "properties": {
+        "source_api_version": {
+          "type": "string",
+          "const": "zenvora/storage-profile/v1"
+        },
+        "adapter": {
+          "type": "string",
+          "const": "storage-profile-v1-to-universal-v1"
+        },
+        "lossless": {
+          "type": "boolean",
+          "const": true
+        },
+        "original_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        }
+      }
+    }
+  }
+}

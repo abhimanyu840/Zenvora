@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package zenvora.ingest.v1;
+
+option go_package = "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1";
+
+// FlowRecord represents an aggregated NetFlow/IPFIX/sFlow record over a time window.
+message FlowRecord {
+  string tenant_id = 1;
+  string site_id = 2;
+  string exporter_ip = 3;
+  string src_ip = 4;
+  string dst_ip = 5;
+  uint32 src_port = 6;
+  uint32 dst_port = 7;
+  uint32 protocol = 8;
+  uint32 tos = 9;
+  uint32 input_if = 10;
+  uint32 output_if = 11;
+  uint32 src_as = 12;
+  uint32 dst_as = 13;
+  uint64 bytes = 14;
+  uint64 packets = 15;
+  uint64 flows_count = 16;
+  int64 window_start_unix_ms = 17;
+  int64 window_end_unix_ms = 18;
+}
+
+// FlowBatch is a tenant-scoped batch of aggregated flow records.
+message FlowBatch {
+  string tenant_id = 1;
+  string site_id = 2;
+  string exporter_ip = 3;
+  repeated FlowRecord records = 4;
+}

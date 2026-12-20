@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/autodiscovery-policy.v1.schema.json",
+  "title": "Zenvora Site-Collector Auto-Discovery Policy v1",
+  "description": "Bounded, SSRF-guarded CIDR/seed auto-discovery policy with sysObjectID/API pack matching, L2/L3/SAN edge discovery, and staged vs. auto-enroll onboarding control (ADR-015, ADR-004, 48-09b).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "policy_id",
+    "name",
+    "enabled",
+    "site_id",
+    "source_instance_id",
+    "scope",
+    "ssrf_guard",
+    "probes",
+    "pack_matching",
+    "topology_discovery",
+    "onboarding",
+    "schedule",
+    "budgets"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "policy_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "site_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Site Collector scope identifier; central control plane never scans private customer CIDRs directly."
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Discovery SourceInstance UUID assigned to emitted entity/relationship provenance."
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowlisted_cidrs", "seed_targets", "denied_cidrs"],
+      "properties": {
+        "allowlisted_cidrs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[1-2][0-9]|3[0-2])$"
+          },
+          "description": "Explicit IPv4 CIDR blocks permitted for discovery scanning."
+        },
+        "seed_targets": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "description": "Optional seed IPs/hostnames (routers, switches, managers) for bounded L2/L3/SAN expansion."
+        },
+        "denied_cidrs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[1-2][0-9]|3[0-2])$"
+          },
+          "description": "Excluded IPv4 CIDRs (e.g., loopback, link-local metadata 169.254.0.0/16)."
+        },
+        "max_expansion_hops": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        }
+      }
+    },
+    "ssrf_guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dns_pinning",
+        "block_loopback",
+        "block_link_local",
+        "block_multicast",
+        "allow_redirects"
+      ],
+      "properties": {
+        "dns_pinning": { "type": "boolean", "const": true },
+        "block_loopback": { "type": "boolean", "const": true },
+        "block_link_local": { "type": "boolean", "const": true },
+        "block_multicast": { "type": "boolean", "const": true },
+        "allow_redirects": { "type": "boolean", "const": false }
+      }
+    },
+    "probes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["protocol", "port", "timeout_ms"],
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": ["icmp_ping", "snmp", "https_api", "redfish", "ssh", "winrm"]
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 10000
+          },
+          "secret_ref": {
+            "type": ["string", "null"],
+            "maxLength": 256,
+            "description": "Vault KVv2 credential reference; raw credentials forbidden."
+          }
+        }
+      }
+    },
+    "pack_matching": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "require_signed_pack",
+        "fallback_strategy",
+        "match_methods"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "require_signed_pack": { "type": "boolean", "const": true },
+        "fallback_strategy": {
+          "type": "string",
+          "enum": ["stage_unmatched", "generic_snmp_mib2", "ignore"]
+        },
+        "match_methods": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "snmp_sys_object_id_prefix",
+              "snmp_sys_descr_regex",
+              "http_banner_regex",
+              "redfish_odata_type",
+              "api_version_probe",
+              "ssh_uname_regex",
+              "winrm_os_regex"
+            ]
+          }
+        }
+      }
+    },
+    "topology_discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "edge_protocols", "provenance_kind"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "edge_protocols": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["lldp", "cdp", "arp", "bgp", "ospf", "san_wwpn", "iscsi_iqn"]
+          }
+        },
+        "provenance_kind": {
+          "type": "string",
+          "const": "observed"
+        }
+      }
+    },
+    "onboarding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_state", "auto_enroll_enabled", "require_pack_match"],
+      "properties": {
+        "default_state": {
+          "type": "string",
+          "enum": ["discovered_staged", "active"],
+          "description": "Default is 'discovered_staged' per ADR-006; 'active' requires explicit auto_enroll_enabled=true."
+        },
+        "auto_enroll_enabled": { "type": "boolean" },
+        "require_pack_match": { "type": "boolean" },
+        "auto_enroll_entity_families": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "compute",
+              "container_k8s",
+              "cloud",
+              "network",
+              "storage",
+              "application",
+              "business_service",
+              "observability_source"
+            ]
+          }
+        },
+        "auto_enroll_max_per_run": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "default_state": { "const": "active" } } },
+          "then": { "properties": { "auto_enroll_enabled": { "const": true } } }
+        }
+      ]
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["interval_seconds", "jitter_seconds"],
+      "properties": {
+        "interval_seconds": {
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 604800
+        },
+        "jitter_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_targets_per_run",
+        "max_concurrency",
+        "max_requests_per_second",
+        "max_run_seconds"
+      ],
+      "properties": {
+        "max_targets_per_run": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "max_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "max_requests_per_second": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "max_run_seconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600
+        }
+      }
+    }
+  }
+}

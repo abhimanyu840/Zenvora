@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/freshness-state.v1.schema.json",
+  "title": "Zenvora Per-Signal Data Freshness State v1",
+  "description": "Cadence-derived per-signal data freshness state kept strictly separate from operational source health (ADR-010, 48-13).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "signal_type",
+    "freshness_state",
+    "source_health_status",
+    "delayed_after_seconds",
+    "stale_after_seconds",
+    "evaluated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "signal_type": {
+      "type": "string",
+      "enum": [
+        "metrics",
+        "logs",
+        "events",
+        "alerts",
+        "flows",
+        "entities",
+        "relationships",
+        "inventory"
+      ]
+    },
+    "freshness_state": {
+      "type": "string",
+      "enum": ["fresh", "delayed", "stale", "paused", "never_seen", "unavailable"],
+      "description": "Data arrival freshness computed from cadence and observed timestamps, distinct from connector transport health."
+    },
+    "source_health_status": {
+      "type": "string",
+      "enum": ["healthy", "degraded", "credential_error", "unreachable", "unknown"],
+      "description": "Mirror of SourceInstance.health_status at evaluation time so UI/alerts never conflate health with freshness."
+    },
+    "cadence_seconds": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 604800
+    },
+    "delayed_after_seconds": {
+      "type": "integer",
+      "minimum": 30,
+      "description": "Threshold after which freshness transitions from fresh to delayed (default max(30, ceil(cadence_seconds * 1.5)))."
+    },
+    "stale_after_seconds": {
+      "type": "integer",
+      "minimum": 60,
+      "description": "Threshold after which freshness transitions from delayed to stale (default max(120, ceil(cadence_seconds * 3.0)))."
+    },
+    "last_observed_time": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "last_collected_time": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "last_ingested_time": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "age_seconds": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "Computed as evaluated_at - last_observed_time; null when freshness_state is never_seen."
+    },
+    "pause_reason": {
+      "type": ["string", "null"],
+      "maxLength": 500
+    },
+    "evaluated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

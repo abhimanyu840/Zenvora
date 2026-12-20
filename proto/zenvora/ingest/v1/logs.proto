@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hummingbird.ingest.v1;
+package zenvora.ingest.v1;
 
 import "google/protobuf/timestamp.proto";
 

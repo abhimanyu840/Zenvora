@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/relationship.v1.schema.json",
+  "title": "Zenvora Canonical Relationship & Topology Edge Contract v1",
+  "description": "Directed tenant-scoped topology edge supporting L2/L3/SAN/compute/K8s/cloud/app/business-service relationships, observed/imported/inferred/manual provenance_kind, confidence, and four-timestamp provenance (ADR-006, 48-08).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "relationship_id",
+    "source_instance_id",
+    "source_entity_id",
+    "target_entity_id",
+    "relationship_type",
+    "direction",
+    "provenance_kind",
+    "confidence",
+    "lifecycle_state",
+    "timestamps"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Tenant isolation identifier enforced by Postgres FORCE ROW LEVEL SECURITY."
+    },
+    "relationship_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable Zenvora-assigned identifier for this canonical relationship edge."
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "SourceInstance UUID that asserted or observed this edge (matches source-instance.v1.schema.json)."
+    },
+    "source_entity_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Origin canonical entity UUID."
+    },
+    "target_entity_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Destination canonical entity UUID."
+    },
+    "source_external_key": {
+      "$ref": "#/$defs/external_key"
+    },
+    "target_external_key": {
+      "$ref": "#/$defs/external_key"
+    },
+    "relationship_type": {
+      "type": "string",
+      "enum": [
+        "LLDP_NEIGHBOR",
+        "CDP_NEIGHBOR",
+        "BGP_PEER_OF",
+        "OSPF_NEIGHBOR",
+        "L3_NEXT_HOP",
+        "HAS_INTERFACE",
+        "MEMBER_OF_VLAN",
+        "BOUND_TO_VRF",
+        "AGGREGATES_LINK",
+        "CONNECTED_TO",
+        "LOGGED_INTO_PORT",
+        "MASKED_TO",
+        "ZONED_WITH",
+        "EXPOSED_BY",
+        "CARVED_FROM",
+        "CONTAINS_POOL",
+        "CONTAINS_VOLUME",
+        "REPLICATES_TO",
+        "MOUNTED_ON",
+        "ATTACHED_TO",
+        "HOSTS_LUN",
+        "RUNS_ON",
+        "HOSTED_BY",
+        "MEMBER_OF",
+        "SCHEDULED_ON",
+        "DEPENDS_ON",
+        "ROUTES_TO",
+        "CONTAINS",
+        "DEPLOYED_IN",
+        "MANAGED_BY",
+        "CALLS",
+        "READS_FROM",
+        "WRITES_TO",
+        "PRODUCES_TO",
+        "CONSUMES_FROM",
+        "SUPPORTS_SERVICE",
+        "OWNED_BY",
+        "AFFECTS"
+      ],
+      "description": "Canonical relationship type covering L2/L3 network, SAN/storage, compute/K8s/cloud, and application/business-service topology."
+    },
+    "direction": {
+      "type": "string",
+      "enum": ["directed", "bidirectional"],
+      "default": "directed"
+    },
+    "provenance_kind": {
+      "type": "string",
+      "enum": ["observed", "imported", "inferred", "manual"],
+      "description": "How this relationship edge was established."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Confidence score in [0.0, 1.0]; observed/manual default to 1.0, inferred typically < 1.0."
+    },
+    "lifecycle_state": {
+      "type": "string",
+      "enum": ["discovered_staged", "active", "absent", "tombstoned"]
+    },
+    "weight": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "Optional edge weight for impact propagation and BFS path scoring."
+    },
+    "labels": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "Bounded labels matching AGENTS.md label budgets (<= 16 keys, <= 128 bytes/value)."
+    },
+    "raw_attrs": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": true,
+      "description": "Bounded residual attributes (DB enforces <= 4096 bytes JSONB)."
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocol": { "type": ["string", "null"], "maxLength": 32 },
+        "discovery_method": { "type": ["string", "null"], "maxLength": 64 },
+        "local_port": { "type": ["string", "null"], "maxLength": 128 },
+        "remote_port": { "type": ["string", "null"], "maxLength": 128 },
+        "vrf_name": { "type": ["string", "null"], "maxLength": 128 },
+        "vlan_id": { "type": ["integer", "null"], "minimum": 1, "maximum": 4094 },
+        "fabric": { "type": ["string", "null"], "maxLength": 128 },
+        "last_verified_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "timestamps": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Four-timestamp envelope aligned with provenance.v1.schema.json.",
+      "required": ["source_event_time", "observed_time", "collected_time", "ingested_time"],
+      "properties": {
+        "source_event_time": { "type": ["string", "null"], "format": "date-time" },
+        "observed_time": { "type": "string", "format": "date-time" },
+        "collected_time": { "type": "string", "format": "date-time" },
+        "ingested_time": { "type": "string", "format": "date-time" }
+      }
+    },
+    "mapping_profile_id": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "mapping_profile_version": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "manual_override": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["actor", "reason", "audit_log_id"],
+      "properties": {
+        "actor": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "audit_log_id": { "type": "string", "format": "uuid" },
+        "expires_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  },
+  "$defs": {
+    "external_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_instance_id", "external_id"],
+      "properties": {
+        "source_instance_id": { "type": "string", "format": "uuid" },
+        "external_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    }
+  }
+}

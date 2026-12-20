@@ -1,4 +1,4 @@
-module github.com/abhimanyu840/HummingBird/proto/gen/go
+module github.com/abhimanyu840/Zenvora/proto/gen/go
 
 go 1.26.0
 

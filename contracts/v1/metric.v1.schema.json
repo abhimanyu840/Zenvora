@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/metric.v1.schema.json",
+  "title": "Zenvora Canonical Metric Sample v1",
+  "description": "Canonical Metric sample contract covering host agents, OTLP/Prometheus push, and sub-minute SNMP GetBulk counter32/counter64 wrap and delta semantics (ADR-007, 48-09).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "metric_name",
+    "kind",
+    "timestamp"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Authenticated tenant isolation identifier (enforced in ClickHouse and Postgres RLS)."
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable identifier of the emitting agent fleet, site collector, or connector instance."
+    },
+    "host_id": {
+      "type": ["string", "null"],
+      "maxLength": 256,
+      "description": "Legacy host identifier matching metrics_series.host_id."
+    },
+    "entity_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Canonical entity UUID when resolved."
+    },
+    "series_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Deterministic UUIDv5 derived from (tenant_id, metric_name, sorted labels)."
+    },
+    "metric_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$"
+    },
+    "unit": {
+      "type": "string",
+      "maxLength": 32,
+      "default": "",
+      "description": "Canonical UCUM/Prometheus unit (e.g., bytes, percent, seconds, bps, packets)."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["gauge", "counter", "cumulative_counter", "delta_counter"],
+      "description": "Maps to proto zenvora.ingest.v1.MetricKind (gauge=1, counter=2) with explicit cumulative/delta semantics for SNMP GetBulk."
+    },
+    "labels": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "propertyNames": {
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}$"
+      },
+      "description": "Hard-capped label budget (<= 16 labels, <= 128 bytes/value) per AGENTS.md and mapper/profile.go."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC observation timestamp (ClickHouse DateTime64(3, 'UTC'))."
+    },
+    "value": {
+      "type": ["number", "null"],
+      "description": "Float64 sample value (Gorilla+ZSTD(1) in ClickHouse). Required for gauge and derived rate/delta values."
+    },
+    "counter_value": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Raw unsigned 64-bit monotonic counter reading (Delta(8)+ZSTD(1) in ClickHouse)."
+    },
+    "counter_width_bits": {
+      "type": ["integer", "null"],
+      "enum": [32, 64, null],
+      "description": "Original SNMP counter width (Counter32 vs Counter64) used for wrap detection."
+    },
+    "delta_value": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "Wrap-adjusted counter increment since previous poll sample."
+    },
+    "sample_interval_ms": {
+      "type": ["integer", "null"],
+      "minimum": 1000,
+      "maximum": 86400000,
+      "description": "Polling interval in milliseconds (supports sub-minute SNMP GetBulk, e.g. 10000, 15000, 30000)."
+    },
+    "counter_wrap_detected": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when the collector computed a Counter32/64 wrap correction."
+    },
+    "counter_reset_detected": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when sysUpTime decreased or discontinuity indicator changed, invalidating delta."
+    },
+    "snmp_discontinuity_time": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "ifCounterDiscontinuityTime or sysUpTime tick value used to detect counter resets."
+    },
+    "quality": {
+      "type": "string",
+      "enum": ["good", "suspect", "interpolated", "reset", "wrap_corrected"],
+      "default": "good"
+    }
+  },
+  "anyOf": [
+    { "required": ["value"], "properties": { "value": { "type": "number" } } },
+    { "required": ["counter_value"], "properties": { "counter_value": { "type": "integer", "minimum": 0 } } }
+  ]
+}

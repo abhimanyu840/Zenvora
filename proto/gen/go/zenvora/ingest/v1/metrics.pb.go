@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        (unknown)
-// source: hummingbird/ingest/v1/metrics.proto
+// source: zenvora/ingest/v1/metrics.proto
 
 package ingestv1
 
@@ -55,11 +55,11 @@ func (x MetricKind) String() string {
 }
 
 func (MetricKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_hummingbird_ingest_v1_metrics_proto_enumTypes[0].Descriptor()
+	return file_zenvora_ingest_v1_metrics_proto_enumTypes[0].Descriptor()
 }
 
 func (MetricKind) Type() protoreflect.EnumType {
-	return &file_hummingbird_ingest_v1_metrics_proto_enumTypes[0]
+	return &file_zenvora_ingest_v1_metrics_proto_enumTypes[0]
 }
 
 func (x MetricKind) Number() protoreflect.EnumNumber {
@@ -68,14 +68,14 @@ func (x MetricKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MetricKind.Descriptor instead.
 func (MetricKind) EnumDescriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_metrics_proto_rawDescGZIP(), []int{0}
+	return file_zenvora_ingest_v1_metrics_proto_rawDescGZIP(), []int{0}
 }
 
 type MetricSample struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MetricName    string                 `protobuf:"bytes,1,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
 	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`
-	Kind          MetricKind             `protobuf:"varint,3,opt,name=kind,proto3,enum=hummingbird.ingest.v1.MetricKind" json:"kind,omitempty"`
+	Kind          MetricKind             `protobuf:"varint,3,opt,name=kind,proto3,enum=zenvora.ingest.v1.MetricKind" json:"kind,omitempty"`
 	Labels        map[string]string      `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Value         float64                `protobuf:"fixed64,6,opt,name=value,proto3" json:"value,omitempty"`
@@ -86,7 +86,7 @@ type MetricSample struct {
 
 func (x *MetricSample) Reset() {
 	*x = MetricSample{}
-	mi := &file_hummingbird_ingest_v1_metrics_proto_msgTypes[0]
+	mi := &file_zenvora_ingest_v1_metrics_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -98,7 +98,7 @@ func (x *MetricSample) String() string {
 func (*MetricSample) ProtoMessage() {}
 
 func (x *MetricSample) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_metrics_proto_msgTypes[0]
+	mi := &file_zenvora_ingest_v1_metrics_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -111,7 +111,7 @@ func (x *MetricSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricSample.ProtoReflect.Descriptor instead.
 func (*MetricSample) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_metrics_proto_rawDescGZIP(), []int{0}
+	return file_zenvora_ingest_v1_metrics_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *MetricSample) GetMetricName() string {
@@ -172,7 +172,7 @@ type MetricBatch struct {
 
 func (x *MetricBatch) Reset() {
 	*x = MetricBatch{}
-	mi := &file_hummingbird_ingest_v1_metrics_proto_msgTypes[1]
+	mi := &file_zenvora_ingest_v1_metrics_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -184,7 +184,7 @@ func (x *MetricBatch) String() string {
 func (*MetricBatch) ProtoMessage() {}
 
 func (x *MetricBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_hummingbird_ingest_v1_metrics_proto_msgTypes[1]
+	mi := &file_zenvora_ingest_v1_metrics_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -197,7 +197,7 @@ func (x *MetricBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricBatch.ProtoReflect.Descriptor instead.
 func (*MetricBatch) Descriptor() ([]byte, []int) {
-	return file_hummingbird_ingest_v1_metrics_proto_rawDescGZIP(), []int{1}
+	return file_zenvora_ingest_v1_metrics_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *MetricBatch) GetSamples() []*MetricSample {
@@ -207,58 +207,36 @@ func (x *MetricBatch) GetSamples() []*MetricSample {
 	return nil
 }
 
-var File_hummingbird_ingest_v1_metrics_proto protoreflect.FileDescriptor
+var File_zenvora_ingest_v1_metrics_proto protoreflect.FileDescriptor
 
-const file_hummingbird_ingest_v1_metrics_proto_rawDesc = "" +
-	"\n" +
-	"#hummingbird/ingest/v1/metrics.proto\x12\x15hummingbird.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf3\x02\n" +
-	"\fMetricSample\x12\x1f\n" +
-	"\vmetric_name\x18\x01 \x01(\tR\n" +
-	"metricName\x12\x12\n" +
-	"\x04unit\x18\x02 \x01(\tR\x04unit\x125\n" +
-	"\x04kind\x18\x03 \x01(\x0e2!.hummingbird.ingest.v1.MetricKindR\x04kind\x12G\n" +
-	"\x06labels\x18\x04 \x03(\v2/.hummingbird.ingest.v1.MetricSample.LabelsEntryR\x06labels\x128\n" +
-	"\ttimestamp\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n" +
-	"\x05value\x18\x06 \x01(\x01R\x05value\x12#\n" +
-	"\rcounter_value\x18\a \x01(\x04R\fcounterValue\x1a9\n" +
-	"\vLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"L\n" +
-	"\vMetricBatch\x12=\n" +
-	"\asamples\x18\x01 \x03(\v2#.hummingbird.ingest.v1.MetricSampleR\asamples*Y\n" +
-	"\n" +
-	"MetricKind\x12\x1b\n" +
-	"\x17METRIC_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
-	"\x11METRIC_KIND_GAUGE\x10\x01\x12\x17\n" +
-	"\x13METRIC_KIND_COUNTER\x10\x02B\xf0\x01\n" +
-	"\x19com.hummingbird.ingest.v1B\fMetricsProtoP\x01ZOgithub.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x15Hummingbird.Ingest.V1\xca\x02\x15Hummingbird\\Ingest\\V1\xe2\x02!Hummingbird\\Ingest\\V1\\GPBMetadata\xea\x02\x17Hummingbird::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_metrics_proto_rawDesc = "\n\x1fzenvora/ingest/v1/metrics.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x02\n\x0cMetricSample\x12\x1f\n\x0bmetric_name\x18\x01 \x01(\tR\nmetricName\x12\x12\n\x04unit\x18\x02 \x01(\tR\x04unit\x121\n\x04kind\x18\x03 \x01(\x0e2\x1d.zenvora.ingest.v1.MetricKindR\x04kind\x12C\n\x06labels\x18\x04 \x03(\x0b2+.zenvora.ingest.v1.MetricSample.LabelsEntryR\x06labels\x128\n\ttimestamp\x18\x05 \x01(\x0b2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n\x05value\x18\x06 \x01(\x01R\x05value\x12#\n\rcounter_value\x18\x07 \x01(\x04R\x0ccounterValue\x1a9\n\x0bLabelsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"H\n\x0bMetricBatch\x129\n\x07samples\x18\x01 \x03(\x0b2\x1f.zenvora.ingest.v1.MetricSampleR\x07samples*Y\n\nMetricKind\x12\x1b\n\x17METRIC_KIND_UNSPECIFIED\x10\x00\x12\x15\n\x11METRIC_KIND_GAUGE\x10\x01\x12\x17\n\x13METRIC_KIND_COUNTER\x10\x02B\xd4\x01\n\x15com.zenvora.ingest.v1B\x0cMetricsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
-	file_hummingbird_ingest_v1_metrics_proto_rawDescOnce sync.Once
-	file_hummingbird_ingest_v1_metrics_proto_rawDescData []byte
+	file_zenvora_ingest_v1_metrics_proto_rawDescOnce sync.Once
+	file_zenvora_ingest_v1_metrics_proto_rawDescData []byte
 )
 
-func file_hummingbird_ingest_v1_metrics_proto_rawDescGZIP() []byte {
-	file_hummingbird_ingest_v1_metrics_proto_rawDescOnce.Do(func() {
-		file_hummingbird_ingest_v1_metrics_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_hummingbird_ingest_v1_metrics_proto_rawDesc), len(file_hummingbird_ingest_v1_metrics_proto_rawDesc)))
+func file_zenvora_ingest_v1_metrics_proto_rawDescGZIP() []byte {
+	file_zenvora_ingest_v1_metrics_proto_rawDescOnce.Do(func() {
+		file_zenvora_ingest_v1_metrics_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_zenvora_ingest_v1_metrics_proto_rawDesc), len(file_zenvora_ingest_v1_metrics_proto_rawDesc)))
 	})
-	return file_hummingbird_ingest_v1_metrics_proto_rawDescData
+	return file_zenvora_ingest_v1_metrics_proto_rawDescData
 }
 
-var file_hummingbird_ingest_v1_metrics_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_hummingbird_ingest_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
-var file_hummingbird_ingest_v1_metrics_proto_goTypes = []any{
-	(MetricKind)(0),               // 0: hummingbird.ingest.v1.MetricKind
-	(*MetricSample)(nil),          // 1: hummingbird.ingest.v1.MetricSample
-	(*MetricBatch)(nil),           // 2: hummingbird.ingest.v1.MetricBatch
-	nil,                           // 3: hummingbird.ingest.v1.MetricSample.LabelsEntry
+var file_zenvora_ingest_v1_metrics_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_zenvora_ingest_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_zenvora_ingest_v1_metrics_proto_goTypes = []any{
+	(MetricKind)(0),               // 0: zenvora.ingest.v1.MetricKind
+	(*MetricSample)(nil),          // 1: zenvora.ingest.v1.MetricSample
+	(*MetricBatch)(nil),           // 2: zenvora.ingest.v1.MetricBatch
+	nil,                           // 3: zenvora.ingest.v1.MetricSample.LabelsEntry
 	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
 }
-var file_hummingbird_ingest_v1_metrics_proto_depIdxs = []int32{
-	0, // 0: hummingbird.ingest.v1.MetricSample.kind:type_name -> hummingbird.ingest.v1.MetricKind
-	3, // 1: hummingbird.ingest.v1.MetricSample.labels:type_name -> hummingbird.ingest.v1.MetricSample.LabelsEntry
-	4, // 2: hummingbird.ingest.v1.MetricSample.timestamp:type_name -> google.protobuf.Timestamp
-	1, // 3: hummingbird.ingest.v1.MetricBatch.samples:type_name -> hummingbird.ingest.v1.MetricSample
+var file_zenvora_ingest_v1_metrics_proto_depIdxs = []int32{
+	0, // 0: zenvora.ingest.v1.MetricSample.kind:type_name -> zenvora.ingest.v1.MetricKind
+	3, // 1: zenvora.ingest.v1.MetricSample.labels:type_name -> zenvora.ingest.v1.MetricSample.LabelsEntry
+	4, // 2: zenvora.ingest.v1.MetricSample.timestamp:type_name -> google.protobuf.Timestamp
+	1, // 3: zenvora.ingest.v1.MetricBatch.samples:type_name -> zenvora.ingest.v1.MetricSample
 	4, // [4:4] is the sub-list for method output_type
 	4, // [4:4] is the sub-list for method input_type
 	4, // [4:4] is the sub-list for extension type_name
@@ -266,27 +244,27 @@ var file_hummingbird_ingest_v1_metrics_proto_depIdxs = []int32{
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_hummingbird_ingest_v1_metrics_proto_init() }
-func file_hummingbird_ingest_v1_metrics_proto_init() {
-	if File_hummingbird_ingest_v1_metrics_proto != nil {
+func init() { file_zenvora_ingest_v1_metrics_proto_init() }
+func file_zenvora_ingest_v1_metrics_proto_init() {
+	if File_zenvora_ingest_v1_metrics_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hummingbird_ingest_v1_metrics_proto_rawDesc), len(file_hummingbird_ingest_v1_metrics_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zenvora_ingest_v1_metrics_proto_rawDesc), len(file_zenvora_ingest_v1_metrics_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_hummingbird_ingest_v1_metrics_proto_goTypes,
-		DependencyIndexes: file_hummingbird_ingest_v1_metrics_proto_depIdxs,
-		EnumInfos:         file_hummingbird_ingest_v1_metrics_proto_enumTypes,
-		MessageInfos:      file_hummingbird_ingest_v1_metrics_proto_msgTypes,
+		GoTypes:           file_zenvora_ingest_v1_metrics_proto_goTypes,
+		DependencyIndexes: file_zenvora_ingest_v1_metrics_proto_depIdxs,
+		EnumInfos:         file_zenvora_ingest_v1_metrics_proto_enumTypes,
+		MessageInfos:      file_zenvora_ingest_v1_metrics_proto_msgTypes,
 	}.Build()
-	File_hummingbird_ingest_v1_metrics_proto = out.File
-	file_hummingbird_ingest_v1_metrics_proto_goTypes = nil
-	file_hummingbird_ingest_v1_metrics_proto_depIdxs = nil
+	File_zenvora_ingest_v1_metrics_proto = out.File
+	file_zenvora_ingest_v1_metrics_proto_goTypes = nil
+	file_zenvora_ingest_v1_metrics_proto_depIdxs = nil
 }

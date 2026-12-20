@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.5.1
 // - protoc             (unknown)
-// source: hummingbird/ingest/v1/ingest.proto
+// source: zenvora/ingest/v1/ingest.proto
 
 package ingestv1
 
@@ -19,8 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IngestService_IngestBatch_FullMethodName  = "/hummingbird.ingest.v1.IngestService/IngestBatch"
-	IngestService_IngestStream_FullMethodName = "/hummingbird.ingest.v1.IngestService/IngestStream"
+	IngestService_IngestBatch_FullMethodName  = "/zenvora.ingest.v1.IngestService/IngestBatch"
+	IngestService_IngestStream_FullMethodName = "/zenvora.ingest.v1.IngestService/IngestStream"
 )
 
 // IngestServiceClient is the client API for IngestService service.
@@ -134,7 +134,7 @@ type IngestService_IngestStreamServer = grpc.ClientStreamingServer[IngestBatchRe
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var IngestService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "hummingbird.ingest.v1.IngestService",
+	ServiceName: "zenvora.ingest.v1.IngestService",
 	HandlerType: (*IngestServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
@@ -149,11 +149,11 @@ var IngestService_ServiceDesc = grpc.ServiceDesc{
 			ClientStreams: true,
 		},
 	},
-	Metadata: "hummingbird/ingest/v1/ingest.proto",
+	Metadata: "zenvora/ingest/v1/ingest.proto",
 }
 
 const (
-	ConfigService_PullConfig_FullMethodName = "/hummingbird.ingest.v1.ConfigService/PullConfig"
+	ConfigService_PullConfig_FullMethodName = "/zenvora.ingest.v1.ConfigService/PullConfig"
 )
 
 // ConfigServiceClient is the client API for ConfigService service.
@@ -242,7 +242,7 @@ func _ConfigService_PullConfig_Handler(srv interface{}, ctx context.Context, dec
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var ConfigService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "hummingbird.ingest.v1.ConfigService",
+	ServiceName: "zenvora.ingest.v1.ConfigService",
 	HandlerType: (*ConfigServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
@@ -251,5 +251,5 @@ var ConfigService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "hummingbird/ingest/v1/ingest.proto",
+	Metadata: "zenvora/ingest/v1/ingest.proto",
 }

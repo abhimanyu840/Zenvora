@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/sync-checkpoint.v1.schema.json",
+  "title": "Zenvora Sync Checkpoint & Tombstone State v1",
+  "description": "Idempotent cursor/watermark checkpoint, overlap window, partial-failure protection, and tombstone safety-valve state per source instance stream (ADR-010, 48-14).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "signal_type",
+    "stream_name",
+    "sync_mode",
+    "sync_status",
+    "overlap_seconds",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "signal_type": {
+      "type": "string",
+      "enum": [
+        "metrics",
+        "logs",
+        "events",
+        "alerts",
+        "flows",
+        "entities",
+        "relationships",
+        "inventory"
+      ]
+    },
+    "stream_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "sync_mode": {
+      "type": "string",
+      "enum": ["full_sync", "incremental_watermark", "event_stream"]
+    },
+    "sync_status": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "partial_failure",
+        "failed",
+        "blocked_mass_delete",
+        "paused"
+      ]
+    },
+    "run_id": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "committed_watermark": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "High-watermark timestamp durably committed after full page persistence; never advances past failed pages."
+    },
+    "committed_cursor": {
+      "type": ["string", "null"],
+      "maxLength": 1024,
+      "description": "Opaque vendor pagination token or stream offset committed after durable persistence."
+    },
+    "pending_cursor": {
+      "type": ["string", "null"],
+      "maxLength": 1024,
+      "description": "Failed/in-flight page cursor retained for retry without advancing committed_cursor."
+    },
+    "overlap_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "description": "Rewind window applied to incremental watermark queries to catch late-arriving upstream updates."
+    },
+    "last_successful_sync_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "last_full_sync_completed_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "records_upserted": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "records_skipped_unchanged": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "records_failed": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "last_error_code": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "last_error_message": {
+      "type": ["string", "null"],
+      "maxLength": 1000,
+      "description": "Redacted summary of last failure; secrets and tokens must never appear."
+    },
+    "tombstone_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "missed_full_sync_threshold": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 2
+        },
+        "grace_period_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2592000,
+          "default": 86400
+        },
+        "max_tombstone_ratio": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1.0,
+          "default": 0.2
+        },
+        "tombstone_retention_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 30
+        }
+      }
+    },
+    "tombstone_stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active_entity_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing_grace_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "proposed_tombstone_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tombstoned_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

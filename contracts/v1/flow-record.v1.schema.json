@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/flow-record.v1.schema.json",
+  "title": "Zenvora Canonical Network Flow Record v1",
+  "description": "First-class NetFlow v9, IPFIX, and sFlow telemetry contract including edge 1-minute pre-aggregation window fields (ADR-007, D-02, D-05, 48-09).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "exporter_entity_id",
+    "exporter_ip",
+    "flow_protocol",
+    "timestamp",
+    "window_start",
+    "window_end",
+    "aggregation_mode",
+    "src_ip",
+    "dst_ip",
+    "ip_protocol",
+    "bytes",
+    "packets"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable ID of the site collector or flow listener instance."
+    },
+    "exporter_entity_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Canonical entity UUID of the exporting router, switch, firewall, or hypervisor."
+    },
+    "exporter_ip": {
+      "type": "string",
+      "maxLength": 45,
+      "description": "IPv4 or IPv6 address of the flow exporter."
+    },
+    "flow_protocol": {
+      "type": "string",
+      "enum": ["netflow_v9", "ipfix", "sflow_v5"]
+    },
+    "observation_domain_id": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Canonical flow timestamp (equals window_end for edge_1m aggregated flows)."
+    },
+    "window_start": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Start of the flow accounting or edge 1-minute pre-aggregation window (UTC)."
+    },
+    "window_end": {
+      "type": "string",
+      "format": "date-time",
+      "description": "End of the flow accounting or edge 1-minute pre-aggregation window (UTC)."
+    },
+    "aggregation_mode": {
+      "type": "string",
+      "enum": ["raw", "edge_1m"],
+      "description": "raw for unaggregated flow records; edge_1m when pre-aggregated at the site collector (D-05)."
+    },
+    "if_index_in": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "if_index_out": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "direction": {
+      "type": "string",
+      "enum": ["ingress", "egress", "unknown"],
+      "default": "unknown"
+    },
+    "src_ip": {
+      "type": "string",
+      "maxLength": 45
+    },
+    "dst_ip": {
+      "type": "string",
+      "maxLength": 45
+    },
+    "src_port": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "dst_port": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "ip_protocol": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "IANA IP protocol number (e.g., 6=TCP, 17=UDP, 1=ICMP, 58=ICMPv6)."
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Byte count (raw or summed over window, multiplied by sample_rate when normalized)."
+    },
+    "packets": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Packet count (raw or summed over window, multiplied by sample_rate when normalized)."
+    },
+    "flow_count": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Number of raw flows folded into this record (>1 when aggregation_mode is edge_1m)."
+    },
+    "tcp_flags": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 255,
+      "description": "Bitwise OR of TCP flag bits observed (FIN=1, SYN=2, RST=4, PSH=8, ACK=16, URG=32)."
+    },
+    "tos_dscp": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 255,
+      "description": "IP ToS / DSCP byte."
+    },
+    "src_asn": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "dst_asn": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "next_hop_ip": {
+      "type": ["string", "null"],
+      "maxLength": 45
+    },
+    "vrf_id": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "vlan_id": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "sample_rate": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Exporter sampling denominator (1 = unsampled, N = 1-in-N packets/flows)."
+    },
+    "sampling_applied": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when bytes/packets have already been multiplied by sample_rate."
+    },
+    "app_id": {
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "description": "Optional exporter-reported application classification ID (e.g., NBAR/AppID)."
+    },
+    "labels": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "Bounded optional flow labels (<= 16 labels, <= 128 bytes/value)."
+    }
+  }
+}

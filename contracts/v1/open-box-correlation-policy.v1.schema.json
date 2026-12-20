@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/open-box-correlation-policy.v1.schema.json",
+  "title": "Zenvora Deterministic Open-Box Correlation Policy v1",
+  "description": "Operator-editable deterministic alert enrichment, storm suppression (flapping, maintenance, parent-down), and tag-equality + K-hop topology + W-minute window correlation rules with mandatory correlation_explanation audit records — zero LLM/black-box ML dependency (ADR-016, 48-10b).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "policy_id",
+    "version",
+    "name",
+    "enabled",
+    "deduplication",
+    "enrichment",
+    "suppression",
+    "correlation_rules",
+    "audit"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "policy_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "deduplication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fingerprint_fields", "reopen_window_seconds"],
+      "properties": {
+        "fingerprint_fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "source_instance_id",
+              "external_alert_id",
+              "entity_id",
+              "host_id",
+              "rule_id",
+              "metric_name"
+            ]
+          }
+        },
+        "reopen_window_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        }
+      }
+    },
+    "enrichment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "attach_entity_labels", "attach_optional_cmdb_tags", "max_labels"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "attach_entity_labels": { "type": "boolean" },
+        "attach_optional_cmdb_tags": { "type": "boolean" },
+        "max_labels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "Hard label budget cap per AGENTS.md."
+        },
+        "copied_tag_keys": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    },
+    "suppression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flapping", "maintenance_window_check", "parent_down"],
+      "properties": {
+        "flapping": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "window_seconds",
+            "enter_transition_count",
+            "exit_stable_seconds"
+          ],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "window_seconds": { "type": "integer", "minimum": 60, "maximum": 3600 },
+            "enter_transition_count": { "type": "integer", "minimum": 2, "maximum": 50 },
+            "exit_stable_seconds": { "type": "integer", "minimum": 60, "maximum": 7200 }
+          }
+        },
+        "maintenance_window_check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "suppress_severity_max"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "suppress_severity_max": {
+              "type": "string",
+              "enum": ["info", "warning", "minor", "major", "critical"]
+            }
+          }
+        },
+        "parent_down": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "max_parent_hops",
+            "min_edge_confidence",
+            "relationship_types"
+          ],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "max_parent_hops": { "type": "integer", "minimum": 1, "maximum": 4 },
+            "min_edge_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+            "relationship_types": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          }
+        }
+      }
+    },
+    "correlation_rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/correlationRule"
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["require_explanation", "llm_enabled"],
+      "properties": {
+        "require_explanation": { "type": "boolean", "const": true },
+        "llm_enabled": {
+          "type": "boolean",
+          "const": false,
+          "description": "Open-Box correlation is strictly deterministic; LLM summarization remains separate and optional."
+        },
+        "updated_by": { "type": "string", "maxLength": 160 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "$defs": {
+    "correlationRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "priority",
+        "enabled",
+        "window_seconds",
+        "max_hops",
+        "equality_tags",
+        "match_mode",
+        "min_edge_confidence",
+        "max_alerts_per_incident"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$"
+        },
+        "description": { "type": "string", "maxLength": 512 },
+        "priority": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "enabled": { "type": "boolean" },
+        "window_seconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 86400,
+          "description": "Rolling correlation window W (existing engine.py default is 300s / 5m)."
+        },
+        "max_hops": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Undirected topology BFS hop ceiling K (existing engine.py default is 2)."
+        },
+        "equality_tags": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "match_mode": {
+          "type": "string",
+          "enum": ["topology_only", "tags_only", "tags_and_topology", "tags_or_topology"]
+        },
+        "min_edge_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "preferred_provenance_kinds": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["observed", "imported", "inferred", "manual"]
+          }
+        },
+        "max_alerts_per_incident": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 10000
+        }
+      }
+    }
+  }
+}

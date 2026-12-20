@@ -1,0 +1,386 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/entity.v1.schema.json",
+  "title": "Zenvora Canonical Entity Contract v1",
+  "description": "Tenant-scoped immutable canonical entity covering all 8 infrastructure/service families, discovered_staged lifecycle, namespaced external_ids by source_instance_id, bounded labels/raw_attrs, and four-timestamp provenance (ADR-006, 48-07).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "entity_id",
+    "source_instance_id",
+    "entity_family",
+    "entity_type",
+    "name",
+    "lifecycle_state",
+    "external_ids",
+    "timestamps",
+    "first_seen_at",
+    "last_seen_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Tenant isolation identifier enforced by Postgres FORCE ROW LEVEL SECURITY."
+    },
+    "entity_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Immutable Zenvora-assigned canonical entity identifier scoped to tenant_id."
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Primary asserting SourceInstance UUID (matches source-instance.v1.schema.json)."
+    },
+    "site_id": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "Optional site or datacenter identifier."
+    },
+    "entity_family": {
+      "type": "string",
+      "enum": [
+        "compute",
+        "container_k8s",
+        "cloud",
+        "network",
+        "storage",
+        "application",
+        "business_service",
+        "observability_source"
+      ],
+      "description": "Canonical entity family (8-family taxonomy)."
+    },
+    "entity_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "Specific entity subtype within entity_family (e.g., host, network_chassis, network_interface, vrf, vlan, bgp_peer, storage_array, storage_pool, storage_volume)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Normalized display name (FQDN lowercased without trailing dot for hosts when applicable)."
+    },
+    "lifecycle_state": {
+      "type": "string",
+      "enum": ["discovered_staged", "active", "absent", "tombstoned"],
+      "description": "Canonical lifecycle state. discovered_staged awaits onboarding approval; absent maps to ADR-010 missing_grace before tombstoned."
+    },
+    "external_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "Namespaced external identifiers keyed by (tenant_id, source_instance_id, external_id).",
+      "items": {
+        "$ref": "#/$defs/namespaced_external_id"
+      }
+    },
+    "identity_signals": {
+      "$ref": "#/$defs/identity_signals"
+    },
+    "labels": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "Bounded labels matching AGENTS.md label budgets (<= 16 keys, <= 128 bytes/value)."
+    },
+    "raw_attrs": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": true,
+      "description": "Bounded source-specific residual attributes (DB enforces octet_length(raw_attrs::text) <= 4096 bytes per 00019_storage_module_s0.sql)."
+    },
+    "extension": {
+      "type": "object",
+      "description": "Optional strongly-typed extension matching entity_family.",
+      "oneOf": [
+        { "$ref": "#/$defs/ext_compute" },
+        { "$ref": "#/$defs/ext_container_k8s" },
+        { "$ref": "#/$defs/ext_cloud" },
+        { "$ref": "#/$defs/ext_network" },
+        { "$ref": "#/$defs/ext_storage" },
+        { "$ref": "#/$defs/ext_application" },
+        { "$ref": "#/$defs/ext_business_service" },
+        { "$ref": "#/$defs/ext_observability_source" }
+      ]
+    },
+    "cmdb_ref": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Strictly optional CMDB linkage; Zenvora-native inventory requires zero CMDB configuration.",
+      "required": ["source_instance_id", "external_id"],
+      "properties": {
+        "source_instance_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "external_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "ci_class": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "owner_team": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "business_service": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "cost_center": {
+          "type": ["string", "null"],
+          "maxLength": 64
+        }
+      }
+    },
+    "timestamps": {
+      "$ref": "#/$defs/four_timestamps"
+    },
+    "mapping_profile_id": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "Identifier of the universal-profile-pack.v1 or legacy zenvora/storage-profile/v1 used to produce this entity."
+    },
+    "mapping_profile_version": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "first_seen_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_seen_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "missing_since": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "missed_sync_count": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "tombstoned_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "namespaced_external_id": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_instance_id", "source_type", "external_id"],
+      "properties": {
+        "source_instance_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "source_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "external_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "primary": {
+          "type": "boolean",
+          "default": false
+        },
+        "last_seen_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "four_timestamps": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Four-timestamp envelope aligned with provenance.v1.schema.json.",
+      "required": ["source_event_time", "observed_time", "collected_time", "ingested_time"],
+      "properties": {
+        "source_event_time": { "type": ["string", "null"], "format": "date-time" },
+        "observed_time": { "type": "string", "format": "date-time" },
+        "collected_time": { "type": "string", "format": "date-time" },
+        "ingested_time": { "type": "string", "format": "date-time" }
+      }
+    },
+    "identity_signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fqdn": { "type": ["string", "null"], "maxLength": 255 },
+        "short_hostname": { "type": ["string", "null"], "maxLength": 63 },
+        "ip_addresses": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "type": "string", "maxLength": 45 }
+        },
+        "mac_addresses": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "type": "string", "maxLength": 32 }
+        },
+        "serial_number": { "type": ["string", "null"], "maxLength": 128 },
+        "wwpn": { "type": ["string", "null"], "maxLength": 64 },
+        "iqn": { "type": ["string", "null"], "maxLength": 256 },
+        "sys_object_id": { "type": ["string", "null"], "maxLength": 128 },
+        "cloud_resource_id": { "type": ["string", "null"], "maxLength": 512 },
+        "k8s_uid": { "type": ["string", "null"], "maxLength": 64 }
+      }
+    },
+    "ext_compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "compute" },
+        "os_name": { "type": ["string", "null"], "maxLength": 128 },
+        "os_version": { "type": ["string", "null"], "maxLength": 128 },
+        "architecture": { "type": ["string", "null"], "maxLength": 32 },
+        "cpu_cores": { "type": ["integer", "null"], "minimum": 1 },
+        "memory_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "virtualization": { "type": ["string", "null"], "maxLength": 64 },
+        "hypervisor_host": { "type": ["string", "null"], "maxLength": 255 }
+      }
+    },
+    "ext_container_k8s": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "container_k8s" },
+        "cluster_name": { "type": ["string", "null"], "maxLength": 128 },
+        "namespace": { "type": ["string", "null"], "maxLength": 128 },
+        "node_name": { "type": ["string", "null"], "maxLength": 255 },
+        "workload_kind": { "type": ["string", "null"], "maxLength": 64 },
+        "container_image": { "type": ["string", "null"], "maxLength": 512 }
+      }
+    },
+    "ext_cloud": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "cloud" },
+        "provider": { "type": ["string", "null"], "maxLength": 32 },
+        "account_id": { "type": ["string", "null"], "maxLength": 128 },
+        "region": { "type": ["string", "null"], "maxLength": 64 },
+        "availability_zone": { "type": ["string", "null"], "maxLength": 64 },
+        "vpc_id": { "type": ["string", "null"], "maxLength": 128 },
+        "instance_type": { "type": ["string", "null"], "maxLength": 64 }
+      }
+    },
+    "ext_network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "network_role"],
+      "properties": {
+        "kind": { "type": "string", "const": "network" },
+        "network_role": {
+          "type": "string",
+          "enum": ["chassis", "interface", "vrf", "vlan", "bgp_peer", "ospf_neighbor", "fc_switch", "fc_port"]
+        },
+        "vendor": { "type": ["string", "null"], "maxLength": 64 },
+        "model": { "type": ["string", "null"], "maxLength": 128 },
+        "sys_object_id": { "type": ["string", "null"], "maxLength": 128 },
+        "if_index": { "type": ["integer", "null"], "minimum": 0 },
+        "if_name": { "type": ["string", "null"], "maxLength": 128 },
+        "speed_mbps": { "type": ["integer", "null"], "minimum": 0 },
+        "admin_status": { "type": ["string", "null"], "enum": ["up", "down", "testing", "unknown", null] },
+        "oper_status": { "type": ["string", "null"], "enum": ["up", "down", "testing", "dormant", "unknown", null] },
+        "vrf_name": { "type": ["string", "null"], "maxLength": 128 },
+        "route_distinguisher": { "type": ["string", "null"], "maxLength": 64 },
+        "vlan_id": { "type": ["integer", "null"], "minimum": 1, "maximum": 4094 },
+        "local_asn": { "type": ["integer", "null"], "minimum": 0 },
+        "peer_asn": { "type": ["integer", "null"], "minimum": 0 },
+        "peer_ip": { "type": ["string", "null"], "maxLength": 45 },
+        "bgp_state": { "type": ["string", "null"], "maxLength": 32 }
+      }
+    },
+    "ext_storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "storage_level"],
+      "properties": {
+        "kind": { "type": "string", "const": "storage" },
+        "storage_level": {
+          "type": "string",
+          "enum": ["site", "array", "controller", "pool", "volume", "lun", "port", "host_group", "replication_pair", "nas_share", "san_fabric", "san_zone"]
+        },
+        "vendor": { "type": ["string", "null"], "maxLength": 64 },
+        "model": { "type": ["string", "null"], "maxLength": 128 },
+        "serial": { "type": ["string", "null"], "maxLength": 128 },
+        "firmware": { "type": ["string", "null"], "maxLength": 64 },
+        "tier": { "type": ["string", "null"], "maxLength": 64 },
+        "port_type": { "type": ["string", "null"], "maxLength": 32 },
+        "wwpn": { "type": ["string", "null"], "maxLength": 64 },
+        "iqn": { "type": ["string", "null"], "maxLength": 256 },
+        "fabric": { "type": ["string", "null"], "maxLength": 128 },
+        "is_thin": { "type": ["boolean", "null"] },
+        "raw_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "usable_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "used_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "free_bytes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "ext_application": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "application" },
+        "service_name": { "type": ["string", "null"], "maxLength": 128 },
+        "runtime": { "type": ["string", "null"], "maxLength": 64 },
+        "version": { "type": ["string", "null"], "maxLength": 64 },
+        "environment": { "type": ["string", "null"], "maxLength": 64 },
+        "listen_port": { "type": ["integer", "null"], "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "ext_business_service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "business_service" },
+        "owner_team": { "type": ["string", "null"], "maxLength": 128 },
+        "cost_center": { "type": ["string", "null"], "maxLength": 64 },
+        "criticality_tier": { "type": ["string", "null"], "enum": ["tier0", "tier1", "tier2", "tier3", null] },
+        "sla_target_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+      }
+    },
+    "ext_observability_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "observability_source" },
+        "source_type": { "type": ["string", "null"], "maxLength": 64 },
+        "agent_version": { "type": ["string", "null"], "maxLength": 64 },
+        "operating_mode": { "type": ["string", "null"], "enum": ["standalone", "aggregation", "coexist_day1", null] }
+      }
+    }
+  }
+}

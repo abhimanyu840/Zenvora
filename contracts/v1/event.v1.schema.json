@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/event.v1.schema.json",
+  "title": "Zenvora Canonical Event Record v1",
+  "description": "Canonical Event record contract covering agent/system events, webhooks, and SNMP Trap v1/v2c/v3 OID-to-Event mappings (ADR-007, 48-09).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "source_instance_id",
+    "event_id",
+    "timestamp",
+    "source",
+    "event_type",
+    "severity",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_instance_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Deterministic or source-scoped event identifier matching ClickHouse events.event_id."
+    },
+    "host_id": {
+      "type": ["string", "null"],
+      "maxLength": 256
+    },
+    "entity_id": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp matching ClickHouse events.timestamp DateTime64(3, 'UTC')."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Originating subsystem (e.g., snmp_trap, syslog, agent, webhook, servicenow, dynatrace)."
+    },
+    "event_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Canonical event taxonomy key (e.g., network.link.down, hardware.psu.fault, service.restart)."
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["info", "warning", "minor", "major", "critical", "cleared"]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Human-readable event summary stored in ClickHouse events.summary (ZSTD(1))."
+    },
+    "attributes": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 1024
+      }
+    },
+    "fingerprint": {
+      "type": ["string", "null"],
+      "maxLength": 256,
+      "description": "Optional deterministic deduplication key for storm suppression and AlertEvent correlation."
+    },
+    "aggregation": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Optional edge 1-minute trap/event deduplication window metadata.",
+      "properties": {
+        "aggregation_mode": {
+          "type": "string",
+          "enum": ["raw", "edge_1m_dedup"]
+        },
+        "window_start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "window_end": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "repeat_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "snmp_trap": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Optional parsed SNMP Trap v1/v2c/v3 metadata and OID varbind mapping.",
+      "properties": {
+        "version": {
+          "type": "string",
+          "enum": ["v1", "v2c", "v3"]
+        },
+        "trap_oid": {
+          "type": "string",
+          "pattern": "^\\.?[0-9]+(\\.[0-9]+)+$",
+          "maxLength": 128
+        },
+        "enterprise_oid": {
+          "type": ["string", "null"],
+          "pattern": "^\\.?[0-9]+(\\.[0-9]+)+$",
+          "maxLength": 128
+        },
+        "generic_trap": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 6
+        },
+        "specific_trap": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "agent_ip": {
+          "type": "string",
+          "maxLength": 45
+        },
+        "uptime_ticks": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "varbinds": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["oid", "type", "value"],
+            "properties": {
+              "oid": {
+                "type": "string",
+                "pattern": "^\\.?[0-9]+(\\.[0-9]+)+$",
+                "maxLength": 128
+              },
+              "name": {
+                "type": ["string", "null"],
+                "maxLength": 128
+              },
+              "type": {
+                "type": "string",
+                "enum": ["integer", "string", "oid", "ip_address", "counter32", "counter64", "gauge32", "timeticks", "opaque", "null"]
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
