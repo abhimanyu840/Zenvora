@@ -3,10 +3,14 @@
 pub mod checks;
 pub mod updater;
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+static TRANSPORT_ERRORS: AtomicU64 = AtomicU64::new(0);
 
 use agent_buffer::{BoundedSqliteBuffer, BufferError};
 use agent_logs::{LogRecord, LogTailer};
@@ -38,20 +42,13 @@ pub struct OutputConfig {
     pub prom_bearer_token: Option<String>,
     pub kafka_brokers: Vec<String>,
     pub kafka_topic: String,
-    pub clickhouse_url: String,
-    pub clickhouse_database: String,
-    pub clickhouse_user: Option<String>,
-    pub clickhouse_password: Option<String>,
-    pub postgres_dsn: String,
-    pub postgres_metrics_table: String,
-    pub postgres_logs_table: String,
 }
 
 impl Default for OutputConfig {
     fn default() -> Self {
         Self {
             enabled: vec!["native-grpc".to_owned()],
-            file_path: PathBuf::from("hummingbird-agent.ndjson"),
+            file_path: PathBuf::from("zenvora-agent.ndjson"),
             file_max_bytes: 16 * 1024 * 1024,
             file_max_rotated: 3,
             syslog_addr: "127.0.0.1:514".to_owned(),
@@ -64,14 +61,7 @@ impl Default for OutputConfig {
             prom_remote_write_url: String::new(),
             prom_bearer_token: None,
             kafka_brokers: Vec::new(),
-            kafka_topic: "hummingbird.telemetry".to_owned(),
-            clickhouse_url: String::new(),
-            clickhouse_database: "default".to_owned(),
-            clickhouse_user: None,
-            clickhouse_password: None,
-            postgres_dsn: String::new(),
-            postgres_metrics_table: "telemetry_samples".to_owned(),
-            postgres_logs_table: "telemetry_logs".to_owned(),
+            kafka_topic: "zenvora.telemetry".to_owned(),
         }
     }
 }
@@ -93,82 +83,62 @@ pub struct AgentConfig {
     pub log_paths: Vec<PathBuf>,
     pub allowed_log_roots: Vec<PathBuf>,
     pub health_check: bool,
-    pub unsafe_dev_lab_db_sink: bool,
     pub outputs: OutputConfig,
 }
 
 impl AgentConfig {
     pub fn from_env_and_args() -> Self {
         let mut cfg = Self {
-            gateway_addr: env_or("HUMMINGBIRD_GATEWAY_ADDR", "https://127.0.0.1:4317"),
-            domain_name: env_or("HUMMINGBIRD_DOMAIN_NAME", "localhost"),
-            tenant_id: env_or(
-                "HUMMINGBIRD_TENANT_ID",
-                "00000000-0000-0000-0000-000000000001",
-            ),
-            host_id: env_or("HUMMINGBIRD_HOST_ID", "local-host"),
-            ca_cert_path: PathBuf::from(env_or("HUMMINGBIRD_CA_CERT", "deploy/certs/ca.crt")),
+            gateway_addr: env_or("ZENVORA_GATEWAY_ADDR", "https://127.0.0.1:4317"),
+            domain_name: env_or("ZENVORA_DOMAIN_NAME", "localhost"),
+            tenant_id: env_or("ZENVORA_TENANT_ID", "00000000-0000-0000-0000-000000000001"),
+            host_id: env_or("ZENVORA_HOST_ID", "local-host"),
+            ca_cert_path: PathBuf::from(env_or("ZENVORA_CA_CERT", "deploy/certs/ca.crt")),
             client_cert_path: PathBuf::from(env_or(
-                "HUMMINGBIRD_CLIENT_CERT",
+                "ZENVORA_CLIENT_CERT",
                 "deploy/certs/agent.crt",
             )),
-            client_key_path: PathBuf::from(env_or(
-                "HUMMINGBIRD_CLIENT_KEY",
-                "deploy/certs/agent.key",
-            )),
-            buffer_path: PathBuf::from(env_or("HUMMINGBIRD_BUFFER_PATH", "agent-buffer.db")),
-            interval_secs: std::env::var("HUMMINGBIRD_INTERVAL_SECS")
+            client_key_path: PathBuf::from(env_or("ZENVORA_CLIENT_KEY", "deploy/certs/agent.key")),
+            buffer_path: PathBuf::from(env_or("ZENVORA_BUFFER_PATH", "agent-buffer.db")),
+            interval_secs: std::env::var("ZENVORA_INTERVAL_SECS")
                 .ok()
                 .and_then(|v| v.parse::<u64>().ok())
                 .filter(|&v| v > 0)
                 .unwrap_or(10),
-            process_interval_ticks: env_u64("HUMMINGBIRD_PROCESS_INTERVAL_TICKS", 6),
-            max_memory_mb: std::env::var("HUMMINGBIRD_MAX_MEM_MB")
+            process_interval_ticks: env_u64("ZENVORA_PROCESS_INTERVAL_TICKS", 6),
+            max_memory_mb: std::env::var("ZENVORA_MAX_MEM_MB")
                 .ok()
                 .and_then(|v| v.parse::<u64>().ok())
                 .unwrap_or(10),
-            max_cpu_pct: std::env::var("HUMMINGBIRD_MAX_CPU_PCT")
+            max_cpu_pct: std::env::var("ZENVORA_MAX_CPU_PCT")
                 .ok()
                 .and_then(|v| v.parse::<f64>().ok())
                 .filter(|v| v.is_finite() && *v >= 0.0)
                 .unwrap_or(2.0),
-            log_paths: env_paths("HUMMINGBIRD_LOG_PATHS"),
-            allowed_log_roots: env_paths("HUMMINGBIRD_ALLOWED_LOG_ROOTS"),
+            log_paths: env_paths("ZENVORA_LOG_PATHS"),
+            allowed_log_roots: env_paths("ZENVORA_ALLOWED_LOG_ROOTS"),
             health_check: false,
-            unsafe_dev_lab_db_sink: std::env::var("HUMMINGBIRD_UNSAFE_DEV_LAB_DB_SINK")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false),
             outputs: OutputConfig {
-                enabled: env_list("HUMMINGBIRD_OUTPUTS", &["native-grpc"]),
+                enabled: env_list("ZENVORA_OUTPUTS", &["native-grpc"]),
                 file_path: PathBuf::from(env_or(
-                    "HUMMINGBIRD_FILE_OUTPUT_PATH",
-                    "hummingbird-agent.ndjson",
+                    "ZENVORA_FILE_OUTPUT_PATH",
+                    "zenvora-agent.ndjson",
                 )),
-                file_max_bytes: env_u64("HUMMINGBIRD_FILE_MAX_BYTES", 16 * 1024 * 1024),
-                file_max_rotated: env_u64("HUMMINGBIRD_FILE_MAX_ROTATED", 3) as usize,
-                syslog_addr: env_or("HUMMINGBIRD_SYSLOG_ADDR", "127.0.0.1:514"),
-                syslog_tcp: std::env::var("HUMMINGBIRD_SYSLOG_PROTO")
+                file_max_bytes: env_u64("ZENVORA_FILE_MAX_BYTES", 16 * 1024 * 1024),
+                file_max_rotated: env_u64("ZENVORA_FILE_MAX_ROTATED", 3) as usize,
+                syslog_addr: env_or("ZENVORA_SYSLOG_ADDR", "127.0.0.1:514"),
+                syslog_tcp: std::env::var("ZENVORA_SYSLOG_PROTO")
                     .map(|v| v.eq_ignore_ascii_case("tcp"))
                     .unwrap_or(false),
-                http_url: env_or("HUMMINGBIRD_HTTP_OUTPUT_URL", ""),
-                http_bearer_token: env_opt("HUMMINGBIRD_HTTP_BEARER_TOKEN"),
-                http_ca_cert_path: env_opt("HUMMINGBIRD_HTTP_CA_CERT").map(PathBuf::from),
-                otlp_endpoint: env_or("HUMMINGBIRD_OTLP_ENDPOINT", ""),
-                otlp_bearer_token: env_opt("HUMMINGBIRD_OTLP_BEARER_TOKEN"),
-                prom_remote_write_url: env_or("HUMMINGBIRD_PROM_RW_URL", ""),
-                prom_bearer_token: env_opt("HUMMINGBIRD_PROM_RW_BEARER_TOKEN"),
-                kafka_brokers: env_list("HUMMINGBIRD_KAFKA_BROKERS", &[]),
-                kafka_topic: env_or("HUMMINGBIRD_KAFKA_TOPIC", "hummingbird.telemetry"),
-                clickhouse_url: env_or("HUMMINGBIRD_CLICKHOUSE_URL", ""),
-                clickhouse_database: env_or("HUMMINGBIRD_CLICKHOUSE_DB", "default"),
-                clickhouse_user: env_opt("HUMMINGBIRD_CLICKHOUSE_USER"),
-                clickhouse_password: env_opt("HUMMINGBIRD_CLICKHOUSE_PASSWORD"),
-                postgres_dsn: env_or("HUMMINGBIRD_POSTGRES_DSN", ""),
-                postgres_metrics_table: env_or(
-                    "HUMMINGBIRD_POSTGRES_METRICS_TABLE",
-                    "telemetry_samples",
-                ),
-                postgres_logs_table: env_or("HUMMINGBIRD_POSTGRES_LOGS_TABLE", "telemetry_logs"),
+                http_url: env_or("ZENVORA_HTTP_OUTPUT_URL", ""),
+                http_bearer_token: env_opt("ZENVORA_HTTP_BEARER_TOKEN"),
+                http_ca_cert_path: env_opt("ZENVORA_HTTP_CA_CERT").map(PathBuf::from),
+                otlp_endpoint: env_or("ZENVORA_OTLP_ENDPOINT", ""),
+                otlp_bearer_token: env_opt("ZENVORA_OTLP_BEARER_TOKEN"),
+                prom_remote_write_url: env_or("ZENVORA_PROM_RW_URL", ""),
+                prom_bearer_token: env_opt("ZENVORA_PROM_RW_BEARER_TOKEN"),
+                kafka_brokers: env_list("ZENVORA_KAFKA_BROKERS", &[]),
+                kafka_topic: env_or("ZENVORA_KAFKA_TOPIC", "zenvora.telemetry"),
             },
         };
 
@@ -236,9 +206,6 @@ impl AgentConfig {
                 }
                 "--health-check" => {
                     cfg.health_check = true;
-                }
-                "--unsafe-dev-lab-db-sink" => {
-                    cfg.unsafe_dev_lab_db_sink = true;
                 }
                 "--outputs" => {
                     if let Some(val) = args.next() {
@@ -349,6 +316,13 @@ pub fn build_envelope(tenant_id: &str, host_id: &str, samples: Vec<CollectedSamp
         host_id: host_id.to_owned(),
         schema_version: 1,
         sent_at: Some(millis_to_timestamp(sent_ms)),
+        source_id: host_id.to_owned(),
+        source_instance_id: String::new(),
+        collection_method: "agent".to_owned(),
+        observed_at: Some(millis_to_timestamp(sent_ms)),
+        collected_at: Some(millis_to_timestamp(now_millis())),
+        idempotency_key: format!("agent-{host_id}-{sent_ms}"),
+        mapping_profile_version: String::new(),
         payload: Some(Payload::Metrics(MetricBatch {
             samples: proto_samples,
         })),
@@ -377,6 +351,13 @@ pub fn build_log_envelope(tenant_id: &str, host_id: &str, records: Vec<LogRecord
         host_id: host_id.to_owned(),
         schema_version: 1,
         sent_at: Some(millis_to_timestamp(sent_ms)),
+        source_id: host_id.to_owned(),
+        source_instance_id: String::new(),
+        collection_method: "agent".to_owned(),
+        observed_at: Some(millis_to_timestamp(sent_ms)),
+        collected_at: Some(millis_to_timestamp(now_millis())),
+        idempotency_key: format!("agent-{host_id}-{sent_ms}"),
+        mapping_profile_version: String::new(),
         payload: Some(Payload::Logs(LogBatch {
             records: proto_records,
         })),
@@ -505,11 +486,50 @@ pub async fn run_once_multi<M>(
 where
     M: MetricsSource,
 {
-    let samples = metrics.collect()?;
+    let tick_start = Instant::now();
+    let mut samples = metrics.collect()?;
     let collected_samples = samples.len();
 
-    if !samples.is_empty() && !sinks.is_empty() {
-        let created_at_ms = samples[0].timestamp_ms;
+    if !sinks.is_empty() {
+        let created_at_ms = samples
+            .first()
+            .map(|s| s.timestamp_ms)
+            .unwrap_or_else(now_millis);
+        let stats = buffer.stats()?;
+        let tick_ms = tick_start.elapsed().as_millis() as f64;
+        let rss_bytes = agent_metrics::self_rss_bytes().unwrap_or(0) as f64;
+        let transport_errs = TRANSPORT_ERRORS.load(Ordering::Relaxed) as f64;
+
+        let self_samples = [
+            ("agent.self.rss_bytes", "bytes", rss_bytes),
+            ("agent.self.tick_duration_ms", "ms", tick_ms),
+            (
+                "agent.self.buffer_queue_depth",
+                "count",
+                stats.queue_depth as f64,
+            ),
+            (
+                "agent.self.buffer_drop_count",
+                "count",
+                stats.drop_count as f64,
+            ),
+            (
+                "agent.self.buffer_recovery_count",
+                "count",
+                stats.recovery_count as f64,
+            ),
+            ("agent.self.transport_errors", "count", transport_errs),
+        ];
+        for (name, unit, value) in self_samples {
+            samples.push(CollectedSample {
+                metric_name: name.to_owned(),
+                unit: unit.to_owned(),
+                value,
+                timestamp_ms: created_at_ms,
+                labels: HashMap::new(),
+            });
+        }
+
         let envelope = build_envelope(&config.tenant_id, &config.host_id, samples);
         let bytes = envelope.encode_to_vec();
         for sink in sinks.iter() {
@@ -531,7 +551,10 @@ where
                     let batch_id = format!("{}-{}-{}", config.host_id, dest_id, batch.id);
                     match sink.send_batch(&batch_id, &envelope).await {
                         Ok(()) => acked_ids.push(batch.id),
-                        Err(_) => break,
+                        Err(_) => {
+                            TRANSPORT_ERRORS.fetch_add(1, Ordering::Relaxed);
+                            break;
+                        }
                     }
                 }
                 Err(_) => {
@@ -714,5 +737,70 @@ mod tests {
         assert!(written.contains("system.cpu.utilization"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct CapturingMockSink {
+        dest_id: String,
+        captured: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl OutputSink for CapturingMockSink {
+        fn dest_id(&self) -> &str {
+            &self.dest_id
+        }
+
+        fn send_batch(
+            &mut self,
+            _batch_id: &str,
+            envelope: &Envelope,
+        ) -> agent_transport::SinkFuture<'_> {
+            let names: Vec<String> = match &envelope.payload {
+                Some(Payload::Metrics(batch)) => batch
+                    .samples
+                    .iter()
+                    .map(|s| s.metric_name.clone())
+                    .collect(),
+                _ => Vec::new(),
+            };
+            if let Ok(mut guard) = self.captured.lock() {
+                guard.extend(names);
+            }
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn self_observability_emits_agent_self_metrics() {
+        let config = AgentConfig::from_env_and_args();
+        let mut metrics = FakeMetrics { next_ts: 0 };
+        let mut buffer = BoundedSqliteBuffer::open_in_memory(BufferConfig::default())
+            .expect("open in-memory buffer");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = CapturingMockSink {
+            dest_id: "native-grpc".to_owned(),
+            captured: captured.clone(),
+        };
+        let mut sinks: Vec<Box<dyn OutputSink>> = vec![Box::new(sink)];
+
+        let report = run_once_multi(&config, &mut metrics, &mut buffer, &mut sinks)
+            .await
+            .expect("run_once_multi");
+        assert_eq!(report.collected_samples, 1);
+        assert_eq!(report.shipped_batches, 1);
+
+        let names = captured.lock().expect("lock captured").clone();
+        for required in [
+            "agent.self.rss_bytes",
+            "agent.self.tick_duration_ms",
+            "agent.self.buffer_queue_depth",
+            "agent.self.buffer_drop_count",
+            "agent.self.buffer_recovery_count",
+            "agent.self.transport_errors",
+        ] {
+            assert!(
+                names.iter().any(|n| n == required),
+                "missing self-observability metric {required} in {names:?}"
+            );
+        }
     }
 }

@@ -2,6 +2,28 @@
 name = "agent-core"
 version = "0.1.0"
 edition = "2021"
+description = "Lightweight, sub-10 MB Rust host observability agent for Zenvora"
+license = "Apache-2.0"
+
+[package.metadata.deb]
+name = "zenvora-agent"
+maintainer = "Zenvora Team <ops@zenvora.io>"
+copyright = "2026 Zenvora Contributors"
+extended-description = "Lightweight, sub-10 MB Rust host observability agent for Zenvora."
+section = "admin"
+priority = "optional"
+depends = "$auto"
+assets = [
+    ["target/release/agent-core", "usr/bin/zenvora-agent", "755"],
+    ["../../deploy/agent/zenvora-agent.service", "lib/systemd/system/zenvora-agent.service", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "zenvora-agent"
+assets = [
+    { source = "target/release/agent-core", dest = "/usr/bin/zenvora-agent", mode = "755" },
+    { source = "../../deploy/agent/zenvora-agent.service", dest = "/usr/lib/systemd/system/zenvora-agent.service", mode = "644" },
+]
 
 [features]
 default = ["native-grpc", "file", "syslog", "http"]
@@ -12,9 +34,6 @@ http = ["agent-transport/http"]
 otlp = ["agent-transport/otlp"]
 prom-remote-write = ["agent-transport/prom-remote-write"]
 kafka = ["agent-transport/kafka"]
-dev-lab = ["agent-transport/dev-lab"]
-clickhouse-http = ["dev-lab", "agent-transport/clickhouse-http"]
-postgres = ["dev-lab", "agent-transport/postgres"]
 local-json = ["agent-metrics/local-json"]
 wasm-checks = ["dep:wasmi"]
 

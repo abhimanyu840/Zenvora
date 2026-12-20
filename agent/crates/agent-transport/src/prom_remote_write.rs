@@ -175,6 +175,7 @@ mod tests {
                     counter_value: 0,
                 }],
             })),
+            ..Default::default()
         };
 
         let compressed = encode_prom_write_snappy(&env).expect("encode snappy");

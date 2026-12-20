@@ -1,16 +1,18 @@
 #![forbid(unsafe_code)]
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use agent_buffer::{BoundedSqliteBuffer, BufferConfig};
-use agent_core::{run_log_tail_once_for, run_once_multi, updater, AgentConfig, TickError};
+use agent_core::{
+    checks::verify_pull_config_checks, run_log_tail_once_for, run_once_multi, updater, AgentConfig,
+    TickError,
+};
 use agent_logs::{LogTailer, LogTailerConfig};
 #[cfg(feature = "local-json")]
 use agent_metrics::local_json::{CombinedMetricsSource, LocalJsonSource};
 use agent_metrics::{self_rss_bytes, MetricsSource, SysinfoSource};
 use agent_transport::OutputSink;
-#[cfg(feature = "clickhouse-http")]
-use agent_transport::{ClickHouseHttpConfig, ClickHouseHttpSink};
 #[cfg(feature = "native-grpc")]
 use agent_transport::{ConfigClient, MtlsConfig, NativeGrpcSink};
 #[cfg(feature = "file")]
@@ -21,8 +23,6 @@ use agent_transport::{HttpSink, HttpSinkConfig};
 use agent_transport::{KafkaSink, KafkaSinkConfig};
 #[cfg(feature = "otlp")]
 use agent_transport::{OtlpSink, OtlpSinkConfig};
-#[cfg(feature = "postgres")]
-use agent_transport::{PostgresSink, PostgresSinkConfig};
 #[cfg(feature = "prom-remote-write")]
 use agent_transport::{PromRemoteWriteConfig, PromRemoteWriteSink};
 #[cfg(feature = "syslog")]
@@ -35,6 +35,8 @@ struct RemoteConfigPoller {
     tls_config: MtlsConfig,
     config_client: Option<ConfigClient>,
     current_etag: String,
+    check_public_key: Option<[u8; 32]>,
+    update_public_key: Option<[u8; 32]>,
 }
 
 impl RemoteConfigPoller {
@@ -49,6 +51,11 @@ impl RemoteConfigPoller {
             ),
             config_client: None,
             current_etag: String::new(),
+            check_public_key: load_check_public_key_from_env(),
+            update_public_key: std::env::var("ZENVORA_UPDATE_PUBLIC_KEY_HEX")
+                .ok()
+                .as_deref()
+                .and_then(updater::parse_ed25519_public_key_hex),
         }
     }
 
@@ -64,6 +71,18 @@ impl RemoteConfigPoller {
                 .await
             {
                 Ok(Some(pulled)) => {
+                    if let Err(err) = verify_pull_config_checks(
+                        &pulled.config_json,
+                        self.check_public_key.as_ref(),
+                    ) {
+                        println!("SEC-15: rejected PullConfig checks: {err}");
+                        return;
+                    }
+                    if let Ok(config_str) = std::str::from_utf8(&pulled.config_json) {
+                        if let Some(manifest) = updater::parse_update_manifest(config_str) {
+                            self.try_apply_update(&manifest);
+                        }
+                    }
                     self.current_etag = pulled.etag;
                 }
                 Ok(None) => {}
@@ -73,6 +92,85 @@ impl RemoteConfigPoller {
             }
         }
     }
+
+    fn try_apply_update(&self, manifest: &updater::SignedUpdateManifest) {
+        if manifest.version == env!("CARGO_PKG_VERSION") {
+            return;
+        }
+        let Some(pub_key) = self.update_public_key.as_ref() else {
+            println!("AGT-15: update manifest ignored (ZENVORA_UPDATE_PUBLIC_KEY_HEX unset)");
+            return;
+        };
+        let Ok(exe_path) = std::env::current_exe() else {
+            return;
+        };
+        let Ok(sig_bytes) = updater::decode_hex(&manifest.signature_hex) else {
+            println!("AGT-15: rejected update manifest with invalid signature_hex");
+            return;
+        };
+        let artifact_bytes = if let Some(path) = manifest.staged_path.as_ref() {
+            match std::fs::read(path) {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    println!(
+                        "AGT-15: failed reading staged update {}: {err}",
+                        path.display()
+                    );
+                    return;
+                }
+            }
+        } else if let Some(b64) = manifest.artifact_base64.as_deref() {
+            match updater::decode_base64(b64) {
+                Ok(bytes) => bytes,
+                Err(_) => {
+                    println!("AGT-15: rejected update manifest with invalid artifact_base64");
+                    return;
+                }
+            }
+        } else {
+            return;
+        };
+
+        match updater::apply_staged_update(
+            &exe_path,
+            &artifact_bytes,
+            &sig_bytes,
+            pub_key,
+            &["--health-check"],
+        ) {
+            Ok(outcome) => println!(
+                "AGT-15: staged canary update to {} (backup={})",
+                manifest.version,
+                outcome.backup_path.display()
+            ),
+            Err(err) => println!("AGT-15: canary update failed/rolled back: {err}"),
+        }
+    }
+}
+
+fn load_check_public_key_from_env() -> Option<[u8; 32]> {
+    let hex = std::env::var("ZENVORA_CHECK_PUBLIC_KEY_HEX").ok()?;
+    let bytes = hex.trim().as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut key = [0u8; 32];
+    for (i, pair) in bytes.chunks_exact(2).enumerate() {
+        let hi = match pair[0] {
+            b'0'..=b'9' => pair[0] - b'0',
+            b'a'..=b'f' => pair[0] - b'a' + 10,
+            b'A'..=b'F' => pair[0] - b'A' + 10,
+            _ => return None,
+        };
+        let lo = match pair[1] {
+            b'0'..=b'9' => pair[1] - b'0',
+            b'a'..=b'f' => pair[1] - b'a' + 10,
+            b'A'..=b'F' => pair[1] - b'A' + 10,
+            _ => return None,
+        };
+        key[i] = (hi << 4) | lo;
+    }
+    Some(key)
 }
 
 fn build_sinks(config: &AgentConfig) -> Vec<Box<dyn OutputSink>> {
@@ -161,35 +259,6 @@ fn build_sinks(config: &AgentConfig) -> Vec<Box<dyn OutputSink>> {
                     }
                 }
             }
-            #[cfg(feature = "clickhouse-http")]
-            "clickhouse-http" => {
-                if !config.outputs.clickhouse_url.is_empty() {
-                    if let Ok(sink) = ClickHouseHttpSink::new(ClickHouseHttpConfig {
-                        dest_id: "clickhouse-http".to_owned(),
-                        url: config.outputs.clickhouse_url.clone(),
-                        database: config.outputs.clickhouse_database.clone(),
-                        user: config.outputs.clickhouse_user.clone(),
-                        password: config.outputs.clickhouse_password.clone(),
-                        ca_cert_path: config.outputs.http_ca_cert_path.clone(),
-                    }) {
-                        sinks.push(Box::new(sink));
-                    }
-                }
-            }
-            #[cfg(feature = "postgres")]
-            "postgres" => {
-                if !config.outputs.postgres_dsn.is_empty() {
-                    if let Ok(sink) = PostgresSink::new(PostgresSinkConfig {
-                        dest_id: "postgres".to_owned(),
-                        dsn: config.outputs.postgres_dsn.clone(),
-                        metrics_table: config.outputs.postgres_metrics_table.clone(),
-                        logs_table: config.outputs.postgres_logs_table.clone(),
-                        auto_create_tables: true,
-                    }) {
-                        sinks.push(Box::new(sink));
-                    }
-                }
-            }
             _ => {}
         }
     }
@@ -209,41 +278,17 @@ fn build_sinks(config: &AgentConfig) -> Vec<Box<dyn OutputSink>> {
     sinks
 }
 
-fn validate_dev_lab_sinks(config: &AgentConfig) -> Result<(), String> {
-    let uses_direct_db = config
-        .outputs
-        .enabled
-        .iter()
-        .any(|m| m == "clickhouse-http" || m == "postgres");
-    if !uses_direct_db {
-        return Ok(());
-    }
-    if cfg!(not(debug_assertions)) {
-        return Err(
-            "SEC-11: direct DB sinks (clickhouse-http/postgres) are forbidden in release builds"
-                .to_owned(),
-        );
-    }
-    if !config.unsafe_dev_lab_db_sink {
-        return Err(
-            "SEC-11: direct DB sinks require --unsafe-dev-lab-db-sink (or HUMMINGBIRD_UNSAFE_DEV_LAB_DB_SINK=1) in dev-lab builds"
-                .to_owned(),
-        );
-    }
-    Ok(())
-}
-
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = AgentConfig::from_env_and_args();
     if config.health_check {
         return Ok(());
     }
-    validate_dev_lab_sinks(&config)?;
 
-    if let Ok(exe_path) = std::env::current_exe() {
-        let _ = updater::cleanup_old_binary(&exe_path);
-    }
+    let exe_path = std::env::current_exe().ok();
+    let health_window = exe_path
+        .as_deref()
+        .map(updater::StartupHealthWindow::from_exe);
 
     #[cfg(not(feature = "local-json"))]
     let mut metrics =
@@ -252,17 +297,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut metrics = {
         let sysinfo =
             SysinfoSource::new().with_process_interval_ticks(config.process_interval_ticks);
-        let urls: Vec<String> = std::env::var("HUMMINGBIRD_LOCAL_JSON_URLS")
+        let urls: Vec<String> = std::env::var("ZENVORA_LOCAL_JSON_URLS")
             .unwrap_or_default()
             .split(',')
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
             .collect();
         let local_src = LocalJsonSource::from_urls(&urls)
-            .map_err(|e| format!("invalid HUMMINGBIRD_LOCAL_JSON_URLS: {e}"))?;
+            .map_err(|e| format!("invalid ZENVORA_LOCAL_JSON_URLS: {e}"))?;
         CombinedMetricsSource::new(sysinfo, local_src)
     };
-    let mut buffer = BoundedSqliteBuffer::open(&config.buffer_path, BufferConfig::default())?;
+    let mut buffer =
+        BoundedSqliteBuffer::open_or_recover(&config.buffer_path, BufferConfig::default())?;
     let mut sinks = build_sinks(&config);
     let mut poller = RemoteConfigPoller::new(&config);
     let tailer = if !config.allowed_log_roots.is_empty() {
@@ -276,7 +322,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     println!(
-        "hummingbird agent-core starting: host_id={} tenant_id={} gateway={} interval={}s buffer={} outputs={}",
+        "zenvora agent-core starting: host_id={} tenant_id={} gateway={} interval={}s buffer={} outputs={}",
         config.host_id,
         config.tenant_id,
         config.gateway_addr,
@@ -292,6 +338,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &mut buffer,
         &mut sinks,
         &mut poller,
+        exe_path.as_deref(),
+        health_window,
     )
     .await
     .map_err(|err| format!("agent loop failed: {err:?}"))?;
@@ -299,6 +347,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_agent_loop<M: MetricsSource>(
     config: &AgentConfig,
     metrics: &mut M,
@@ -306,6 +355,8 @@ async fn run_agent_loop<M: MetricsSource>(
     buffer: &mut BoundedSqliteBuffer,
     sinks: &mut [Box<dyn OutputSink>],
     poller: &mut RemoteConfigPoller,
+    exe_path: Option<&Path>,
+    mut health_window: Option<updater::StartupHealthWindow>,
 ) -> Result<(), TickError> {
     let mut interval = tokio::time::interval(Duration::from_secs(config.interval_secs));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -317,7 +368,7 @@ async fn run_agent_loop<M: MetricsSource>(
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
-                println!("hummingbird agent-core shutting down");
+                println!("zenvora agent-core shutting down");
                 break;
             }
             _ = interval.tick() => {
@@ -330,8 +381,17 @@ async fn run_agent_loop<M: MetricsSource>(
                         let _ = run_log_tail_once_for(config, t, buffer, &dest_refs);
                     }
                 }
-                if let Err(err) = run_once_multi(config, metrics, buffer, sinks).await {
-                    println!("hummingbird agent-core tick error: {err:?}");
+                let tick_ok = match run_once_multi(config, metrics, buffer, sinks).await {
+                    Ok(_) => true,
+                    Err(err) => {
+                        println!("zenvora agent-core tick error: {err:?}");
+                        false
+                    }
+                };
+                if let (Some(exe), Some(window)) = (exe_path, health_window.as_mut()) {
+                    if let Err(err) = window.record_tick(tick_ok, exe) {
+                        println!("AGT-15: startup health window triggered rollback: {err}");
+                    }
                 }
                 tick_count = tick_count.wrapping_add(1);
                 if !mem_over_cap && tick_count % 6 == 1 && config.interval_secs < 60 {

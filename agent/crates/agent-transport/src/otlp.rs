@@ -98,7 +98,7 @@ pub fn envelope_to_otlp_metrics(envelope: &Envelope) -> ExportMetricsServiceRequ
         resource_metrics: vec![ResourceMetrics {
             resource: Some(Resource {
                 attributes: vec![
-                    kv("service.name", "hummingbird-agent"),
+                    kv("service.name", "zenvora-agent"),
                     kv("host.id", &envelope.host_id),
                     kv("tenant.id", &envelope.tenant_id),
                 ],
@@ -156,7 +156,7 @@ pub fn envelope_to_otlp_logs(envelope: &Envelope) -> ExportLogsServiceRequest {
         resource_logs: vec![ResourceLogs {
             resource: Some(Resource {
                 attributes: vec![
-                    kv("service.name", "hummingbird-agent"),
+                    kv("service.name", "zenvora-agent"),
                     kv("host.id", &envelope.host_id),
                     kv("tenant.id", &envelope.tenant_id),
                 ],
@@ -238,6 +238,7 @@ mod tests {
                     counter_value: 0,
                 }],
             })),
+            ..Default::default()
         };
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

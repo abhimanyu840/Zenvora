@@ -1,4 +1,5 @@
-#![deny(unsafe_code)]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![cfg_attr(windows, deny(unsafe_code))]
 
 use std::collections::HashMap;
 use std::fmt;
@@ -383,6 +384,7 @@ mod platform {
                 if entry.lpServiceName.is_null() {
                     continue;
                 }
+                // SAFETY: `entry.lpServiceName` is checked non-null above and points to a NUL-terminated UTF-16 string in `buf`.
                 let name = unsafe { wide_ptr_to_string(entry.lpServiceName) };
                 if !watched_services.is_empty()
                     && !watched_services
@@ -406,6 +408,7 @@ mod platform {
         results
     }
 
+    // SAFETY: Caller must guarantee `ptr` is non-null and points to a valid NUL-terminated UTF-16 string.
     unsafe fn wide_ptr_to_string(ptr: *const u16) -> String {
         let mut len = 0usize;
         while *ptr.add(len) != 0 {

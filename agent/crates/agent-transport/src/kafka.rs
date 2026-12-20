@@ -111,7 +111,7 @@ mod tests {
         let sink = KafkaSink::new(KafkaSinkConfig {
             dest_id: "kafka".to_owned(),
             brokers: vec!["127.0.0.1:9092".to_owned()],
-            topic: "hummingbird.telemetry".to_owned(),
+            topic: "zenvora.telemetry".to_owned(),
             partition: 0,
         })
         .expect("valid kafka sink");
@@ -136,6 +136,7 @@ mod tests {
                     counter_value: 0,
                 }],
             })),
+            ..Default::default()
         };
         let rec = KafkaSink::build_record("b-kafka", &env);
         assert_eq!(rec.key.as_deref(), Some(b"h1".as_slice()));

@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
 use std::fmt;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, ErrorCode};
 
 #[derive(Debug, Clone, Copy)]
 pub struct BufferConfig {
@@ -33,6 +35,13 @@ pub struct LogOffset {
     pub file_id: String,
     pub byte_offset: u64,
     pub updated_at: i64,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct BufferStats {
+    pub queue_depth: usize,
+    pub drop_count: u64,
+    pub recovery_count: u64,
 }
 
 #[derive(Debug)]
@@ -68,6 +77,8 @@ impl From<rusqlite::Error> for BufferError {
 pub struct BoundedSqliteBuffer {
     conn: Connection,
     config: BufferConfig,
+    drop_count: u64,
+    recovery_count: u64,
 }
 
 impl BoundedSqliteBuffer {
@@ -79,7 +90,48 @@ impl BoundedSqliteBuffer {
             return Err(BufferError::InvalidConfig("max_bytes must be > 0"));
         }
         let conn = Connection::open(path)?;
-        Self::init(conn, config)
+        Self::init(conn, config, 0)
+    }
+
+    pub fn open_or_recover(
+        path: impl AsRef<Path>,
+        config: BufferConfig,
+    ) -> Result<Self, BufferError> {
+        if config.max_rows == 0 {
+            return Err(BufferError::InvalidConfig("max_rows must be > 0"));
+        }
+        if config.max_bytes == 0 {
+            return Err(BufferError::InvalidConfig("max_bytes must be > 0"));
+        }
+        let db_path = path.as_ref();
+        match Self::try_open_healthy(db_path, config) {
+            Ok(buf) => Ok(buf),
+            Err(err) if is_corruption_error(&err) => {
+                quarantine_sqlite_files(db_path);
+                let conn = Connection::open(db_path)?;
+                Self::init(conn, config, 1)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn try_open_healthy(path: &Path, config: BufferConfig) -> Result<Self, BufferError> {
+        let conn = Connection::open(path)?;
+        init_schema(&conn)?;
+        let check: String = conn.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
+        if !check.eq_ignore_ascii_case("ok") {
+            drop(conn);
+            return Err(BufferError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
+                Some(format!("PRAGMA quick_check(1) returned: {check}")),
+            )));
+        }
+        Ok(Self {
+            conn,
+            config,
+            drop_count: 0,
+            recovery_count: 0,
+        })
     }
 
     pub fn open_in_memory(config: BufferConfig) -> Result<Self, BufferError> {
@@ -90,12 +142,32 @@ impl BoundedSqliteBuffer {
             return Err(BufferError::InvalidConfig("max_bytes must be > 0"));
         }
         let conn = Connection::open_in_memory()?;
-        Self::init(conn, config)
+        Self::init(conn, config, 0)
     }
 
-    fn init(conn: Connection, config: BufferConfig) -> Result<Self, BufferError> {
+    fn init(
+        conn: Connection,
+        config: BufferConfig,
+        recovery_count: u64,
+    ) -> Result<Self, BufferError> {
         init_schema(&conn)?;
-        Ok(Self { conn, config })
+        Ok(Self {
+            conn,
+            config,
+            drop_count: 0,
+            recovery_count,
+        })
+    }
+
+    pub fn stats(&self) -> Result<BufferStats, BufferError> {
+        let queue_depth: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM queue", [], |row| row.get(0))?;
+        Ok(BufferStats {
+            queue_depth: queue_depth.max(0) as usize,
+            drop_count: self.drop_count,
+            recovery_count: self.recovery_count,
+        })
     }
 
     pub fn enqueue(&mut self, created_at_ms: i64, payload: &[u8]) -> Result<i64, BufferError> {
@@ -118,6 +190,29 @@ impl BoundedSqliteBuffer {
             });
         }
 
+        match self.try_enqueue_for(dest_id, created_at_ms, payload) {
+            Ok(row_id) => Ok(row_id),
+            Err(err) if is_disk_full_error(&err) => {
+                self.evict_oldest_half()?;
+                match self.try_enqueue_for(dest_id, created_at_ms, payload) {
+                    Ok(row_id) => Ok(row_id),
+                    Err(retry_err) if is_disk_full_error(&retry_err) => {
+                        self.drop_count = self.drop_count.saturating_add(1);
+                        Ok(-1)
+                    }
+                    Err(retry_err) => Err(retry_err),
+                }
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn try_enqueue_for(
+        &mut self,
+        dest_id: &str,
+        created_at_ms: i64,
+        payload: &[u8],
+    ) -> Result<i64, BufferError> {
         let tx = self.conn.transaction()?;
         let (mut count, mut total_bytes): (i64, i64) = tx.query_row(
             "SELECT COUNT(*), COALESCE(SUM(LENGTH(payload)), 0) FROM queue WHERE dest_id = ?1",
@@ -158,6 +253,21 @@ impl BoundedSqliteBuffer {
         let row_id = tx.last_insert_rowid();
         tx.commit()?;
         Ok(row_id)
+    }
+
+    fn evict_oldest_half(&mut self) -> Result<usize, BufferError> {
+        let total: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM queue", [], |row| row.get(0))?;
+        if total <= 0 {
+            return Ok(0);
+        }
+        let to_evict = (total / 2).max(1);
+        let deleted = self.conn.execute(
+            "DELETE FROM queue WHERE id IN (SELECT id FROM queue ORDER BY id ASC LIMIT ?1)",
+            params![to_evict],
+        )?;
+        Ok(deleted)
     }
 
     pub fn peek_batch(&self, limit: usize) -> Result<Vec<QueuedBatch>, BufferError> {
@@ -275,6 +385,46 @@ impl LogOffsetStore {
 
     pub fn upsert_offset(&mut self, offset: &LogOffset) -> Result<(), BufferError> {
         upsert_log_offset_conn(&self.conn, offset)
+    }
+}
+
+fn is_corruption_error(err: &BufferError) -> bool {
+    matches!(
+        err,
+        BufferError::Sqlite(rusqlite::Error::SqliteFailure(ffi_err, _))
+            if matches!(ffi_err.code, ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+    )
+}
+
+fn is_disk_full_error(err: &BufferError) -> bool {
+    matches!(
+        err,
+        BufferError::Sqlite(rusqlite::Error::SqliteFailure(ffi_err, _))
+            if ffi_err.code == ErrorCode::DiskFull
+    )
+}
+
+fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn quarantine_sqlite_files(db_path: &Path) {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let suffix = format!(".corrupt.{ts}");
+    for candidate in [
+        db_path.to_path_buf(),
+        append_suffix(db_path, "-wal"),
+        append_suffix(db_path, "-shm"),
+    ] {
+        if candidate.exists() {
+            let dest = append_suffix(&candidate, &suffix);
+            let _ = fs::rename(&candidate, &dest);
+        }
     }
 }
 
@@ -484,5 +634,107 @@ mod tests {
             .map(|b| String::from_utf8(b.payload).expect("utf8"))
             .collect();
         assert_eq!(kafka_payloads, vec!["kafka-3", "kafka-4"]);
+    }
+
+    fn temp_db_path(name: &str) -> (PathBuf, PathBuf) {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("hb-buffer-{name}-{nanos}"));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let db = dir.join("buffer.db");
+        (dir, db)
+    }
+
+    #[test]
+    fn recover_from_truncated_db_quarantines_and_reopens() {
+        let (dir, db_path) = temp_db_path("truncated");
+        {
+            let mut buf = BoundedSqliteBuffer::open(&db_path, BufferConfig::default())
+                .expect("open initial buffer");
+            buf.enqueue(100, b"initial-payload").expect("enqueue");
+        }
+
+        // Overwrite with invalid/truncated bytes to trigger SQLITE_NOTADB / SQLITE_CORRUPT.
+        fs::write(&db_path, b"not-a-sqlite-db").expect("corrupt db");
+
+        let mut recovered = BoundedSqliteBuffer::open_or_recover(&db_path, BufferConfig::default())
+            .expect("recover from truncated db");
+        let stats = recovered.stats().expect("stats");
+        assert_eq!(stats.recovery_count, 1);
+        assert_eq!(stats.queue_depth, 0);
+
+        let has_quarantine = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt."));
+        assert!(has_quarantine, "expected .corrupt. quarantine file");
+
+        recovered
+            .enqueue(200, b"after-recovery")
+            .expect("enqueue after recovery");
+        assert_eq!(recovered.len().expect("len"), 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recover_from_corrupt_wal_reopens_cleanly() {
+        let (dir, db_path) = temp_db_path("corrupt-wal");
+        {
+            let mut buf = BoundedSqliteBuffer::open(&db_path, BufferConfig::default())
+                .expect("open initial buffer");
+            buf.enqueue(100, b"wal-payload").expect("enqueue");
+        }
+
+        let wal_path = append_suffix(&db_path, "-wal");
+        // Write a malformed WAL header/frame with valid magic size but corrupt checksum/payload.
+        let mut garbage = vec![0x37, 0x7f, 0x06, 0x82];
+        garbage.extend_from_slice(&[0xffu8; 4096]);
+        fs::write(&wal_path, &garbage).expect("write corrupt wal");
+
+        let mut recovered = BoundedSqliteBuffer::open_or_recover(&db_path, BufferConfig::default())
+            .expect("open_or_recover with corrupt wal");
+        recovered
+            .enqueue(200, b"healthy-after-wal")
+            .expect("enqueue after wal recovery");
+        let batches = recovered.peek_batch(10).expect("peek");
+        assert!(!batches.is_empty());
+        let acked = recovered
+            .ack_batch(&batches.iter().map(|b| b.id).collect::<Vec<_>>())
+            .expect("ack");
+        assert_eq!(acked, batches.len());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn disk_full_simulation_evicts_and_increments_drop_count() {
+        let mut buf = BoundedSqliteBuffer::open_in_memory(BufferConfig {
+            max_rows: 1000,
+            max_bytes: 1024 * 1024,
+        })
+        .expect("open in-memory buffer");
+
+        for i in 0..8 {
+            let payload = vec![b'x'; 512];
+            buf.enqueue(i, &payload).expect("seed payload");
+        }
+
+        // Cap SQLite page count so subsequent inserts deterministically hit SQLITE_FULL (ENOSPC).
+        buf.conn
+            .execute_batch("PRAGMA max_page_count = 4;")
+            .expect("set max_page_count");
+
+        let huge_payload = vec![b'y'; 8192];
+        let row_id = buf
+            .enqueue(999, &huge_payload)
+            .expect("DiskFull must return Ok(-1) instead of Err");
+        assert_eq!(row_id, -1);
+
+        let stats = buf.stats().expect("stats");
+        assert!(stats.drop_count > 0);
+        assert!(stats.queue_depth < 8, "oldest 50% should have been evicted");
     }
 }

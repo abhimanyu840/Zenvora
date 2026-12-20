@@ -59,9 +59,93 @@ pub fn verify_check_signature(
     manifest_bytes: &[u8],
     signature_bytes: &[u8],
 ) -> Result<(), CheckError> {
+    if signature_bytes.len() != 64 {
+        return Err(CheckError::InvalidSignature);
+    }
     let key = UnparsedPublicKey::new(&ED25519, public_key_bytes);
     key.verify(manifest_bytes, signature_bytes)
         .map_err(|_| CheckError::InvalidSignature)
+}
+
+fn decode_hex(hex: &str) -> Result<Vec<u8>, CheckError> {
+    let bytes = hex.as_bytes();
+    if !bytes.len().is_multiple_of(2) {
+        return Err(CheckError::InvalidSignature);
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.chunks_exact(2) {
+        let hi = hex_nibble(pair[0]).ok_or(CheckError::InvalidSignature)?;
+        let lo = hex_nibble(pair[1]).ok_or(CheckError::InvalidSignature)?;
+        out.push((hi << 4) | lo);
+    }
+    Ok(out)
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn extract_json_string_field<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("\"{key}\"");
+    let key_pos = json.find(&needle)?;
+    let after_key = &json[key_pos + needle.len()..];
+    let colon_pos = after_key.find(':')?;
+    let after_colon = after_key[colon_pos + 1..].trim_start();
+    let rest = after_colon.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+fn has_non_empty_check_array(json: &str, key: &str) -> bool {
+    let needle = format!("\"{key}\"");
+    let Some(key_pos) = json.find(&needle) else {
+        return false;
+    };
+    let after_key = &json[key_pos + needle.len()..];
+    let Some(colon_pos) = after_key.find(':') else {
+        return false;
+    };
+    let after_colon = after_key[colon_pos + 1..].trim_start();
+    if let Some(rest) = after_colon.strip_prefix('[') {
+        let inner = rest.trim_start();
+        return !inner.starts_with(']');
+    }
+    true
+}
+
+/// SEC-15: Verify Ed25519 signature on server-pushed `PullConfig` exec/WASM check definitions.
+/// Returns `Ok(0)` when no exec/WASM checks are present, `Ok(1)` when signed checks verify,
+/// and `Err(CheckError::InvalidSignature)` if any exec/WASM check is unsigned or invalid.
+pub fn verify_pull_config_checks(
+    config_json: &[u8],
+    trusted_public_key: Option<&[u8; 32]>,
+) -> Result<usize, CheckError> {
+    let text = std::str::from_utf8(config_json).map_err(|_| CheckError::InvalidSignature)?;
+    let has_exec = has_non_empty_check_array(text, "exec_checks");
+    let has_wasm = has_non_empty_check_array(text, "wasm_checks");
+    if !has_exec && !has_wasm {
+        return Ok(0);
+    }
+
+    let pubkey = trusted_public_key.ok_or(CheckError::InvalidSignature)?;
+    let sig_hex = extract_json_string_field(text, "checks_signature_hex")
+        .or_else(|| extract_json_string_field(text, "signature_hex"))
+        .ok_or(CheckError::InvalidSignature)?;
+    if sig_hex.is_empty() {
+        return Err(CheckError::InvalidSignature);
+    }
+    let sig_bytes = decode_hex(sig_hex)?;
+    let manifest = extract_json_string_field(text, "checks_manifest")
+        .or_else(|| extract_json_string_field(text, "manifest"))
+        .ok_or(CheckError::InvalidSignature)?;
+
+    verify_check_signature(pubkey, manifest.as_bytes(), &sig_bytes)?;
+    Ok(1)
 }
 
 pub async fn run_signed_external_check(
@@ -294,6 +378,68 @@ mod tests {
         )
         .await
         .expect_err("tampered manifest must fail signature check");
+        assert!(matches!(err, CheckError::InvalidSignature));
+    }
+
+    #[test]
+    fn unsigned_exec_and_wasm_pull_config_checks_are_rejected() {
+        use ring::rand::SystemRandom;
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("pkcs8");
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
+        let mut pubkey = [0u8; 32];
+        pubkey.copy_from_slice(kp.public_key().as_ref());
+
+        // 1. Unsigned exec_checks in PullConfig must be rejected.
+        let unsigned_exec = br#"{"exec_checks":[{"program":"echo","args":["ok"]}]}"#;
+        let err = verify_pull_config_checks(unsigned_exec, Some(&pubkey))
+            .expect_err("unsigned exec_checks must be rejected");
+        assert!(matches!(err, CheckError::InvalidSignature));
+
+        // 2. Empty signature_hex on wasm_checks in PullConfig must be rejected.
+        let unsigned_wasm =
+            br#"{"wasm_checks":[{"name":"probe"}],"checks_manifest":"probe","checks_signature_hex":""}"#;
+        let err = verify_pull_config_checks(unsigned_wasm, Some(&pubkey))
+            .expect_err("unsigned wasm_checks must be rejected");
+        assert!(matches!(err, CheckError::InvalidSignature));
+
+        // 3. No trusted public key configured -> exec_checks must be rejected.
+        let manifest = "exec:echo:ok";
+        let sig = kp.sign(manifest.as_bytes());
+        let sig_hex: String = sig.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        let signed_payload = format!(
+            r#"{{"exec_checks":[{{"program":"echo"}}],"checks_manifest":"{manifest}","checks_signature_hex":"{sig_hex}"}}"#
+        );
+        let no_key_err = verify_pull_config_checks(signed_payload.as_bytes(), None)
+            .expect_err("missing trusted public key must reject checks");
+        assert!(matches!(no_key_err, CheckError::InvalidSignature));
+
+        // 4. Validly signed PullConfig check passes.
+        let ok = verify_pull_config_checks(signed_payload.as_bytes(), Some(&pubkey))
+            .expect("validly signed PullConfig check must pass");
+        assert_eq!(ok, 1);
+
+        // 5. Config without exec_checks/wasm_checks is a no-op.
+        let plain_cfg = br#"{"interval_secs":10,"exec_checks":[],"wasm_checks":[]}"#;
+        assert_eq!(
+            verify_pull_config_checks(plain_cfg, None).expect("empty checks ok"),
+            0
+        );
+    }
+
+    #[cfg(feature = "wasm-checks")]
+    #[test]
+    fn unsigned_wasm_check_is_rejected() {
+        let wasm: &[u8] = &[
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01,
+            0x7f, 0x03, 0x02, 0x01, 0x00, 0x07, 0x09, 0x01, 0x05, b'c', b'h', b'e', b'c', b'k',
+            0x00, 0x00, 0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0b,
+        ];
+        let pubkey = [0u8; 32];
+        let err = run_signed_wasm_check(&pubkey, wasm, &[], "check", 10_000)
+            .expect_err("unsigned wasm check must be rejected");
         assert!(matches!(err, CheckError::InvalidSignature));
     }
 }

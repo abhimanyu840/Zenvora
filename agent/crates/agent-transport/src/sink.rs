@@ -103,7 +103,7 @@ impl Default for FileSinkConfig {
     fn default() -> Self {
         Self {
             dest_id: "file".to_owned(),
-            path: PathBuf::from("hummingbird-agent.ndjson"),
+            path: PathBuf::from("zenvora-agent.ndjson"),
             max_file_bytes: 16 * 1024 * 1024,
             max_rotated_files: 3,
         }
@@ -223,7 +223,7 @@ impl Default for SyslogSinkConfig {
             addr: "127.0.0.1:514".to_owned(),
             tcp: false,
             priority: 134, // local0.info
-            app_name: "hummingbird".to_owned(),
+            app_name: "zenvora".to_owned(),
         }
     }
 }
@@ -661,6 +661,7 @@ mod tests {
                     counter_value: 0,
                 }],
             })),
+            ..Default::default()
         }
     }
 
@@ -716,7 +717,7 @@ mod tests {
         let mut buf = vec![0u8; 4096];
         let (n, _) = listener.recv_from(&mut buf).await.expect("recv udp");
         let msg = String::from_utf8(buf[..n].to_vec()).expect("utf8");
-        assert!(msg.starts_with("<134>1 2023-11-14T22:13:20Z host-1 hummingbird - b-syslog - "));
+        assert!(msg.starts_with("<134>1 2023-11-14T22:13:20Z host-1 zenvora - b-syslog - "));
         assert!(msg.contains("\"name\":\"disk.io\""));
     }
 

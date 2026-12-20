@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Zenvora Agent"
+      Manufacturer="Zenvora"
+      Version="!(bind.FileVersion.ZenvoraAgentExe)"
+      UpgradeCode="8E9D5C4A-3F2B-4A1E-9C8D-7E6F5A4B3C2D"
+      Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="ZenvoraDir" Name="Zenvora">
+        <Directory Id="INSTALLFOLDER" Name="Agent">
+          <Component Id="ZenvoraAgentComponent" Guid="A1B2C3D4-E5F6-4789-ABCD-0123456789EF">
+            <File
+                Id="ZenvoraAgentExe"
+                Name="zenvora-agent.exe"
+                Source="$(var.CargoTargetBinDir)\agent-core.exe"
+                KeyPath="yes" />
+            <ServiceInstall
+                Id="ZenvoraAgentService"
+                Name="zenvora-agent"
+                DisplayName="Zenvora Host Agent"
+                Description="Lightweight Zenvora observability host agent"
+                Type="ownProcess"
+                Start="auto"
+                ErrorControl="normal"
+                Arguments="--interval-secs 15" />
+            <ServiceControl
+                Id="StartZenvoraAgentService"
+                Name="zenvora-agent"
+                Start="install"
+                Stop="both"
+                Remove="uninstall"
+                Wait="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="Zenvora Agent" Level="1">
+      <ComponentRef Id="ZenvoraAgentComponent" />
+    </Feature>
+  </Package>
+</Wix>
