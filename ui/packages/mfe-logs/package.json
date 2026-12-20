@@ -1,13 +1,13 @@
 {
-  "name": "@hummingbird/mfe-logs",
+  "name": "@zenvora/mfe-logs",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@hummingbird/design-system": "*",
-    "@hummingbird/shell": "*",
+    "@zenvora/design-system": "*",
+    "@zenvora/shell": "*",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@reduxjs/toolkit": "^2.16.0",
     "@stylexjs/stylex": "^0.19.2",

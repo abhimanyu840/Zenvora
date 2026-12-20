@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { useNavigate } from 'react-router';
-import { Drawer } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Drawer } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import { useI18n } from '../i18n';
 import { HELP_TOPIC_TO_SECTION } from '../data/helpDocs';
 import { useAppDispatch, useAppSelector } from '../store/store';

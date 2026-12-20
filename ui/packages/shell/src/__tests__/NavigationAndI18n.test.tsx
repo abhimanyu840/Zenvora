@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PageHeader, TechnicalDetails } from '@hummingbird/design-system';
+import { PageHeader, TechnicalDetails } from '@zenvora/design-system';
 import { AppShell } from '../layout/AppShell';
 import { setAuthSession } from '../store/authSlice';
 import { createAppStore } from '../store/store';
@@ -127,17 +127,19 @@ beforeEach(() => {
 });
 
 describe('NavigationAndI18n — U1 Role-Based Nav, Workspace Switcher, Help & Title', () => {
-  it('enforces role-based nav for viewer (<=9 items, no Connect/Admin)', async () => {
+  it('enforces role-based nav for viewer (<=11 items, no Connect/Admin)', async () => {
     renderWithRole('viewer');
     const nav = screen.getByRole('navigation', { name: 'Primary sections' });
     const links = within(nav).getAllByRole('link');
 
-    expect(links.length).toBeLessThanOrEqual(9);
+    expect(links.length).toBeLessThanOrEqual(11);
     expect(within(nav).getByRole('link', { name: 'Home' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Servers & Devices' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Service Map' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Metrics' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Logs' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Traces' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Storage' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Problems' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Alert Rules' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Dashboards & Reports' })).toBeInTheDocument();
@@ -189,18 +191,56 @@ describe('NavigationAndI18n — U1 Role-Based Nav, Workspace Switcher, Help & Ti
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
   });
 
-  it('blocks direct URL visit by viewer to /admin/users with permission ErrorPanel', async () => {
-    renderWithRole('viewer', '/admin/users');
+  it('redirects direct URL visit by viewer to /admin/users or /integrations to /home', async () => {
+    const { unmount } = renderWithRole('viewer', '/admin/users');
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(screen.queryByText('Access restricted')).not.toBeInTheDocument();
+    unmount();
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveAttribute('data-cause', 'permission');
-    expect(screen.getByText('Access restricted')).toBeInTheDocument();
-    expect(screen.getByText('Permission')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Sign in with an account or API token that has access to this workspace, or contact your administrator.',
-      ),
-    ).toBeInTheDocument();
+    const res2 = renderWithRole('viewer', '/integrations');
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    res2.unmount();
+
+    const res3 = renderWithRole('auditor', '/admin/users');
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    res3.unmount();
+
+    renderWithRole('operator', '/admin/settings');
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+  });
+
+  it('redirects unauthenticated live-mode visits to /home to /login', async () => {
+    const store = createAppStore();
+    store.dispatch({ type: 'auth/signOut' });
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/home']}>
+          <AppShell />
+        </MemoryRouter>
+      </Provider>,
+    );
+    await waitFor(() => {
+      expect(document.title).toMatch(/^Sign in/);
+    });
+  });
+
+  it('hides restricted recent commands in CommandPalette for viewer', async () => {
+    window.localStorage.setItem(
+      'zenvora.recentCommands.default',
+      JSON.stringify([
+        { id: 'nav:/admin/users', label: 'Users & Access' },
+        { id: 'nav:/integrations', label: 'Add Data / Integrations' },
+        { id: 'nav:/metrics', label: 'Metrics' },
+      ]),
+    );
+    renderWithRole('viewer', '/home');
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByText('Metrics').length).toBeGreaterThan(0);
+    expect(within(dialog).queryByText('Users & Access')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Add Data / Integrations')).not.toBeInTheDocument();
   });
 
   it('hides workspace switcher when tenants.length <= 1 and shows it when > 1 (U1-06)', async () => {
@@ -261,21 +301,21 @@ describe('NavigationAndI18n — U1 Role-Based Nav, Workspace Switcher, Help & Ti
     expect(screen.getByText('1 / 10')).toBeInTheDocument();
   });
 
-  it('updates document.title to "{PageName} · Hummingbird" across routes (U1-08)', async () => {
+  it('updates document.title to "{PageName} · Zenvora" across routes (U1-08)', async () => {
     renderWithRole('admin', '/home');
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
-    expect(document.title).toBe('Home · Hummingbird');
+    expect(document.title).toBe('Home · Zenvora');
 
     fireEvent.click(screen.getByRole('link', { name: 'Servers & Devices' }));
     expect(
       await screen.findByRole('heading', { name: 'Servers & Devices' }, { timeout: 5000 }),
     ).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe('Servers & Devices · Hummingbird'));
+    await waitFor(() => expect(document.title).toBe('Servers & Devices · Zenvora'));
 
     const rail = screen.getByRole('complementary', { name: 'Workspace navigation rail' });
     fireEvent.click(within(rail).getByRole('link', { name: 'Help' }));
     expect(await screen.findByRole('heading', { name: 'Help' })).toBeInTheDocument();
-    expect(document.title).toBe('Help · Hummingbird');
+    expect(document.title).toBe('Help · Zenvora');
   });
 
   it('renders PageHeader and toggles TechnicalDetails disclosure cleanly', () => {
@@ -373,7 +413,7 @@ describe('NavigationAndI18n — U1 Role-Based Nav, Workspace Switcher, Help & Ti
 
     store.dispatch(setUiDensity('compact'));
     expect(store.getState().uiShell.uiDensity).toBe('compact');
-    expect(window.localStorage.getItem('hummingbird.uiDensity')).toBe('compact');
+    expect(window.localStorage.getItem('zenvora.uiDensity')).toBe('compact');
 
     render(
       <Provider store={store}>
@@ -389,7 +429,7 @@ describe('NavigationAndI18n — U1 Role-Based Nav, Workspace Switcher, Help & Ti
 
   it('resolves dynamic whiteLabel brand tokens via selectBrandConfig and renders custom brandName in AppShell (U16-11)', async () => {
     const store = createAppStore();
-    expect(selectBrandConfig(store.getState()).name).toBe('Hummingbird');
+    expect(selectBrandConfig(store.getState()).name).toBe('Zenvora');
 
     store.dispatch(
       setWhiteLabelSettings({

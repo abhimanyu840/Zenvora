@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@hummingbird/shell';
+import { ApiError, apiFetch } from '@zenvora/shell';
 
 export type WidgetType =
   | 'chart'
@@ -895,7 +895,7 @@ export async function downloadReportRun(
   const disposition = response.headers.get('Content-Disposition') ?? '';
   const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);
   const ext = contentType.includes('csv') ? 'csv' : 'pdf';
-  const filename = filenameMatch?.[1] ?? `hummingbird-report-${runId}.${ext}`;
+  const filename = filenameMatch?.[1] ?? `zenvora-report-${runId}.${ext}`;
   const blob = await response.blob();
   return { blob, filename, contentType };
 }

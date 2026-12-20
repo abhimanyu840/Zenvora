@@ -60,7 +60,7 @@ export const INTEGRATION_CATALOG: ReadonlyArray<IntegrationCatalogItem> = [
     iconId: 'server',
     readOnlyAccessSummary:
       'Reads /proc, /sys, and cgroup counters; outbound mTLS :9443 only; zero inbound ports.',
-    defaultUrlPlaceholder: 'https://gateway.hummingbird.internal:9443',
+    defaultUrlPlaceholder: 'https://gateway.zenvora.internal:9443',
   },
   {
     id: 'windows-agent',
@@ -72,7 +72,7 @@ export const INTEGRATION_CATALOG: ReadonlyArray<IntegrationCatalogItem> = [
     iconId: 'server',
     readOnlyAccessSummary:
       'Reads Win32 PDH counters and Event Log read-only; outbound mTLS :9443 only; zero inbound ports.',
-    defaultUrlPlaceholder: 'https://gateway.hummingbird.internal:9443',
+    defaultUrlPlaceholder: 'https://gateway.zenvora.internal:9443',
   },
 
   // Network & Devices
@@ -203,7 +203,7 @@ export const INTEGRATION_CATALOG: ReadonlyArray<IntegrationCatalogItem> = [
     connectorKind: 'dynatrace',
     name: 'Dynatrace',
     valueProp:
-      'Correlate Smartscape topology, services, and problems alongside Hummingbird host & network signals.',
+      'Correlate Smartscape topology, services, and problems alongside Zenvora host & network signals.',
     setupTime: '~3 min',
     iconId: 'dynatrace',
     readOnlyAccessSummary:
@@ -248,7 +248,7 @@ export const INTEGRATION_CATALOG: ReadonlyArray<IntegrationCatalogItem> = [
     iconId: 'otlp',
     readOnlyAccessSummary:
       'Inbound OTLP gRPC :4317 / HTTP :4318 with tenant header & TLS; bounded batch sizes enforced.',
-    defaultUrlPlaceholder: 'https://gateway.hummingbird.internal:4318/v1/metrics',
+    defaultUrlPlaceholder: 'https://gateway.zenvora.internal:4318/v1/metrics',
   },
   {
     id: 'custom-prometheus',
@@ -260,7 +260,7 @@ export const INTEGRATION_CATALOG: ReadonlyArray<IntegrationCatalogItem> = [
     iconId: 'prometheus',
     readOnlyAccessSummary:
       'Inbound remote_write POST on :4318 or read-only HTTP GET /metrics scrape; zero target mutation.',
-    defaultUrlPlaceholder: 'https://gateway.hummingbird.internal:4318/api/v1/write',
+    defaultUrlPlaceholder: 'https://gateway.zenvora.internal:4318/api/v1/write',
   },
 
   // Notifications
@@ -314,7 +314,7 @@ export const INTEGRATION_CATALOG: ReadonlyArray<IntegrationCatalogItem> = [
     iconId: 'webhook',
     readOnlyAccessSummary:
       'Outbound HTTPS POST with optional HMAC secret_ref; connect-time SSRF pinning blocks metadata IPs.',
-    defaultUrlPlaceholder: 'https://automation.corp.internal/hooks/hummingbird',
+    defaultUrlPlaceholder: 'https://automation.corp.internal/hooks/zenvora',
   },
   {
     id: 'notify-email',

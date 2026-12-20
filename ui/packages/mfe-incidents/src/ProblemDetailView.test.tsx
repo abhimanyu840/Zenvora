@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setDataMode } from '@hummingbird/shell';
+import { createAppStore, setDataMode } from '@zenvora/shell';
 import { ProblemDetailView } from './ProblemDetailView';
 
 function renderDetailRoute(store: ReturnType<typeof createAppStore>, path = '/problems/inc-demo-101') {

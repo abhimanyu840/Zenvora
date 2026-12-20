@@ -8,7 +8,7 @@ import {
   setDataMode,
   setToken,
   type OverviewResponse,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import { OverviewView } from './OverviewView';
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -207,7 +207,7 @@ describe('OverviewView', () => {
     expect(store.getState().uiShell.wallboardActive).toBe(true);
   });
 
-  it('renders non-blocking WelcomeCard without HummingbirdLogo, toggles sample data, tour, and dismiss', async () => {
+  it('renders non-blocking WelcomeCard without ZenvoraLogo, toggles sample data, tour, and dismiss', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.resolve(jsonResponse(sampleLiveOverview))),
@@ -223,8 +223,8 @@ describe('OverviewView', () => {
       </Provider>,
     );
 
-    expect(await screen.findByText('Welcome to Hummingbird')).toBeInTheDocument();
-    expect(screen.queryByTestId('hummingbird-logo')).not.toBeInTheDocument();
+    expect(await screen.findByText('Welcome to Zenvora')).toBeInTheDocument();
+    expect(screen.queryByTestId('zenvora-logo')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Take a 60-second tour' }));
     expect(store.getState().uiShell.tourOpen).toBe(true);
@@ -234,7 +234,7 @@ describe('OverviewView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss welcome' }));
     expect(store.getState().uiShell.welcomeDismissed).toBe(true);
-    expect(screen.queryByText('Welcome to Hummingbird')).not.toBeInTheDocument();
+    expect(screen.queryByText('Welcome to Zenvora')).not.toBeInTheDocument();
   });
 
   it('renders 6-step SetupChecklistCard for admin and dismisses cleanly', async () => {
@@ -363,7 +363,7 @@ describe('OverviewView', () => {
       </Provider>,
     );
 
-    expect(await screen.findByText('Welcome to Hummingbird')).toBeInTheDocument();
+    expect(await screen.findByText('Welcome to Zenvora')).toBeInTheDocument();
     expect(screen.queryByTestId('roi-value-panel')).not.toBeInTheDocument();
     unmount();
 

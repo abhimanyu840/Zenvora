@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@hummingbird/shell';
+import { ApiError, apiFetch } from '@zenvora/shell';
 
 export interface RcaEvidenceItem {
   evidence_id: string;

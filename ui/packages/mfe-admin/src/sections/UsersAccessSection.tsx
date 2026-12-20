@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   Badge,
   Button,
@@ -24,7 +24,7 @@ import {
   TableRegion,
   TechnicalDetails,
   type ColumnDef,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   addLdapServer,
   removeLdapServer,
@@ -34,7 +34,7 @@ import {
   useAppDispatch,
   useAppSelector,
   useFormatters,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   createApiToken,
   createInvite,
@@ -185,8 +185,8 @@ const DEMO_SSO_PROVIDERS: SsoProviderConfig[] = [
     id: 'demo-sso-1',
     protocol: 'oidc',
     name: 'Airgap Keycloak IdP',
-    issuer: 'https://sso.airgap.local/realms/hummingbird',
-    audience: 'hummingbird-console',
+    issuer: 'https://sso.airgap.local/realms/zenvora',
+    audience: 'zenvora-console',
     enabled: true,
   },
 ];
@@ -1017,8 +1017,8 @@ export function UsersAccessSection() {
         header: 'Teams',
         cell: ({ row }) => (
           <div {...stylex.props(localStyles.badgeRow)}>
-            {row.original.teams.length > 0 ? (
-              row.original.teams.map((tm) => (
+            {(row.original.teams ?? []).length > 0 ? (
+              (row.original.teams ?? []).map((tm) => (
                 <Badge key={tm} tone="neutral">
                   {tm}
                 </Badge>
@@ -1098,7 +1098,7 @@ export function UsersAccessSection() {
 
       {/* U12-01: Users & Teams */}
       <Card>
-        <div {...stylex.props(adminStyles.toolbar)}>
+        <div {...stylex.props(adminStyles.toolbar)} style={{ marginBottom: '16px' }}>
           <div>
             <h2 {...stylex.props(adminStyles.sectionTitle)}>Users & Teams</h2>
             <p {...stylex.props(adminStyles.itemMeta)}>
@@ -1196,7 +1196,7 @@ export function UsersAccessSection() {
 
       {/* Teams */}
       <Card>
-        <h3 {...stylex.props(adminStyles.sectionTitle)}>Teams</h3>
+        <h3 {...stylex.props(adminStyles.sectionTitle)} style={{ marginBottom: '12px' }}>Teams</h3>
         <form onSubmit={handleCreateTeam} {...stylex.props(adminStyles.formGrid)}>
           <label {...stylex.props(adminStyles.fieldLabel)}>
             Team name
@@ -1265,7 +1265,7 @@ export function UsersAccessSection() {
                 <td {...stylex.props(adminStyles.td)}>{entry.summary}</td>
                 <td {...stylex.props(adminStyles.td)}>
                   <ul {...stylex.props(localStyles.capList)}>
-                    {entry.plain_capabilities.map((cap) => (
+                    {(entry.plain_capabilities ?? entry.permissions ?? []).map((cap) => (
                       <li key={cap}>{cap}</li>
                     ))}
                   </ul>
@@ -1281,7 +1281,7 @@ export function UsersAccessSection() {
 
       {/* U12-03: Sign-in Methods (OIDC, SAML, Require SSO, LDAP) */}
       <Card>
-        <div {...stylex.props(adminStyles.toolbar)}>
+        <div {...stylex.props(adminStyles.toolbar)} style={{ marginBottom: '16px' }}>
           <div>
             <h2 {...stylex.props(adminStyles.sectionTitle)}>Sign-in Methods</h2>
             <p {...stylex.props(adminStyles.itemMeta)}>
@@ -1332,7 +1332,7 @@ export function UsersAccessSection() {
               aria-label="Admin SSO Issuer"
               value={issuer}
               onChange={(e) => setIssuer(e.target.value)}
-              placeholder="https://sso.airgap.local/realms/hummingbird"
+              placeholder="https://sso.airgap.local/realms/zenvora"
             />
           </label>
           <label {...stylex.props(adminStyles.fieldLabel)}>
@@ -1341,7 +1341,7 @@ export function UsersAccessSection() {
               aria-label="Admin SSO Audience"
               value={audience}
               onChange={(e) => setAudience(e.target.value)}
-              placeholder="hummingbird-console"
+              placeholder="zenvora-console"
             />
           </label>
           <label {...stylex.props(adminStyles.fieldLabel)}>
@@ -1634,7 +1634,7 @@ export function UsersAccessSection() {
 
       {/* U12-05: Workspaces / Tenants (Platform Admin) */}
       <Card>
-        <div {...stylex.props(adminStyles.toolbar)}>
+        <div {...stylex.props(adminStyles.toolbar)} style={{ marginBottom: '16px' }}>
           <div>
             <h2 {...stylex.props(adminStyles.sectionTitle)}>Workspaces / Tenants (Platform Admin)</h2>
             <p {...stylex.props(adminStyles.itemMeta)}>

@@ -10,8 +10,8 @@ import {
   paginateArray,
   type ColumnDef,
   type DropdownOption,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import type { CmdbDiffData, CmdbDiffItem } from './topologyApi';
 import { topologyStyles } from './topology.stylex';
 

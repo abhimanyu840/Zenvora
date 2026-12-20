@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
-import { Button, Input, Modal } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Button, Input, Modal } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import { useI18n } from '../i18n';
 import {
   expireSession,

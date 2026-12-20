@@ -12,8 +12,8 @@ import {
   type ColumnDef,
   type StatusPillTone,
   type ToastItem,
-} from '@hummingbird/design-system';
-import { openHelpDrawer, useAppDispatch, useAppSelector, useI18n } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { openHelpDrawer, useAppDispatch, useAppSelector, useI18n } from '@zenvora/shell';
 import {
   createConnector,
   deleteConnector,

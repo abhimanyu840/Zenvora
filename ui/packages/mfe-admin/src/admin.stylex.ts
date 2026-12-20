@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 
 export const adminStyles = stylex.create({
   stack: {
@@ -83,6 +83,7 @@ export const adminStyles = stylex.create({
   formGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+    alignItems: 'end',
     gap: tokens.spaceSm,
     marginTop: tokens.spaceMd,
   },

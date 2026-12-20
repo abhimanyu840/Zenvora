@@ -1,6 +1,7 @@
-import { apiFetch } from '@hummingbird/shell';
+import { apiFetch } from '@zenvora/shell';
 
 export type HostType = 'server' | 'network_device' | 'database' | 'container_host';
+export type RolloutRing = 'canary' | 'stable' | 'pinned';
 
 export interface HostSummary {
   host_id: string;
@@ -17,6 +18,7 @@ export interface HostSummary {
   memory_pct?: number | null;
   disk_pct?: number | null;
   agent_version?: string | null;
+  rollout_ring?: RolloutRing;
   tags?: Record<string, string>;
   group?: string | null;
   owner?: string | null;
@@ -68,6 +70,32 @@ export interface HostAgentInfo {
   desired_agent_version?: string | null;
   update_status: string;
   config_state: string;
+  rollout_ring?: RolloutRing;
+}
+
+export interface AgentRolloutPolicy {
+  tenant_id: string;
+  canary_version?: string | null;
+  stable_version?: string | null;
+  auto_promote_enabled: boolean;
+  health_window_secs: number;
+  updated_by?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AgentRolloutPolicyUpsertPayload {
+  canary_version?: string | null;
+  stable_version?: string | null;
+  auto_promote_enabled?: boolean;
+  health_window_secs?: number;
+}
+
+export interface PromoteCanaryResponse {
+  promoted: boolean;
+  stable_version?: string | null;
+  canary_version?: string | null;
+  updated_agents: number;
+  host_ids?: string[];
 }
 
 export interface MaintenanceWindowItem {
@@ -128,6 +156,7 @@ export interface EnrolledAgentItem {
   update_status?: string | null;
   update_requested_at?: string | null;
   config_state?: string | null;
+  rollout_ring?: RolloutRing;
   used_at?: string | null;
 }
 
@@ -286,6 +315,56 @@ export async function requestAgentUpdate(
       method: 'POST',
       body: JSON.stringify({ target_version: targetVersion }),
     },
+  );
+}
+
+export async function updateAgentRolloutRing(
+  token: string,
+  hostId: string,
+  rolloutRing: RolloutRing,
+): Promise<{ token_id: string; host_id: string; rollout_ring: RolloutRing }> {
+  return apiFetch<{ token_id: string; host_id: string; rollout_ring: RolloutRing }>(
+    `/api/v1/connections/agents/${encodeURIComponent(hostId)}/ring`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ rollout_ring: rolloutRing }),
+    },
+  );
+}
+
+export async function fetchAgentRolloutPolicy(
+  token: string,
+  signal?: AbortSignal,
+): Promise<AgentRolloutPolicy> {
+  return apiFetch<AgentRolloutPolicy>(
+    '/api/v1/connections/agents/rollout-policy',
+    token,
+    { method: 'GET', signal },
+  );
+}
+
+export async function upsertAgentRolloutPolicy(
+  token: string,
+  payload: AgentRolloutPolicyUpsertPayload,
+): Promise<AgentRolloutPolicy> {
+  return apiFetch<AgentRolloutPolicy>(
+    '/api/v1/connections/agents/rollout-policy',
+    token,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function promoteCanaryRollout(
+  token: string,
+): Promise<PromoteCanaryResponse> {
+  return apiFetch<PromoteCanaryResponse>(
+    '/api/v1/connections/agents/rollout-promote',
+    token,
+    { method: 'POST' },
   );
 }
 

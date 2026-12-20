@@ -26,7 +26,7 @@ test.describe('Authentication & Access (U3)', () => {
 
     await expect(page.getByText('One place to see everything')).toBeVisible();
     await expect(
-      page.getByRole('img', { name: /Offline preview of Hummingbird workspace/i }),
+      page.getByRole('img', { name: /Offline preview of Zenvora workspace/i }),
     ).toBeVisible();
 
     expect(externalRequests).toEqual([]);

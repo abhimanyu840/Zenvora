@@ -204,7 +204,7 @@ describe('HelpPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save feedback locally' }));
 
     expect(screen.getByText(/Saved feedback \(1\)/)).toBeInTheDocument();
-    expect(window.localStorage.getItem('hummingbird.feedback.default')).toContain(
+    expect(window.localStorage.getItem('zenvora.feedback.default')).toContain(
       'Disk chart tooltip clipped on narrow screen',
     );
     expect(fetchMock).not.toHaveBeenCalled();

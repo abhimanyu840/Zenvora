@@ -13,7 +13,7 @@ import {
   Select,
   TableSkeleton,
   TechnicalDetails,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   navigateToHost,
   openHelpDrawer,
@@ -23,7 +23,7 @@ import {
   useAppDispatch,
   useAppSelector,
   useI18n,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import { CmdbDiffTab } from './CmdbDiffTab';
 import { TopologyDrawer } from './TopologyDrawer';
 import { TopologyGraph } from './TopologyGraph';

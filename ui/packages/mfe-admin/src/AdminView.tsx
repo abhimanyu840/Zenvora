@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import * as stylex from '@stylexjs/stylex';
 import {
   Button,
   Card,
@@ -7,7 +8,7 @@ import {
   ErrorPanel,
   FreshnessBadge,
   PageHeader,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   getAnalyticsSnapshot,
   openHelpDrawer,
@@ -18,7 +19,7 @@ import {
   useAppSelector,
   useI18n,
   type LocalAnalyticsState,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   fetchAiEngineConfig,
   fetchApiTokens,
@@ -217,24 +218,24 @@ export function AdminView() {
   };
 
   return (
-    <div {...adminStyles.stack}>
-      <div {...adminStyles.toolbar}>
+    <div {...stylex.props(adminStyles.stack)}>
+      <div {...stylex.props(adminStyles.toolbar)}>
         <PageHeader
-          title={t('nav.admin')}
+          title={t('nav.groups.admin')}
           description="Users, access, entity resolution, data privacy, audit logs, and workspace settings."
         />
-        <div {...adminStyles.actions}>
+        <div {...stylex.props(adminStyles.actions)}>
           <FreshnessBadge updatedAt={lastUpdated} />
           <Button
             variant="secondary"
             onClick={() => dispatch(openHelpDrawer('admin'))}
           >
-            {t('common.help')}
+            {t('nav.help')}
           </Button>
         </div>
       </div>
 
-      <div {...adminStyles.tabRow} role="tablist" aria-label="Admin sections">
+      <div {...stylex.props(adminStyles.tabRow)} role="tablist" aria-label="Admin sections">
         {visibleTabs.map((tab) => {
           const isSelected = activeTab === tab.id;
           return (
@@ -266,13 +267,13 @@ export function AdminView() {
         <>
           <DataPrivacySection />
           <Card>
-            <div {...adminStyles.stack}>
+            <div {...stylex.props(adminStyles.stack)}>
               <h3>Local Usage Analytics (Zero External Egress)</h3>
               <p>
                 Tracks feature and route usage strictly in browser localStorage
                 (<code>hb_local_analytics</code>). No data ever leaves this device.
               </p>
-              <div {...adminStyles.actions}>
+              <div {...stylex.props(adminStyles.actions)}>
                 <Button
                   variant={analyticsSnapshot.enabled ? 'primary' : 'secondary'}
                   onClick={() =>

@@ -3,7 +3,7 @@ import {
   fetchOverview,
   type AgentFootprintSummary,
   type OverviewResponse,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 
 export { fetchOverview, type AgentFootprintSummary, type OverviewResponse };
 

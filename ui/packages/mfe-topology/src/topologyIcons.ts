@@ -1,4 +1,4 @@
-import type { ResolvedTheme } from '@hummingbird/shell';
+import type { ResolvedTheme } from '@zenvora/shell';
 
 export type EntityIconCategory = 'server' | 'database' | 'service' | 'switch' | 'container';
 
@@ -7,6 +7,20 @@ const iconCache = new Map<string, string>();
 export function normalizeEntityCategory(entityType: string | null | undefined): EntityIconCategory {
   const normalized = (entityType ?? '').trim().toLowerCase();
   if (!normalized) {
+    return 'server';
+  }
+  if (
+    normalized === 'storage_port' ||
+    normalized.includes('storage_port')
+  ) {
+    return 'switch';
+  }
+  if (
+    normalized === 'storage_access_group' ||
+    normalized === 'storage_initiator' ||
+    normalized.includes('storage_access_group') ||
+    normalized.includes('storage_initiator')
+  ) {
     return 'server';
   }
   if (

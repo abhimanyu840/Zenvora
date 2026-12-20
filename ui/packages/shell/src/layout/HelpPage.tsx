@@ -13,8 +13,8 @@ import {
   StatusPill,
   type ErrorPanelErrorLike,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import { BRAND_CONFIG, resolveBrandConfig } from '../config/brand';
 import {
   APP_VERSION,
@@ -64,7 +64,7 @@ interface WorkspaceStatusResponse {
   components: WorkspaceStatusComponent[];
 }
 
-const FEEDBACK_STORAGE_PREFIX = 'hummingbird.feedback';
+const FEEDBACK_STORAGE_PREFIX = 'zenvora.feedback';
 const MAX_FEEDBACK_ENTRIES = 50;
 
 const styles = stylex.create({
@@ -672,7 +672,7 @@ export function HelpPage({ initialSection = 'glossary' }: HelpPageProps) {
         return;
       }
       const bundle = (await response.json()) as unknown;
-      triggerJsonDownload(`hummingbird-support-bundle-${activeTenantId}.json`, bundle);
+      triggerJsonDownload(`zenvora-support-bundle-${activeTenantId}.json`, bundle);
       setBundleNotice('Redacted support bundle downloaded.');
     } catch (err) {
       setBundleError({
@@ -1110,7 +1110,7 @@ export function HelpPage({ initialSection = 'glossary' }: HelpPageProps) {
                   disabled={feedbackEntries.length === 0}
                   onClick={() =>
                     triggerJsonDownload(
-                      `hummingbird-feedback-${activeTenantId}.json`,
+                      `zenvora-feedback-${activeTenantId}.json`,
                       feedbackEntries,
                     )
                   }

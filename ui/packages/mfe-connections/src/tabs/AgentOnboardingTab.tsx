@@ -14,8 +14,8 @@ import {
   type ColumnDef,
   type StatusPillTone,
   type ToastItem,
-} from '@hummingbird/design-system';
-import { openHelpDrawer, useAppDispatch, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { openHelpDrawer, useAppDispatch, useAppSelector } from '@zenvora/shell';
 import {
   createEnrollmentToken,
   requestAgentUpdate,
@@ -85,9 +85,9 @@ function randomDemoHex(len = 24): string {
 
 function buildDemoInstallCommands(tokenValue: string): Record<OsTarget, string> {
   return {
-    linux_amd64: `curl -fsSL https://gateway.hummingbird.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    linux_arm64: `curl -fsSL https://gateway.hummingbird.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    windows_amd64: `powershell -ExecutionPolicy Bypass -Command "irm https://gateway.hummingbird.local/install/windows-amd64.ps1 | iex; hummingbird-agent enroll --token '${tokenValue}'"`,
+    linux_amd64: `curl -fsSL https://gateway.zenvora.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
+    linux_arm64: `curl -fsSL https://gateway.zenvora.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
+    windows_amd64: `powershell -ExecutionPolicy Bypass -Command "irm https://gateway.zenvora.local/install/windows-amd64.ps1 | iex; zenvora-agent enroll --token '${tokenValue}'"`,
   };
 }
 
@@ -111,7 +111,7 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
   const role = useAppSelector((s) => s.auth.role);
   const isAdmin = role === 'admin';
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
-  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Hummingbird');
+  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Zenvora');
   const activeTenantId = useAppSelector((s) => s.uiShell.activeTenantId);
   const enrollmentTokens = useAppSelector(
     (s) => s.connections?.enrollmentTokens ?? EMPTY_TOKENS,

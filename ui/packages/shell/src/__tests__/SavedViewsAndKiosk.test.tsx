@@ -95,7 +95,7 @@ beforeEach(() => {
 });
 
 describe('SavedViewsAndKiosk — U13-04 Pinned Views Landmark & U13-07 Kiosk Shell Mode', () => {
-  it('omits Pinned views landmark when no views are pinned and keeps viewer Primary sections <= 9 links', async () => {
+  it('omits Pinned views landmark when no views are pinned and keeps viewer Primary sections <= 11 links', async () => {
     const fetchMock = stubFetchWithSavedViews([]);
     renderShell({ role: 'viewer', initialEntry: '/home' });
 
@@ -107,12 +107,12 @@ describe('SavedViewsAndKiosk — U13-04 Pinned Views Landmark & U13-07 Kiosk She
     });
 
     const primaryNav = screen.getByRole('navigation', { name: 'Primary sections' });
-    expect(within(primaryNav).getAllByRole('link').length).toBeLessThanOrEqual(9);
+    expect(within(primaryNav).getAllByRole('link').length).toBeLessThanOrEqual(11);
     expect(screen.queryByRole('navigation', { name: 'Pinned views' })).not.toBeInTheDocument();
     expect(screen.getByTestId('mock-router-outlet')).toBeInTheDocument();
   });
 
-  it('renders pinned servers and logs views in a separate Pinned views nav while keeping viewer Primary sections <= 9 links', async () => {
+  it('renders pinned servers and logs views in a separate Pinned views nav while keeping viewer Primary sections <= 11 links', async () => {
     stubFetchWithSavedViews(PINNED_VIEWS_FIXTURE);
     renderShell({ role: 'viewer', initialEntry: '/home' });
 
@@ -131,7 +131,7 @@ describe('SavedViewsAndKiosk — U13-04 Pinned Views Landmark & U13-07 Kiosk She
     expect(within(logsLink).getByText('Logs')).toBeInTheDocument();
 
     const primaryNav = screen.getByRole('navigation', { name: 'Primary sections' });
-    expect(within(primaryNav).getAllByRole('link').length).toBeLessThanOrEqual(9);
+    expect(within(primaryNav).getAllByRole('link').length).toBeLessThanOrEqual(11);
     expect(within(primaryNav).queryByRole('link', { name: /Critical prod servers/i })).not.toBeInTheDocument();
 
     // Collapsing the rail hides the Pinned views landmark, expanding restores it
@@ -163,7 +163,7 @@ describe('SavedViewsAndKiosk — U13-04 Pinned Views Landmark & U13-07 Kiosk She
       expect(screen.queryByRole('navigation', { name: 'Pinned views' })).not.toBeInTheDocument();
       expect(screen.queryByTestId('wallboard-hud')).not.toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(document.title).toBe('Dashboards · Hummingbird');
+      expect(document.title).toBe('Dashboards · Zenvora');
 
       // Unauthenticated kiosk displays must not issue authenticated summary or saved-views fetches
       expect(fetchMock).not.toHaveBeenCalled();

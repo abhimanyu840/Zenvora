@@ -41,7 +41,7 @@ export interface ChangelogRelease {
   }[];
 }
 
-export function getHelpGuideSections(brandName = 'Hummingbird'): readonly HelpGuideSection[] {
+export function getHelpGuideSections(brandName = 'Zenvora'): readonly HelpGuideSection[] {
   return [
   {
     id: 'getting-started',
@@ -240,7 +240,7 @@ export const HELP_TOPIC_TO_SECTION: Readonly<Record<string, HelpGuideSectionId>>
   slos: 'getting-started',
 };
 
-export function getHelpFaqItems(brandName = 'Hummingbird'): readonly HelpFaqItem[] {
+export function getHelpFaqItems(brandName = 'Zenvora'): readonly HelpFaqItem[] {
   return [
     {
       id: 'air-gap',

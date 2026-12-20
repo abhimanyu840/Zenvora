@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setDataMode, setSelectedHostId } from '@hummingbird/shell';
+import { createAppStore, setDataMode, setSelectedHostId } from '@zenvora/shell';
 import * as metricsApi from './metricsApi';
 import { MetricsView } from './MetricsView';
 

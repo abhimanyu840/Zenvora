@@ -112,7 +112,7 @@ describe('SignInModal Workspace Authentication', () => {
     expect(store.getState().auth.token).toBe('hb_test_custom_token_0042');
     expect(store.getState().auth.authMethod).toBe('token');
     expect(store.getState().auth.userLabel).toBe('API Token User');
-    expect(window.localStorage.getItem('hummingbird.token')).toBeNull();
+    expect(window.localStorage.getItem('zenvora.token')).toBeNull();
     expect(JSON.stringify(window.localStorage)).not.toContain('hb_test_custom_token_0042');
 
     await waitFor(() => {
@@ -183,6 +183,7 @@ describe('SignInModal Workspace Authentication', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Workspace Authentication' })).not.toBeInTheDocument();
+      expect(document.title).toMatch(/^Sign in/);
     });
   });
 

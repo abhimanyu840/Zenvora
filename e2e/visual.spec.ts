@@ -58,7 +58,7 @@ test.describe('Visual Regression', () => {
       test(`${route.name} (${theme}) matches visual snapshot`, async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.addInitScript((t) => {
-          window.localStorage.setItem('hummingbird.themeMode', t);
+          window.localStorage.setItem('zenvora.themeMode', t);
         }, theme);
         await page.route('**/api/v1/**', (routeHandler) =>
           routeHandler.fulfill({

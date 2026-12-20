@@ -101,8 +101,8 @@ test.describe('Phase 23 First-Run Experience & Onboarding', () => {
     await page.goto('/#/home');
 
     // Non-blocking WelcomeCard + exactly 1 visible logo in shell
-    await expect(page.getByRole('heading', { level: 3, name: 'Welcome to Hummingbird' })).toBeVisible();
-    const logos = page.getByTestId('hummingbird-logo');
+    await expect(page.getByRole('heading', { level: 3, name: 'Welcome to Zenvora' })).toBeVisible();
+    const logos = page.getByTestId('zenvora-logo');
     const logoCount = await logos.count();
     let visibleLogos = 0;
     for (let i = 0; i < logoCount; i += 1) {

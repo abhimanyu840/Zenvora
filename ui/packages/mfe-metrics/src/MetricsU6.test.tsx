@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setDataMode, setSelectedHostId } from '@hummingbird/shell';
+import { createAppStore, setDataMode, setSelectedHostId } from '@zenvora/shell';
 import * as metricsApi from './metricsApi';
 import { MetricsView } from './MetricsView';
 import { MetricChart } from './MetricChart';
@@ -329,7 +329,7 @@ describe('Phase 27 Metrics U6-01..U6-10', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Add to dashboard' }));
-    const pinnedRaw = window.localStorage.getItem('hummingbird.pinnedCharts');
+    const pinnedRaw = window.localStorage.getItem('zenvora.pinnedCharts');
     expect(pinnedRaw).not.toBeNull();
     expect(JSON.parse(pinnedRaw ?? '[]')).toHaveLength(1);
 

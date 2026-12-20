@@ -5,11 +5,11 @@ import {
   Badge,
   Button,
   Card,
-  HummingbirdLogo,
+  ZenvoraLogo,
   Icon,
   Input,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import { acceptInvite, classifyAuthError } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { BRAND_CONFIG } from '../config/brand';
@@ -245,7 +245,7 @@ export function InvitePage() {
     <div {...stylex.props(styles.page)}>
       <div {...stylex.props(styles.container)}>
         <div {...stylex.props(styles.brandRow)}>
-          <HummingbirdLogo size={28} />
+          <ZenvoraLogo size={28} />
           <span {...stylex.props(styles.brandName)}>{BRAND_CONFIG.name}</span>
         </div>
 

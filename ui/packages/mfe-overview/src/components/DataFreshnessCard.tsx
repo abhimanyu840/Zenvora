@@ -9,15 +9,15 @@ import {
   StatusPill,
   formatRelativeTime,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
-import { useFormatters } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { useFormatters } from '@zenvora/shell';
 import type {
   ConnectorHealthItem,
   DataMode,
   DataSourceHealthItem,
   SubsystemStatus,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 
 export interface DataFreshnessCardProps {
   metricsPerSec: number;

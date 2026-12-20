@@ -19,8 +19,8 @@ import {
   StatusPill,
   TableRegion,
   type ColumnDef,
-} from '@hummingbird/design-system';
-import { serializeApiError, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { serializeApiError, useAppSelector } from '@zenvora/shell';
 import {
   exportAuditLogs,
   fetchAuditLogs,
@@ -124,7 +124,7 @@ export function AuditLogSection() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `hummingbird-audit-log.${format}`;
+      a.download = `zenvora-audit-log.${format}`;
       document.body.appendChild(a);
       a.click();
       a.remove();

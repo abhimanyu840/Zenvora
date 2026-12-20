@@ -139,8 +139,8 @@ test.describe('Phase 26 Servers & Devices (U5-01..U5-10)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/overview', async (route) => {
@@ -203,7 +203,7 @@ test.describe('Phase 26 Servers & Devices (U5-01..U5-10)', () => {
                 timestamp: '2026-12-06T11:30:00Z',
                 host_id: 'srv-offline-04',
                 severity: 'error',
-                service: 'hummingbird-agent',
+                service: 'zenvora-agent',
                 message: 'mTLS gateway connection timed out',
               },
             ],
@@ -370,7 +370,7 @@ test.describe('Phase 26 Servers & Devices (U5-01..U5-10)', () => {
 
   test('renders U5-10 empty state when live fleet has zero hosts', async ({ page }) => {
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
     });
 
     await page.route('**/api/v1/overview', async (route) => {

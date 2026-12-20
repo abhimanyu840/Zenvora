@@ -6,8 +6,8 @@ import {
   Modal,
   StatusPill,
   TechnicalDetails,
-} from '@hummingbird/design-system';
-import { serializeApiError, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { serializeApiError, useAppSelector } from '@zenvora/shell';
 import {
   createEnrollmentToken,
   fetchHostsCountOrList,
@@ -61,16 +61,16 @@ const MAX_POLL_WINDOW_MS = 15 * 60 * 1000;
 
 function buildDemoInstallCommands(tokenValue: string): Record<OsTarget, string> {
   return {
-    linux_amd64: `curl -fsSL https://gateway.hummingbird.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    linux_arm64: `curl -fsSL https://gateway.hummingbird.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    windows_amd64: `powershell -ExecutionPolicy Bypass -Command "irm https://gateway.hummingbird.local/install/windows-amd64.ps1 | iex; hummingbird-agent enroll --token '${tokenValue}'"`,
+    linux_amd64: `curl -fsSL https://gateway.zenvora.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
+    linux_arm64: `curl -fsSL https://gateway.zenvora.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
+    windows_amd64: `powershell -ExecutionPolicy Bypass -Command "irm https://gateway.zenvora.local/install/windows-amd64.ps1 | iex; zenvora-agent enroll --token '${tokenValue}'"`,
   };
 }
 
 export function AddServerWizard({ open, onClose, onEnrolled }: AddServerWizardProps) {
   const token = useAppSelector((s) => s.auth.token);
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
-  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Hummingbird');
+  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Zenvora');
   const activeTenantId = useAppSelector((s) => s.uiShell.activeTenantId);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -481,7 +481,7 @@ export function AddServerWizard({ open, onClose, onEnrolled }: AddServerWizardPr
               (<code>nslookup</code> or <code>getent hosts</code>).
             </p>
             <p {...stylex.props(connectionsStyles.bodyText)}>
-              <strong>TLS certificates:</strong> If using an internal CA, ensure the {brandName}
+              <strong>TLS certificates:</strong> If using an internal CA, ensure the {brandName}{' '}
               gateway CA certificate is installed in the host trust store.
             </p>
           </div>

@@ -91,7 +91,7 @@ if (typeof HTMLElement !== 'undefined') {
   }
 }
 
-const POPOVER_DELEGATION_KEY = '__hummingbirdPopoverDelegationRegistered';
+const POPOVER_DELEGATION_KEY = '__zenvoraPopoverDelegationRegistered';
 if (
   typeof document !== 'undefined' &&
   !(globalThis as Record<string, unknown>)[POPOVER_DELEGATION_KEY]

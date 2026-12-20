@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
-import { BrandLogo, Button, Icon, Input } from '@hummingbird/design-system';
+import { BrandLogo, Button, Icon, Input } from '@zenvora/design-system';
 import {
   classifyAuthError,
   discoverSsoByEmail,

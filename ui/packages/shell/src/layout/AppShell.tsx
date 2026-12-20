@@ -12,13 +12,13 @@ import {
   type CommandItem,
   type IconName,
   type PopoverMenuItem,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   darkTheme,
   highContrastDarkTheme,
   highContrastLightTheme,
   lightTheme,
-} from '@hummingbird/design-system/themes.stylex';
+} from '@zenvora/design-system/themes.stylex';
 import { shellStyles } from './AppShell.stylex';
 import { AppRouter } from '../router/AppRouter';
 import { setActiveLocale, useI18n } from '../i18n';
@@ -149,6 +149,24 @@ const NAV_ITEMS: ReadonlyArray<NavEntry> = [
     keywords: ['logs', 'explorer', 'events', 'search'],
   },
   {
+    id: 'traces',
+    path: '/traces',
+    labelKey: 'nav.traces',
+    icon: 'topology',
+    section: 'monitor',
+    roles: ALL_ROLES,
+    keywords: ['traces', 'otel', 'spans', 'waterfall'],
+  },
+  {
+    id: 'storage',
+    path: '/storage',
+    labelKey: 'nav.storage',
+    icon: 'hosts',
+    section: 'monitor',
+    roles: ALL_ROLES,
+    keywords: ['storage', 'san', 'nas', 'arrays', 'pools', 'luns', 'paths', 'capacity', 'hitachi', 'netapp', 'dell'],
+  },
+  {
     id: 'incidents',
     path: '/problems',
     labelKey: 'nav.problems',
@@ -240,7 +258,7 @@ const NAV_SECTIONS: ReadonlyArray<{ id: NavSectionId; labelKey: string | null }>
   { id: 'admin', labelKey: 'nav.groups.admin' },
 ];
 
-const RECENT_COMMANDS_PREFIX = 'hummingbird.recentCommands';
+const RECENT_COMMANDS_PREFIX = 'zenvora.recentCommands';
 const MAX_RECENT_COMMANDS = 5;
 
 const NAV_SHORTCUTS: Readonly<Record<string, string>> = {
@@ -380,6 +398,9 @@ function resolvePageTitle(pathname: string, t: (key: string) => string): string 
   if (pathname.startsWith('/problems/')) {
     return t('pages.problems.title');
   }
+  if (pathname === '/storage' || pathname.startsWith('/storage/')) {
+    return t('pages.storage.title');
+  }
   switch (pathname) {
     case '/home':
     case '/overview':
@@ -394,6 +415,8 @@ function resolvePageTitle(pathname: string, t: (key: string) => string): string 
       return t('pages.metrics.title');
     case '/logs':
       return t('pages.logs.title');
+    case '/traces':
+      return t('pages.traces.title');
     case '/problems':
     case '/incidents':
       return t('pages.problems.title');
@@ -550,6 +573,12 @@ export function AppShell() {
     () => NAV_ITEMS.filter((item) => item.roles.includes(effectiveRole)),
     [effectiveRole],
   );
+
+  useEffect(() => {
+    if (!token && dataMode !== 'demo' && !isAuthStandaloneRoute && !isKioskMode) {
+      navigate('/login', { replace: true });
+    }
+  }, [token, dataMode, isAuthStandaloneRoute, isKioskMode, navigate]);
 
   useEffect(() => {
     const pageTitle = resolvePageTitle(location.pathname, t);
@@ -971,16 +1000,18 @@ export function AppShell() {
         id: 'toggle-direction',
         label: `Direction: ${directionOverride.toUpperCase()}`,
       },
-      {
-        id: 'personal-api-tokens',
-        label: t('profile.personalApiTokens'),
-      },
     ];
     if (effectiveRole === 'admin') {
-      items.push({
-        id: 'settings',
-        label: 'Settings',
-      });
+      items.push(
+        {
+          id: 'personal-api-tokens',
+          label: t('profile.personalApiTokens'),
+        },
+        {
+          id: 'settings',
+          label: 'Settings',
+        },
+      );
     }
     if (token) {
       items.push({
@@ -999,15 +1030,27 @@ export function AppShell() {
 
   const commandItems: CommandItem[] = useMemo(() => {
     const canManageActions = effectiveRole === 'operator' || effectiveRole === 'admin';
-    const recentItems: CommandItem[] = recentCommands.map((entry) => ({
-      id: `recent:${entry.id}`,
-      label: entry.label,
-      subtitle: entry.subtitle,
-      group: 'Recent',
-      icon: entry.icon,
-      shortcut: entry.shortcut,
-      keywords: [entry.label, entry.subtitle ?? ''].filter(Boolean),
-    }));
+    const allowedNavPaths = new Set(visibleNavItems.map((item) => item.path));
+    allowedNavPaths.add('/help');
+    const recentItems: CommandItem[] = recentCommands
+      .filter((entry) => {
+        if (entry.id.startsWith('nav:')) {
+          return allowedNavPaths.has(entry.id.slice(4));
+        }
+        if (entry.id === 'action:add-server' || entry.id === 'action:create-alert-rule') {
+          return canManageActions;
+        }
+        return true;
+      })
+      .map((entry) => ({
+        id: `recent:${entry.id}`,
+        label: entry.label,
+        subtitle: entry.subtitle,
+        group: 'Recent',
+        icon: entry.icon,
+        shortcut: entry.shortcut,
+        keywords: [entry.label, entry.subtitle ?? ''].filter(Boolean),
+      }));
 
     const navItems: CommandItem[] = visibleNavItems.map((item) => {
       const sectionDef = NAV_SECTIONS.find((s) => s.id === item.section);
@@ -1807,7 +1850,7 @@ export function AppShell() {
                       navigate('/login');
                     } else if (item.id === 'sign-out') {
                       dispatch(signOut());
-                      navigate('/login');
+                      navigate('/login', { replace: true });
                     }
                   }}
                 />

@@ -15,14 +15,14 @@ import {
   Modal,
   Select,
   StatusPill,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   resetDemoWorkspace,
   serializeApiError,
   setDataMode,
   useAppDispatch,
   useAppSelector,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   deleteTenantData,
   exportTenantData,
@@ -263,7 +263,7 @@ export function DataPrivacySection() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `hummingbird-tenant-${tenantId}-export.json`;
+      a.download = `zenvora-tenant-${tenantId}-export.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();

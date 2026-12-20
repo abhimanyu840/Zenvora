@@ -7,8 +7,8 @@ import {
   Select,
   StatusPill,
   type ToastItem,
-} from '@hummingbird/design-system';
-import { useAppDispatch, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { useAppDispatch, useAppSelector } from '@zenvora/shell';
 import { upsertAiEngine, type AiProvider } from '../connectionsApi';
 import { setAiEngine } from '../connectionsSlice';
 import { connectionsStyles } from '../connections.stylex';

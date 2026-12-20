@@ -13,7 +13,7 @@ import {
   Select,
   TechnicalDetails,
   ViewSkeleton,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   openHelpDrawer,
   resolveTheme,
@@ -22,7 +22,7 @@ import {
   formatDateTime,
   useAppSelector,
   useI18n,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   createDashboard,
   createKioskToken,
@@ -957,9 +957,13 @@ export function DashboardsView() {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() =>
-                    navigate(`/dashboards/${encodeURIComponent(activeDashboard.id)}?kiosk=1`)
-                  }
+                  onClick={() => {
+                    if (dataMode === 'demo') {
+                      navigate(`/dashboards/${encodeURIComponent(activeDashboard.id)}?kiosk=1`);
+                    } else if (canEditActive) {
+                      void openKioskModal();
+                    }
+                  }}
                 >
                   Open fullscreen preview
                 </Button>

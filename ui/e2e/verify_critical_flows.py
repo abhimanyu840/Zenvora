@@ -1,4 +1,4 @@
-"""Phase 11 Playwright E2E verifier for all 6 critical Hummingbird user journeys."""
+"""Phase 11 Playwright E2E verifier for all 6 critical Zenvora user journeys."""
 
 from __future__ import annotations
 
@@ -224,8 +224,8 @@ class MockCriticalFlowsBackend:
                 "id": "sso-live-1",
                 "protocol": "oidc",
                 "name": "Airgap Keycloak IdP",
-                "issuer": "https://sso.airgap.local/realms/hummingbird",
-                "audience": "hummingbird-console",
+                "issuer": "https://sso.airgap.local/realms/zenvora",
+                "audience": "zenvora-console",
                 "enabled": True,
             }
         ]
@@ -456,7 +456,7 @@ class MockCriticalFlowsBackend:
                             "timestamp": "2026-12-06T00:09:50Z",
                             "host_id": "prod-core-00001",
                             "severity": "INFO",
-                            "service": "hummingbird-agent",
+                            "service": "zenvora-agent",
                             "body": "mTLS heartbeat acknowledged by gateway :9443",
                         }
                     ]

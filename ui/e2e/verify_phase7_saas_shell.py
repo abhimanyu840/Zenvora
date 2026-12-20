@@ -1,4 +1,4 @@
-"""Phase 7 Playwright E2E verifier for Hummingbird Charcoal SaaS shell & auth."""
+"""Phase 7 Playwright E2E verifier for Zenvora Charcoal SaaS shell & auth."""
 
 from __future__ import annotations
 
@@ -288,7 +288,7 @@ def run_e2e() -> None:
 
             drawer = page.locator("dialog[open]")
             drawer.wait_for(state="visible")
-            assert "Hummingbird Navigation" in drawer.inner_text()
+            assert "Zenvora Navigation" in drawer.inner_text()
             assert_no_horizontal_overflow(page, "Mobile 375x812 with Drawer open")
             drawer.get_by_role("button", name="Close").click()
             drawer.wait_for(state="detached")
@@ -355,10 +355,10 @@ def run_e2e() -> None:
 
             stored = page.evaluate(
                 """() => ({
-                    theme: window.localStorage.getItem('hummingbird.themeMode'),
-                    rail: window.localStorage.getItem('hummingbird.railCollapsed'),
-                    tenant: window.localStorage.getItem('hummingbird.activeTenantId'),
-                    dataMode: window.localStorage.getItem('hummingbird.dataMode'),
+                    theme: window.localStorage.getItem('zenvora.themeMode'),
+                    rail: window.localStorage.getItem('zenvora.railCollapsed'),
+                    tenant: window.localStorage.getItem('zenvora.activeTenantId'),
+                    dataMode: window.localStorage.getItem('zenvora.dataMode'),
                     rawAll: JSON.stringify(window.localStorage)
                 })"""
             )

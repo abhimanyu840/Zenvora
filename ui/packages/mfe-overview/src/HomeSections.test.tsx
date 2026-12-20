@@ -8,7 +8,7 @@ import {
   setDataMode,
   setToken,
   type OverviewResponse,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import { CompactFleetMap } from './components/CompactFleetMap';
 import { DataFreshnessCard } from './components/DataFreshnessCard';
 import { HealthSummaryStrip } from './components/HealthSummaryStrip';
@@ -367,7 +367,7 @@ describe('Phase 25 (U4) Home Sections', () => {
       expect(screen.queryByTestId('compact-fleet-map')).not.toBeInTheDocument();
     });
 
-    const persisted = window.localStorage.getItem('hummingbird.homeSections.default');
+    const persisted = window.localStorage.getItem('zenvora.homeSections.default');
     expect(persisted).not.toBeNull();
     expect(JSON.parse(persisted!).fleetSummary).toBe(false);
   });

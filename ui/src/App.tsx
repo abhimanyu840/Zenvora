@@ -142,7 +142,7 @@ export default function App() {
       >
         <div>
           <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 600 }}>
-            Hummingbird — Live Metrics
+            Zenvora — Live Metrics
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#94a3b8' }}>
             Real-time host telemetry backfill &amp; SSE stream

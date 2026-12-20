@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction, type WithSlice } from '@reduxjs/toolkit';
-import { rootReducer, type SerializedApiError } from '@hummingbird/shell';
+import { rootReducer, type SerializedApiError } from '@zenvora/shell';
 import type {
   AgentFootprintSummary,
   AiEngineConfig,
@@ -22,6 +22,7 @@ export type ConnectionsTab =
   | 'custom'
   | 'notifications'
   | 'ai'
+  | 'storage_sources'
   | 'storage';
 
 export interface ConnectionsPartialError {
@@ -217,7 +218,7 @@ export const connectionsSlice = createSlice({
   },
 });
 
-declare module '@hummingbird/shell' {
+declare module '@zenvora/shell' {
   interface LazyLoadedSlices extends WithSlice<typeof connectionsSlice> {}
 }
 

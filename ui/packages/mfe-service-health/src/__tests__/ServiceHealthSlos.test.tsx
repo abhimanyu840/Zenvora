@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setAuthSession } from '@hummingbird/shell';
+import { createAppStore, setAuthSession } from '@zenvora/shell';
 import {
   ServiceHealthSlosView,
   type CapacityForecastResponse,
@@ -37,7 +37,7 @@ const SAMPLE_SERVICES: ServiceDefinition[] = [
     tier: 'critical',
     entity_ids: ['ent-1'],
     host_ids: ['prod-pay-01'],
-    created_by: 'operator@hummingbird.local',
+    created_by: 'operator@zenvora.local',
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-12T00:00:00Z',
     health_status: 'degraded',
@@ -67,7 +67,7 @@ const SAMPLE_SLOS: SloEvaluation[] = [
       threshold_value: null,
       comparator: '>=',
       enabled: true,
-      created_by: 'operator@hummingbird.local',
+      created_by: 'operator@zenvora.local',
       created_at: '2026-12-01T00:00:00Z',
       updated_at: '2026-12-12T00:00:00Z',
     },
@@ -95,7 +95,7 @@ const SAMPLE_SLOS: SloEvaluation[] = [
       threshold_value: 250,
       comparator: '<=',
       enabled: true,
-      created_by: 'operator@hummingbird.local',
+      created_by: 'operator@zenvora.local',
       created_at: '2026-12-01T00:00:00Z',
       updated_at: '2026-12-12T00:00:00Z',
     },
@@ -194,11 +194,11 @@ const SAMPLE_CHANGES: ChangeEvent[] = [
     title: 'deploy Y',
     version: '2.14.0',
     source: 'ui',
-    actor: 'operator@hummingbird.local',
+    actor: 'operator@zenvora.local',
     environment: 'production',
     occurred_at: '2026-12-12T10:00:00Z',
     metadata: {},
-    created_by: 'operator@hummingbird.local',
+    created_by: 'operator@zenvora.local',
     created_at: '2026-12-12T10:00:00Z',
   },
 ];
@@ -254,7 +254,7 @@ function renderView(options: { role?: 'admin' | 'operator' | 'viewer'; initialEn
     setAuthSession({
       token: 'test-token-123',
       authMethod: 'token',
-      userLabel: options.role === 'viewer' ? 'viewer@hummingbird.local' : 'operator@hummingbird.local',
+      userLabel: options.role === 'viewer' ? 'viewer@zenvora.local' : 'operator@zenvora.local',
       role: options.role ?? 'operator',
     }),
   );

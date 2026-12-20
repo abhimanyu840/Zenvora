@@ -5,7 +5,7 @@ import type {
   ProfileTestSample,
 } from './connectionsApi';
 
-const ENV_SECRET_REF_RE = /^env:HUMMINGBIRD_[A-Z0-9_]+$/;
+const ENV_SECRET_REF_RE = /^env:ZENVORA_[A-Z0-9_]+$/;
 const VAULT_KEY_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const JWT_LIKE_RE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
@@ -49,7 +49,7 @@ export function validateSecretRef(rawValue: string): string | null {
 
   if (val.startsWith('env:')) {
     if (!ENV_SECRET_REF_RE.test(val)) {
-      return 'env secret_ref must match env:HUMMINGBIRD_[A-Z0-9_]+';
+      return 'env secret_ref must match env:ZENVORA_[A-Z0-9_]+';
     }
     return null;
   }

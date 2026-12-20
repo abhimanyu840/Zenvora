@@ -162,8 +162,8 @@ describe('Phase 23 Onboarding, Guided Tour & In-Context Help', () => {
 
     expect(store.getState().uiShell.welcomeDismissed).toBe(true);
     expect(store.getState().uiShell.checklistDismissed).toBe(true);
-    expect(window.localStorage.getItem('hummingbird.welcomeDismissed.default')).toBe('true');
-    expect(window.localStorage.getItem('hummingbird.checklistDismissed.default')).toBe('true');
+    expect(window.localStorage.getItem('zenvora.welcomeDismissed.default')).toBe('true');
+    expect(window.localStorage.getItem('zenvora.checklistDismissed.default')).toBe('true');
 
     // Tenant isolation: switching to emea-core starts fresh
     store.dispatch(setActiveTenantId('emea-core'));
@@ -185,11 +185,11 @@ describe('Phase 23 Onboarding, Guided Tour & In-Context Help', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Re-open Welcome screen' }));
     expect(store.getState().uiShell.welcomeDismissed).toBe(false);
-    expect(window.localStorage.getItem('hummingbird.welcomeDismissed.default')).toBe('false');
+    expect(window.localStorage.getItem('zenvora.welcomeDismissed.default')).toBe('false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show Setup checklist' }));
     expect(store.getState().uiShell.checklistDismissed).toBe(false);
-    expect(window.localStorage.getItem('hummingbird.checklistDismissed.default')).toBe('false');
+    expect(window.localStorage.getItem('zenvora.checklistDismissed.default')).toBe('false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Explore with sample data' }));
     expect(store.getState().uiShell.dataMode).toBe('demo');
@@ -197,7 +197,7 @@ describe('Phase 23 Onboarding, Guided Tour & In-Context Help', () => {
     expect(store.getState().uiShell.dataMode).toBe('live');
 
     store.dispatch(setDataMode('demo'));
-    expect(window.localStorage.getItem('hummingbird.dataMode')).toBe('demo');
+    expect(window.localStorage.getItem('zenvora.dataMode')).toBe('demo');
   });
 
   it('KeyboardShortcutsModal renders global shortcuts and g-* navigation chords', () => {

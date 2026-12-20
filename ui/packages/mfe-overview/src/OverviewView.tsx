@@ -11,7 +11,7 @@ import {
   PageHeader,
   StatusPill,
   TechnicalDetails,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   dismissChecklist,
   fetchOverview,
@@ -33,7 +33,7 @@ import {
   type OverviewResponse,
   type SerializedApiError,
   useFormatters,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import { CompactFleetMap } from './components/CompactFleetMap';
 import { DataFreshnessCard } from './components/DataFreshnessCard';
 import { HealthSummaryStrip } from './components/HealthSummaryStrip';
@@ -67,7 +67,7 @@ export function OverviewView() {
   const token = useAppSelector((s) => s.auth.token);
   const role = useAppSelector((s) => s.auth.role);
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
-  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Hummingbird');
+  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Zenvora');
   const activeTenantId = useAppSelector((s) => s.uiShell.activeTenantId);
   const welcomeDismissed = useAppSelector((s) => s.uiShell.welcomeDismissed);
   const checklistDismissed = useAppSelector((s) => s.uiShell.checklistDismissed);
@@ -435,12 +435,14 @@ export function OverviewView() {
               {t('home.emptyWorkspace.description')}
             </p>
             <div {...stylex.props(overviewStyles.emptyHeroActions)}>
-              <a
-                href="#/integrations?wizard=add-server"
-                {...stylex.props(overviewStyles.primaryLinkCta)}
-              >
-                {t('home.emptyWorkspace.primaryCta')}
-              </a>
+              {(role === 'operator' || role === 'admin') && (
+                <a
+                  href="#/integrations?wizard=add-server"
+                  {...stylex.props(overviewStyles.primaryLinkCta)}
+                >
+                  {t('home.emptyWorkspace.primaryCta')}
+                </a>
+              )}
               <Button
                 type="button"
                 variant="secondary"
@@ -604,7 +606,7 @@ export function OverviewView() {
           dataSources={dataSources}
           connectors={connectors}
           dataMode={dataMode}
-          readOnly={wallboardActive}
+          readOnly={wallboardActive || (role !== 'operator' && role !== 'admin')}
           expanded={freshnessExpanded}
           onToggleExpand={() => setFreshnessExpanded((prev) => !prev)}
         />

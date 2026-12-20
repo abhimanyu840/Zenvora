@@ -1,5 +1,5 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source';
-import { ApiError, apiFetch } from '@hummingbird/shell';
+import { ApiError, apiFetch } from '@zenvora/shell';
 
 export type TimeWindow = '5m' | '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 export type StreamStatus = 'connecting' | 'live' | 'error';

@@ -10,9 +10,9 @@ import {
   Select,
   StatusPill,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
-import { serializeApiError, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { serializeApiError, useAppSelector } from '@zenvora/shell';
 import { ForecastChart } from '../charts/ForecastChart';
 import { DEMO_CAPACITY } from '../demoData';
 import {

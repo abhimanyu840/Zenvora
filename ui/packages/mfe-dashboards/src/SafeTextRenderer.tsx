@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 
 export interface SafeTextRendererProps {
   markdown: string;

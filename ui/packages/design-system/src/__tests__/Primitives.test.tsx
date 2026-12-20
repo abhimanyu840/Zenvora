@@ -8,7 +8,7 @@ import {
   EmptyState,
   ErrorPanel,
   getBaseChartTheme,
-  HummingbirdLogo,
+  ZenvoraLogo,
   Icon,
   KpiSparkCard,
   Modal,
@@ -22,7 +22,7 @@ import {
   type ToastItem,
 } from '../index';
 
-describe('@hummingbird/design-system primitives', () => {
+describe('@zenvora/design-system primitives', () => {
   it('Modal opens via showModal(), closes on button & Esc, and resets returnValue', () => {
     const onClose = vi.fn();
     const { rerender } = render(
@@ -149,13 +149,13 @@ describe('@hummingbird/design-system primitives', () => {
     expect(onDismiss).toHaveBeenCalledWith('t-1');
   });
 
-  it('StatusPill, Icon, HummingbirdLogo, and KpiSparkCard render cleanly with zero external URLs', () => {
+  it('StatusPill, Icon, ZenvoraLogo, and KpiSparkCard render cleanly with zero external URLs', () => {
     const { container } = render(
       <div>
         <StatusPill tone="ok" label="All systems operational" pulse />
         <StatusPill tone="info" label="Air-gapped" />
         <Icon name="topology" size={20} />
-        <HummingbirdLogo size={32} />
+        <ZenvoraLogo size={32} />
         <Sparkline values={[12, 18, 15, 24, 21]} label="CPU trend" />
         <KpiSparkCard
           label="Monitored Hosts"

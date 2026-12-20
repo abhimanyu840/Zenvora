@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { useFormatters } from '@hummingbird/shell';
+import { useFormatters } from '@zenvora/shell';
 import {
   Badge,
   Button,
@@ -9,8 +9,8 @@ import {
   Input,
   Select,
   StatusPill,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import type {
   AlertRule,
   AlertSilence,

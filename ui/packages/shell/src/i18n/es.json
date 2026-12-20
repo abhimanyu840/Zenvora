@@ -15,6 +15,8 @@
     "serviceMap": "Mapa de Servicios",
     "metrics": "Métricas",
     "logs": "Registros",
+    "traces": "Trazas",
+    "storage": "Almacenamiento",
     "problems": "Problemas",
     "alertRules": "Reglas de Alerta",
     "dashboardsAndReports": "Dashboards & Reports",
@@ -68,6 +70,14 @@
     "logs": {
       "title": "Registros",
       "description": "Search and filter recent log messages from your servers and applications."
+    },
+    "traces": {
+      "title": "Trazas",
+      "description": "Inspecciona trazas distribuidas de OpenTelemetry y cascadas de spans entre servicios."
+    },
+    "storage": {
+      "title": "Almacenamiento",
+      "description": "Supervisa cabinas de almacenamiento, capacidad, rutas e iniciadores en tu infraestructura."
     },
     "problems": {
       "title": "Problemas",
@@ -315,7 +325,7 @@
     }
   },
   "login": {
-    "title": "Sign in to Hummingbird",
+    "title": "Sign in to Zenvora",
     "subtitle": "Monitor your servers, network devices, and services from one local console.",
     "unifiedTelemetrySub": "Servers & remote devices",
     "rcaTitle": "Likely cause with evidence",
@@ -385,7 +395,7 @@
   },
   "invite": {
     "title": "Accept workspace invitation",
-    "subtitle": "Set up your profile to join this Hummingbird workspace.",
+    "subtitle": "Set up your profile to join this Zenvora workspace.",
     "assignedRoleLabel": "Assigned role",
     "displayNameLabel": "Full name",
     "displayNamePlaceholder": "Alex Morgan",
@@ -408,7 +418,7 @@
   },
   "onboarding": {
     "welcome": {
-      "title": "Welcome to Hummingbird",
+      "title": "Welcome to Zenvora",
       "subtitle": "See what is happening across your infrastructure in one place, find the likely cause fast, and keep every byte inside your own network.",
       "promises": [
         {
@@ -652,7 +662,7 @@
     },
     "topology": {
       "title": "No relationships discovered yet",
-      "description": "Hummingbird automatically maps dependencies as host agents, remote collectors, and CMDB connectors report telemetry and topology.",
+      "description": "Zenvora automatically maps dependencies as host agents, remote collectors, and CMDB connectors report telemetry and topology.",
       "primaryAction": "Connect your CMDB",
       "secondaryAction": "Learn more",
       "sampleAction": "Explore with sample data"
@@ -823,6 +833,7 @@
         "overview": "Overview",
         "metrics": "Métricas",
         "logs": "Registros",
+    "storage": "Almacenamiento",
         "processes": "Processes / Services",
         "connections": "Connections",
         "properties": "Properties / Tags",
@@ -899,9 +910,9 @@
     "histogramFilterActive": "Filtered to bucket {{range}}",
     "clearBucketFilter": "Clear bucket filter",
     "noLogsCollectedTitle": "Logs aren't being collected from any server yet",
-    "noLogsCollectedDesc": "Configure the Hummingbird agent or send OTLP logs to start streaming log events into this workspace.",
+    "noLogsCollectedDesc": "Configure the Zenvora agent or send OTLP logs to start streaming log events into this workspace.",
     "enableLogCollection": "Enable log collection",
-    "agentConfigLabel": "Hummingbird Agent (file tail & syslog)",
+    "agentConfigLabel": "Zenvora Agent (file tail & syslog)",
     "otlpConfigLabel": "OTLP HTTP push",
     "copySnippet": "Copy snippet",
     "noMatchingLogsTitle": "No logs match the current filters",
@@ -1228,6 +1239,7 @@
     "scopes": {
       "servers": "Servers",
       "logs": "Registros",
+    "storage": "Almacenamiento",
       "problems": "Problemas",
       "metrics": "Métricas"
     },
@@ -1275,5 +1287,51 @@
     "componentsTitle": "Componentes",
     "incidentsTitle": "Incidentes Activos",
     "noIncidents": "Sin incidentes activos."
+  },
+  "traces": {
+    "filters": {
+      "service": "Servicio",
+      "servicePlaceholder": "Filtrar por nombre de servicio",
+      "status": "Estado",
+      "statusAll": "Todos los estados",
+      "statusError": "Error",
+      "statusOk": "OK",
+      "statusUnset": "Sin definir",
+      "window": "Ventana",
+      "window15m": "Últimos 15 minutos",
+      "window1h": "Última 1 hora",
+      "window6h": "Últimas 6 horas",
+      "window24h": "Últimas 24 horas"
+    },
+    "actions": {
+      "refresh": "Actualizar",
+      "retry": "Reintentar",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "close": "Cerrar"
+    },
+    "states": {
+      "loading": "Cargando trazas...",
+      "errorPrefix": "No se pudieron cargar las trazas",
+      "emptyTitle": "No se encontraron trazas",
+      "emptyDescription": "Prueba a ampliar la ventana de tiempo o quitar los filtros de servicio y estado."
+    },
+    "table": {
+      "ariaLabel": "Trazas distribuidas",
+      "traceId": "ID de traza",
+      "service": "Servicio raíz",
+      "operation": "Operación",
+      "status": "Estado",
+      "spans": "Spans",
+      "duration": "Duración"
+    },
+    "waterfall": {
+      "title": "Traza",
+      "spansLabel": "spans",
+      "loading": "Cargando cascada de spans...",
+      "errorPrefix": "No se pudieron cargar los detalles de la traza",
+      "emptyTitle": "Sin spans disponibles",
+      "emptyDescription": "Esta traza no devolvió spans para el espacio de trabajo activo."
+    }
   }
 }

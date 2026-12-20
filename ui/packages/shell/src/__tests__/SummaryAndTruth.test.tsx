@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OverviewView } from '@hummingbird/mfe-overview';
-import { ConnectionsHubView } from '@hummingbird/mfe-connections';
+import { OverviewView } from '@zenvora/mfe-overview';
+import { ConnectionsHubView } from '@zenvora/mfe-connections';
 import { createAppStore } from '../store/store';
 import { setToken } from '../store/authSlice';
 import { setDataMode, setThemeMode } from '../store/uiShellSlice';

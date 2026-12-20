@@ -113,8 +113,8 @@ test.describe('Phase 29 Alert Rules (U8-01..U8-10)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/**', async (route) => {

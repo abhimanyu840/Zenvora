@@ -1,5 +1,5 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source';
-import { apiFetch } from '@hummingbird/shell';
+import { apiFetch } from '@zenvora/shell';
 
 export type LogSeverity = 'ALL' | 'FATAL' | 'ERROR' | 'WARN' | 'INFO' | 'DEBUG' | 'TRACE';
 export type LogLevel = Exclude<LogSeverity, 'ALL'>;

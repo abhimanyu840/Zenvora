@@ -74,7 +74,7 @@ async function installApiMocks(page: Page) {
   let users = [
     {
       id: 'usr-admin',
-      email: 'admin@hummingbird.local',
+      email: 'admin@zenvora.local',
       role: 'admin',
       status: 'active',
     },
@@ -92,7 +92,7 @@ async function installApiMocks(page: Page) {
         contentType: 'application/json',
         body: JSON.stringify({
           token: 'hb-journey-token',
-          user: { email: 'admin@hummingbird.local', role: 'admin', tenant_id: 'default' },
+          user: { email: 'admin@zenvora.local', role: 'admin', tenant_id: 'default' },
         }),
       });
     }
@@ -245,7 +245,7 @@ async function installApiMocks(page: Page) {
       const body = req.postDataJSON() as { email?: string; role?: string };
       const created = {
         id: `usr-${users.length + 1}`,
-        email: body.email || 'viewer@hummingbird.local',
+        email: body.email || 'viewer@zenvora.local',
         role: body.role || 'viewer',
         status: 'invited',
       };
@@ -275,7 +275,7 @@ test.describe('Phase 39 Core User Journeys (U18-01)', () => {
       const loginRes = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'admin@hummingbird.local', password: 'demo' }),
+        body: JSON.stringify({ email: 'admin@zenvora.local', password: 'demo' }),
       });
       const login = await loginRes.json();
 
@@ -409,13 +409,13 @@ test.describe('Phase 39 Core User Journeys (U18-01)', () => {
       const inviteRes = await fetch('/api/v1/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'operator@hummingbird.local', role: 'viewer' }),
+        body: JSON.stringify({ email: 'operator@zenvora.local', role: 'viewer' }),
       });
       const invited = await inviteRes.json();
       return { invited };
     });
 
-    expect(result.invited.email).toBe('operator@hummingbird.local');
+    expect(result.invited.email).toBe('operator@zenvora.local');
     expect(result.invited.role).toBe('viewer');
 
     await page.goto('/#/home?wallboard=1');

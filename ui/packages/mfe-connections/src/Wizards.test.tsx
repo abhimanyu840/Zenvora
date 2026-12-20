@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setDataMode } from '@hummingbird/shell';
+import { createAppStore, setDataMode } from '@zenvora/shell';
 import { AddServerWizard } from './components/AddServerWizard';
 import { RemoteMonitorWizard } from './components/RemoteMonitorWizard';
 import { ConnectionsHubView } from './ConnectionsHubView';

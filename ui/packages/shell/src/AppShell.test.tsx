@@ -11,8 +11,8 @@ import {
   MAX_CHART_POINTS,
   type MetricPoint,
   type StreamStatus,
-} from '@hummingbird/mfe-metrics';
-import * as metricsApi from '@hummingbird/mfe-metrics';
+} from '@zenvora/mfe-metrics';
+import * as metricsApi from '@zenvora/mfe-metrics';
 
 const mockChartInstance = {
   setOption: vi.fn(),
@@ -254,7 +254,7 @@ beforeEach(() => {
   );
 });
 
-describe('Hummingbird MFE Console', () => {
+describe('Zenvora MFE Console', () => {
   it('toggles Dark / Light theme via profile menu and persists to localStorage', async () => {
     renderShell();
     const shell = screen.getByTestId('app-shell');
@@ -263,12 +263,12 @@ describe('Hummingbird MFE Console', () => {
     fireEvent.click(screen.getByRole('button', { name: /Workspace authentication menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Switch to light theme' }));
     expect(shell).toHaveAttribute('data-theme', 'light');
-    expect(window.localStorage.getItem('hummingbird.themeMode')).toBe('light');
+    expect(window.localStorage.getItem('zenvora.themeMode')).toBe('light');
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace authentication menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Switch to dark theme' }));
     expect(shell).toHaveAttribute('data-theme', 'dark');
-    expect(window.localStorage.getItem('hummingbird.themeMode')).toBe('dark');
+    expect(window.localStorage.getItem('zenvora.themeMode')).toBe('dark');
 
     await waitFor(() => {
       expect(screen.getByTestId('metric-chart')).toBeInTheDocument();
@@ -399,13 +399,13 @@ describe('Hummingbird MFE Console', () => {
     expect(rail).toHaveAttribute('data-collapsed', 'true');
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
     expect(store.getState().uiShell.railCollapsed).toBe(true);
-    expect(window.localStorage.getItem('hummingbird.railCollapsed')).toBe('true');
+    expect(window.localStorage.getItem('zenvora.railCollapsed')).toBe('true');
 
     fireEvent.click(toggleBtn);
     expect(rail).toHaveAttribute('data-collapsed', 'false');
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
     expect(store.getState().uiShell.railCollapsed).toBe(false);
-    expect(window.localStorage.getItem('hummingbird.railCollapsed')).toBe('false');
+    expect(window.localStorage.getItem('zenvora.railCollapsed')).toBe('false');
 
     await waitFor(() => {
       expect(screen.getByTestId('metric-chart')).toBeInTheDocument();
@@ -424,7 +424,7 @@ describe('Hummingbird MFE Console', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: /EMEA Core Banking/ }));
     expect(store.getState().uiShell.activeTenantId).toBe('emea-core');
-    expect(window.localStorage.getItem('hummingbird.activeTenantId')).toBe('emea-core');
+    expect(window.localStorage.getItem('zenvora.activeTenantId')).toBe('emea-core');
     expect(document.getElementById(popoverId!)).toBeNull();
     expect(trigger).toHaveTextContent('EMEA Core Banking');
 
@@ -618,7 +618,7 @@ describe('Hummingbird MFE Console', () => {
     const overlay = await screen.findByTestId('guided-tour-overlay');
     expect(overlay).toBeInTheDocument();
     expect(screen.getByText('Step 1 of 6')).toBeInTheDocument();
-    expect(overlay.querySelector('[data-testid="hummingbird-logo"]')).toBeNull();
+    expect(overlay.querySelector('[data-testid="zenvora-logo"]')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Step 2 of 6')).toBeInTheDocument();

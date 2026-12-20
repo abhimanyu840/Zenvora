@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 import * as stylex from '@stylexjs/stylex';
-import { getBaseChartTheme, prefersReducedMotion } from '@hummingbird/design-system';
-import { useFormatters, type ResolvedTheme } from '@hummingbird/shell';
+import { getBaseChartTheme, prefersReducedMotion } from '@zenvora/design-system';
+import { useFormatters, type ResolvedTheme } from '@zenvora/shell';
 import type {
   MetricChangeMarker,
   MetricPoint,

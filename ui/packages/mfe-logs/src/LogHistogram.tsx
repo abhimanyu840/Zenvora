@@ -7,8 +7,8 @@ import {
   StatusPill,
   getBaseChartTheme,
   prefersReducedMotion,
-} from '@hummingbird/design-system';
-import { useI18n, type ResolvedTheme } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { useI18n, type ResolvedTheme } from '@zenvora/shell';
 import type { LogHistogramBucket, LogLevel } from './logsApi';
 import { logsStyles } from './logs.stylex';
 

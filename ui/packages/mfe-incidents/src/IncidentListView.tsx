@@ -15,7 +15,7 @@ import {
   StatusPill,
   formatRelativeTime,
   type ColumnDef,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   createSavedView,
   openHelpDrawer,
@@ -28,7 +28,7 @@ import {
   useAppSelector,
   useI18n,
   type SavedViewItem,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   bulkAcknowledgeIncidents,
   fetchIncidents,

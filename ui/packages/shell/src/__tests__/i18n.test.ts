@@ -36,11 +36,11 @@ import {
   uiShellSlice,
 } from '../store/uiShellSlice';
 
-describe('@hummingbird/shell i18n, brand config, and authSlice role', () => {
+describe('@zenvora/shell i18n, brand config, and authSlice role', () => {
   it('t() resolves dot paths, interpolates {{vars}}, and falls back to the key for unknown paths', () => {
     expect(t('nav.home')).toBe('Home');
     expect(t('title.format', { page: 'Home', product: BRAND_CONFIG.name })).toBe(
-      'Home · Hummingbird',
+      'Home · Zenvora',
     );
     expect(t('nonexistent.key.path')).toBe('nonexistent.key.path');
 
@@ -86,7 +86,7 @@ describe('@hummingbird/shell i18n, brand config, and authSlice role', () => {
   });
 
   it('BRAND_CONFIG provides product name, tagline, and offline SVG favicon', () => {
-    expect(BRAND_CONFIG.name).toBe('Hummingbird');
+    expect(BRAND_CONFIG.name).toBe('Zenvora');
     expect(BRAND_CONFIG.tagline.length).toBeGreaterThan(10);
     expect(BRAND_CONFIG.faviconDataUri).toMatch(/^data:image\/svg\+xml,/);
     expect(BRAND_CONFIG.faviconDataUri).toContain('viewBox');
@@ -144,24 +144,24 @@ describe('@hummingbird/shell i18n, brand config, and authSlice role', () => {
 
     const withLang = uiShellSlice.reducer(initial, setLanguage('en-GB'));
     expect(withLang.language).toBe('en-GB');
-    expect(window.localStorage.getItem('hummingbird.language')).toBe('en-GB');
+    expect(window.localStorage.getItem('zenvora.language')).toBe('en-GB');
 
     const withTz = uiShellSlice.reducer(withLang, setTimezone('America/New_York'));
     expect(withTz.timezone).toBe('America/New_York');
-    expect(window.localStorage.getItem('hummingbird.timezone')).toBe('America/New_York');
+    expect(window.localStorage.getItem('zenvora.timezone')).toBe('America/New_York');
 
     const remembered = uiShellSlice.reducer(withTz, setRememberDevice(true));
     const withEmail = uiShellSlice.reducer(remembered, setRememberedEmail('ops@example.com'));
     expect(withEmail.rememberDevice).toBe(true);
     expect(withEmail.rememberedEmail).toBe('ops@example.com');
-    expect(window.localStorage.getItem('hummingbird.rememberDevice')).toBe('true');
-    expect(window.localStorage.getItem('hummingbird.rememberedEmail')).toBe('ops@example.com');
+    expect(window.localStorage.getItem('zenvora.rememberDevice')).toBe('true');
+    expect(window.localStorage.getItem('zenvora.rememberedEmail')).toBe('ops@example.com');
 
     const forgotten = uiShellSlice.reducer(withEmail, setRememberDevice(false));
     expect(forgotten.rememberDevice).toBe(false);
     expect(forgotten.rememberedEmail).toBe('');
-    expect(window.localStorage.getItem('hummingbird.rememberedEmail')).toBeNull();
-    expect(window.localStorage.getItem('hummingbird.token')).toBeNull();
+    expect(window.localStorage.getItem('zenvora.rememberedEmail')).toBeNull();
+    expect(window.localStorage.getItem('zenvora.token')).toBeNull();
   });
 
   it('authApi classifies auth errors and calls SSO discover / invite accept endpoints', async () => {

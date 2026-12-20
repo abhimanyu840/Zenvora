@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction, type WithSlice } from '@reduxjs/toolkit';
-import { rootReducer, type SerializedApiError } from '@hummingbird/shell';
+import { rootReducer, type SerializedApiError } from '@zenvora/shell';
 import type {
   AlertRule,
   AlertSilence,
@@ -110,7 +110,7 @@ export const alertsSlice = createSlice({
   },
 });
 
-declare module '@hummingbird/shell' {
+declare module '@zenvora/shell' {
   interface LazyLoadedSlices extends WithSlice<typeof alertsSlice> {}
 }
 

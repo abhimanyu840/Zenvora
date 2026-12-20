@@ -5,8 +5,8 @@ test.describe('Theme Toggle', () => {
     page,
   }) => {
     await page.addInitScript(() => {
-      if (!window.localStorage.getItem('hummingbird.themeMode')) {
-        window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      if (!window.localStorage.getItem('zenvora.themeMode')) {
+        window.localStorage.setItem('zenvora.themeMode', 'dark');
       }
     });
     await page.goto('/#/overview');
@@ -28,7 +28,7 @@ test.describe('Theme Toggle', () => {
     page,
   }) => {
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.themeMode', 'light');
+      window.localStorage.setItem('zenvora.themeMode', 'light');
     });
     await page.route('**/api/v1/**', (routeHandler) =>
       routeHandler.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
@@ -79,7 +79,7 @@ test.describe('Theme Toggle', () => {
   }) => {
     await page.addInitScript(() => {
       window.localStorage.setItem(
-        'hummingbird.whiteLabelSettings',
+        'zenvora.whiteLabelSettings',
         JSON.stringify({ brandName: 'Acme Observe' }),
       );
     });
@@ -90,10 +90,10 @@ test.describe('Theme Toggle', () => {
     await page.goto('/#/overview', { waitUntil: 'domcontentloaded' });
     const rail = page.getByRole('complementary', { name: 'Workspace navigation rail' });
     await expect(rail).toContainText('Acme Observe');
-    await expect(rail).not.toContainText('Hummingbird');
+    await expect(rail).not.toContainText('Zenvora');
 
     const header = page.locator('header').first();
-    await expect(header).not.toContainText('Hummingbird');
+    await expect(header).not.toContainText('Zenvora');
 
     await expect(page).toHaveTitle(/Acme Observe/);
   });
@@ -135,7 +135,7 @@ test.describe('Theme Toggle', () => {
     page,
   }) => {
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.timezone', 'America/New_York');
+      window.localStorage.setItem('zenvora.timezone', 'America/New_York');
     });
 
     await page.goto('/#/kiosk/dashboards/exec-overview', { waitUntil: 'domcontentloaded' });

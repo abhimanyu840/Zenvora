@@ -1,4 +1,4 @@
-import { apiFetch } from '@hummingbird/shell';
+import { apiFetch } from '@zenvora/shell';
 import type { RcaResultDto } from './rcaApi';
 
 export type IncidentStatus = 'open' | 'acknowledged' | 'resolved';

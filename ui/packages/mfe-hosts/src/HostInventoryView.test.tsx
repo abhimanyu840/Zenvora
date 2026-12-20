@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setAuthSession, setDataMode } from '@hummingbird/shell';
+import { createAppStore, setAuthSession, setDataMode } from '@zenvora/shell';
 import { HostInventoryView } from './HostInventoryView';
 
 function renderInventory(store = createAppStore()) {
@@ -298,5 +298,98 @@ describe('HostInventoryView VirtualTable (10k+ demo hosts), Drawer & Demo/Live p
       expect(screen.getByText('No servers or devices reporting yet')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: 'Add your first server' })).toBeInTheDocument();
+  });
+
+  it('renders rollout_ring badge and saves/promotes fleet rollout policy for admin', async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/connections/agents/rollout-policy') && init?.method === 'PUT') {
+        return new Response(
+          JSON.stringify({
+            tenant_id: 't-1',
+            canary_version: '2.3.0',
+            stable_version: '2.2.0',
+            auto_promote_enabled: false,
+            health_window_secs: 300,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/connections/agents/rollout-policy')) {
+        return new Response(
+          JSON.stringify({
+            tenant_id: 't-1',
+            canary_version: '2.3.0',
+            stable_version: '2.2.0',
+            auto_promote_enabled: false,
+            health_window_secs: 300,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/connections/agents/rollout-promote') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            promoted: true,
+            stable_version: '2.3.0',
+            canary_version: '2.3.0',
+            updated_agents: 2,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          hosts: [
+            {
+              host_id: 'host-canary-01',
+              hostname: 'canary-api-01',
+              host_type: 'server',
+              last_seen: new Date().toISOString(),
+              series_count: 100,
+              status: 'online',
+              metrics_per_sec: 25,
+              source: 'agent',
+              agent_version: '2.3.0',
+              rollout_ring: 'canary',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const store = createAppStore();
+    store.dispatch(setDataMode('live'));
+    store.dispatch(
+      setAuthSession({
+        token: 'admin-token',
+        authMethod: 'token',
+        userLabel: 'Admin User',
+        role: 'admin',
+      }),
+    );
+    renderInventory(store);
+
+    await waitFor(() => {
+      expect(screen.getByText('host-canary-01')).toBeInTheDocument();
+    });
+    expect(screen.getByText('canary')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load Policy' }));
+    await waitFor(() => {
+      expect(screen.getByText('Rollout policy loaded.')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Policy' }));
+    await waitFor(() => {
+      expect(screen.getByText('Rollout policy saved.')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Promote Canary' }));
+    await waitFor(() => {
+      expect(screen.getByText('Promoted canary v2.3.0 to 2 agents.')).toBeInTheDocument();
+    });
   });
 });

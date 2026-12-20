@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { useNavigate } from 'react-router';
-import { Badge, Button, Card } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Badge, Button, Card } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import {
   setPresenterAudience,

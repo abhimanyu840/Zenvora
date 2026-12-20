@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction, type WithSlice } from '@reduxjs/toolkit';
-import { rootReducer, type SerializedApiError } from '@hummingbird/shell';
+import { rootReducer, type SerializedApiError } from '@zenvora/shell';
 import type { HostSummary, HostType } from './hostsApi';
 
 export type HostsGroupBy = 'none' | 'tag' | 'site' | 'environment';
@@ -75,7 +75,7 @@ export const hostsSlice = createSlice({
   },
 });
 
-declare module '@hummingbird/shell' {
+declare module '@zenvora/shell' {
   interface LazyLoadedSlices extends WithSlice<typeof hostsSlice> {}
 }
 

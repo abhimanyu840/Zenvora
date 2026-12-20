@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setAuthSession, setDataMode } from '@hummingbird/shell';
+import { createAppStore, setAuthSession, setDataMode } from '@zenvora/shell';
 import {
   buildCsvContent,
   buildJsonExportPayload,

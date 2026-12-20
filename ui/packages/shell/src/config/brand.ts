@@ -10,7 +10,7 @@ export interface ResolvedBrandConfig extends BrandConfig {
 }
 
 export const BRAND_CONFIG: BrandConfig = {
-  name: 'Hummingbird',
+  name: 'Zenvora',
   tagline:
     "See what's wrong across all your servers, network and apps in one place, find the cause fast, and keep your data inside your own walls.",
   faviconDataUri:

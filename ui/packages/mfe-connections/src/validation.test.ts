@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAppStore } from '@hummingbird/shell';
+import { createAppStore } from '@zenvora/shell';
 import {
   bumpRequestEpoch,
   connectionsSlice,
@@ -19,14 +19,14 @@ import {
 } from './validation';
 
 describe('validateSecretRef', () => {
-  it('accepts empty string, Vault KV v2 relative keys, and env:HUMMINGBIRD_* pointers', () => {
+  it('accepts empty string, Vault KV v2 relative keys, and env:ZENVORA_* pointers', () => {
     expect(validateSecretRef('')).toBeNull();
     expect(validateSecretRef('   ')).toBeNull();
     expect(validateSecretRef('prod/clickhouse')).toBeNull();
-    expect(validateSecretRef('env:HUMMINGBIRD_CH_PW')).toBeNull();
+    expect(validateSecretRef('env:ZENVORA_CH_PW')).toBeNull();
     expect(detectSecretRefMode('')).toBe('none');
     expect(detectSecretRefMode('prod/clickhouse')).toBe('vault');
-    expect(detectSecretRefMode('env:HUMMINGBIRD_CH_PW')).toBe('env');
+    expect(detectSecretRefMode('env:ZENVORA_CH_PW')).toBe('env');
   });
 
   it('rejects traversal, leading/trailing slashes, inline secrets, JWTs, URLs, and @', () => {

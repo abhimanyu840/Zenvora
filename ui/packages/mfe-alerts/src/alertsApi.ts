@@ -1,4 +1,4 @@
-import { apiFetch } from '@hummingbird/shell';
+import { apiFetch } from '@zenvora/shell';
 
 export type AlertAggregation = 'avg' | 'max' | 'min' | 'count';
 export type AlertOperator = '>' | '>=' | '<' | '<=' | '==';

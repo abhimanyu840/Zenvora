@@ -33,11 +33,11 @@ function makeSeededLogs(count = 25) {
       host_id: i % 2 === 0 ? 'prod-01' : 'prod-02',
       severity: i % 5 === 0 ? 'WARN' : 'INFO',
       source: 'syslog',
-      service: 'hummingbird-agent',
+      service: 'zenvora-agent',
       body: `worker heartbeat completed seq=${i} timeout_budget=3000ms`,
       pii_redacted: false,
       attributes: {
-        'service.name': 'hummingbird-agent',
+        'service.name': 'zenvora-agent',
       },
     });
   }
@@ -154,7 +154,7 @@ test.describe('Phase 28 Logs Explorer (U7-01..U7-09)', () => {
     });
 
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
     });
 
     // 1. Zero-logs state
@@ -163,7 +163,7 @@ test.describe('Phase 28 Logs Explorer (U7-01..U7-09)', () => {
       page.getByText("Logs aren't being collected from any server yet"),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Enable log collection' })).toBeVisible();
-    await expect(page.getByText('Hummingbird Agent (file tail & syslog)')).toBeVisible();
+    await expect(page.getByText('Zenvora Agent (file tail & syslog)')).toBeVisible();
     await expect(page.getByText('OTLP HTTP push')).toBeVisible();
 
     // 2. Filtered empty state -> Clear filters recovers
@@ -216,7 +216,7 @@ test.describe('Phase 28 Logs Explorer (U7-01..U7-09)', () => {
             facets: {
               hosts: ['prod-01', 'prod-02'],
               sources: ['otlp:checkout', 'syslog'],
-              services: ['checkout-api', 'hummingbird-agent'],
+              services: ['checkout-api', 'zenvora-agent'],
             },
             histogram: SEEDED_HISTOGRAM,
             truncated: true,
@@ -229,7 +229,7 @@ test.describe('Phase 28 Logs Explorer (U7-01..U7-09)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
     });
 
     await page.goto('/#/logs?host=prod-01&severity=ERROR&search=timeout', {
@@ -352,7 +352,7 @@ test.describe('Phase 28 Logs Explorer (U7-01..U7-09)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
     });
 
     await page.goto('/#/logs', { waitUntil: 'domcontentloaded' });
@@ -471,7 +471,7 @@ test.describe('Phase 28 Logs Explorer (U7-01..U7-09)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
     });
 
     await page.goto('/#/logs', { waitUntil: 'domcontentloaded' });

@@ -17,8 +17,8 @@ test.describe('Phase 36 Help, Guidance and Support (U15-01..U15-08)', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
     await page.route('**/api/v1/**', async (route) => {
       const url = route.request().url();
@@ -217,7 +217,7 @@ test.describe('Phase 36 Help, Guidance and Support (U15-01..U15-08)', () => {
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export feedback (JSON)' }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toContain('hummingbird-feedback-');
+    expect(download.suggestedFilename()).toContain('zenvora-feedback-');
 
     // Reload and verify local persistence
     await page.reload();

@@ -6,6 +6,14 @@ export {
   type RemoteSourceType,
 } from './components/RemoteMonitorWizard';
 export {
+  StorageOnboardingWizard,
+  type StorageOnboardingWizardProps,
+} from './components/StorageOnboardingWizard';
+export {
+  StorageSourcesTab,
+  type StorageSourcesTabProps,
+} from './tabs/StorageSourcesTab';
+export {
   connectionsSlice,
   injectedConnectionsReducer,
   setActiveTab,

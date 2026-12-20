@@ -203,8 +203,8 @@ describe('LoginAndSession — Phase 24 (U3-01..U3-10)', () => {
     });
     fireEvent.click(rememberCheckbox);
 
-    expect(window.localStorage.getItem('hummingbird.rememberDevice')).toBe('true');
-    expect(window.localStorage.getItem('hummingbird.rememberedEmail')).toBe('ops.lead@corp.local');
+    expect(window.localStorage.getItem('zenvora.rememberDevice')).toBe('true');
+    expect(window.localStorage.getItem('zenvora.rememberedEmail')).toBe('ops.lead@corp.local');
 
     fireEvent.click(screen.getByRole('button', { name: /Advanced/i }));
     const tokenInput = screen.getByLabelText('Bearer Token');
@@ -212,7 +212,7 @@ describe('LoginAndSession — Phase 24 (U3-01..U3-10)', () => {
     fireEvent.submit(tokenInput.closest('form')!);
 
     expect(store.getState().auth.token).toBe('hb_super_secret_token_999');
-    expect(window.localStorage.getItem('hummingbird.token')).toBeNull();
+    expect(window.localStorage.getItem('zenvora.token')).toBeNull();
     expect(JSON.stringify(window.localStorage)).not.toContain('hb_super_secret_token_999');
   });
 

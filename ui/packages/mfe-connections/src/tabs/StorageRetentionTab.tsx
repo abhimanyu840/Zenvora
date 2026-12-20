@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { Badge, Button, Card, Input, type ToastItem } from '@hummingbird/design-system';
-import { useAppDispatch, useAppSelector } from '@hummingbird/shell';
+import { Badge, Button, Card, Input, type ToastItem } from '@zenvora/design-system';
+import { useAppDispatch, useAppSelector } from '@zenvora/shell';
 import { updateRetentionPolicy, type RetentionPolicy } from '../connectionsApi';
 import { connectionsStyles } from '../connections.stylex';
 import { setRetentionPolicy } from '../connectionsSlice';

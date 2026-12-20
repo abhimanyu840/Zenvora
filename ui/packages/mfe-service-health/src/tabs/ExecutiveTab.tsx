@@ -12,9 +12,9 @@ import {
   getBaseChartTheme,
   prefersReducedMotion,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
-import { resolveTheme, serializeApiError, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { resolveTheme, serializeApiError, useAppSelector } from '@zenvora/shell';
 import { DEMO_EXECUTIVE_SUMMARY } from '../demoData';
 import {
   downloadExecutiveExport,

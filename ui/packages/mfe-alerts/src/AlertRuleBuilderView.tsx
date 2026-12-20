@@ -22,8 +22,8 @@ import {
   formatRelativeTime,
   type StatusPillTone,
   type ToastItem,
-} from '@hummingbird/design-system';
-import { findCatalogMetric } from '@hummingbird/mfe-metrics';
+} from '@zenvora/design-system';
+import { findCatalogMetric } from '@zenvora/mfe-metrics';
 import {
   openHelpDrawer,
   serializeApiError,
@@ -32,7 +32,7 @@ import {
   useAppSelector,
   useI18n,
   type SerializedApiError,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   acknowledgeFiringIncident,
   cancelSilence,

@@ -8,7 +8,7 @@ import {
   setAuthSession,
   setDataMode,
   setSelectedHostId,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import * as logsApi from './logsApi';
 import { LogExplorerView } from './LogExplorerView';
 import { buildLogsCsv } from './logsUtils';
@@ -211,7 +211,7 @@ describe('Phase 28 Logs Explorer U7-01..U7-09', () => {
         screen.getByText("Logs aren't being collected from any server yet"),
       ).toBeInTheDocument();
     });
-    expect(screen.getByText(/HUMMINGBIRD_LOG_PATHS/)).toBeInTheDocument();
+    expect(screen.getByText(/ZENVORA_LOG_PATHS/)).toBeInTheDocument();
     expect(screen.getByText(/\/v1\/logs/)).toBeInTheDocument();
 
     // Trigger refresh -> second response has has_any_logs: true and logs: []

@@ -12,21 +12,23 @@ function fromRoot(relPath: string): string {
 const rootDir = fromRoot('.');
 
 const aliases = {
-  '@hummingbird/design-system/tokens.stylex': fromRoot('./packages/design-system/src/tokens.stylex.ts'),
-  '@hummingbird/design-system/themes.stylex': fromRoot('./packages/design-system/src/themes.stylex.ts'),
-  '@hummingbird/design-system': fromRoot('./packages/design-system/src/index.ts'),
-  '@hummingbird/shell': fromRoot('./packages/shell/src/index.ts'),
-  '@hummingbird/mfe-metrics': fromRoot('./packages/mfe-metrics/src/index.ts'),
-  '@hummingbird/mfe-hosts': fromRoot('./packages/mfe-hosts/src/index.ts'),
-  '@hummingbird/mfe-logs': fromRoot('./packages/mfe-logs/src/index.ts'),
-  '@hummingbird/mfe-alerts': fromRoot('./packages/mfe-alerts/src/index.ts'),
-  '@hummingbird/mfe-incidents': fromRoot('./packages/mfe-incidents/src/index.ts'),
-  '@hummingbird/mfe-topology': fromRoot('./packages/mfe-topology/src/index.ts'),
-  '@hummingbird/mfe-admin': fromRoot('./packages/mfe-admin/src/index.ts'),
-  '@hummingbird/mfe-connections': fromRoot('./packages/mfe-connections/src/index.ts'),
-  '@hummingbird/mfe-overview': fromRoot('./packages/mfe-overview/src/index.ts'),
-  '@hummingbird/mfe-dashboards': fromRoot('./packages/mfe-dashboards/src/index.ts'),
-  '@hummingbird/mfe-service-health': fromRoot('./packages/mfe-service-health/src/index.ts'),
+  '@zenvora/design-system/tokens.stylex': fromRoot('./packages/design-system/src/tokens.stylex.ts'),
+  '@zenvora/design-system/themes.stylex': fromRoot('./packages/design-system/src/themes.stylex.ts'),
+  '@zenvora/design-system': fromRoot('./packages/design-system/src/index.ts'),
+  '@zenvora/shell': fromRoot('./packages/shell/src/index.ts'),
+  '@zenvora/mfe-metrics': fromRoot('./packages/mfe-metrics/src/index.ts'),
+  '@zenvora/mfe-hosts': fromRoot('./packages/mfe-hosts/src/index.ts'),
+  '@zenvora/mfe-logs': fromRoot('./packages/mfe-logs/src/index.ts'),
+  '@zenvora/mfe-traces': fromRoot('./packages/mfe-traces/src/index.ts'),
+  '@zenvora/mfe-alerts': fromRoot('./packages/mfe-alerts/src/index.ts'),
+  '@zenvora/mfe-incidents': fromRoot('./packages/mfe-incidents/src/index.ts'),
+  '@zenvora/mfe-topology': fromRoot('./packages/mfe-topology/src/index.ts'),
+  '@zenvora/mfe-admin': fromRoot('./packages/mfe-admin/src/index.ts'),
+  '@zenvora/mfe-connections': fromRoot('./packages/mfe-connections/src/index.ts'),
+  '@zenvora/mfe-overview': fromRoot('./packages/mfe-overview/src/index.ts'),
+  '@zenvora/mfe-dashboards': fromRoot('./packages/mfe-dashboards/src/index.ts'),
+  '@zenvora/mfe-service-health': fromRoot('./packages/mfe-service-health/src/index.ts'),
+  '@zenvora/mfe-storage': fromRoot('./packages/mfe-storage/src/index.ts'),
 };
 
 export default defineConfig(({ mode }) => {

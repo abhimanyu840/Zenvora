@@ -120,8 +120,8 @@ test.describe('Phase U0 Truth Parity (U0-13)', () => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/overview', async (route) => {
@@ -241,8 +241,8 @@ test.describe('Phase U0 Truth Parity (U0-13)', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/overview', async (route) => {

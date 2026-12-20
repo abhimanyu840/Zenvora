@@ -18,7 +18,7 @@ import {
   TagEditorBar,
   TechnicalDetails,
   formatRelativeTime,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   apiFetch,
   openHelpDrawer,
@@ -27,8 +27,8 @@ import {
   useAppSelector,
   useI18n,
   type SerializedApiError,
-} from '@hummingbird/shell';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/shell';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   addIncidentComment,
   approveIncidentTicket,

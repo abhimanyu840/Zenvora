@@ -13,8 +13,8 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateLines } from '@babylonjs/core/Meshes/Builders/linesBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Scene } from '@babylonjs/core/scene';
-import { Badge } from '@hummingbird/design-system';
-import type { ResolvedTheme } from '@hummingbird/shell';
+import { Badge } from '@zenvora/design-system';
+import type { ResolvedTheme } from '@zenvora/shell';
 import type { TopologyEdge, TopologyNode } from './topologyApi';
 import { topologyStyles } from './topology.stylex';
 

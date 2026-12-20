@@ -26,7 +26,7 @@ test.describe('Phase 40 Pitch Deck Screenshots (U19-03)', () => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/**', async (route) => {

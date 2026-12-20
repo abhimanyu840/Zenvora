@@ -1,14 +1,14 @@
 {
-  "name": "@hummingbird/mfe-alerts",
+  "name": "@zenvora/mfe-alerts",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@hummingbird/design-system": "*",
-    "@hummingbird/mfe-metrics": "*",
-    "@hummingbird/shell": "*",
+    "@zenvora/design-system": "*",
+    "@zenvora/mfe-metrics": "*",
+    "@zenvora/shell": "*",
     "@reduxjs/toolkit": "^2.16.0",
     "@stylexjs/stylex": "^0.19.2",
     "echarts": "^6.1.0",

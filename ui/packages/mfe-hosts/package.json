@@ -1,13 +1,13 @@
 {
-  "name": "@hummingbird/mfe-hosts",
+  "name": "@zenvora/mfe-hosts",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@hummingbird/design-system": "*",
-    "@hummingbird/shell": "*",
+    "@zenvora/design-system": "*",
+    "@zenvora/shell": "*",
     "@reduxjs/toolkit": "^2.16.0",
     "@stylexjs/stylex": "^0.19.2",
     "react": "^19.3.1",

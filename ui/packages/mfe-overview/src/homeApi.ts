@@ -4,7 +4,7 @@ import {
   type ConnectorHealthItem,
   type DataSourceHealthItem,
   type OverviewResponse,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 
 export type AttentionItemKind = 'incident' | 'host' | 'source' | 'connector' | 'token';
 export type AttentionSeverity = 'critical' | 'warning' | 'info';

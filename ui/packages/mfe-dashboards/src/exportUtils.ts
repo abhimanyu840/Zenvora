@@ -1,4 +1,4 @@
-import { formatNumber } from '@hummingbird/shell';
+import { formatNumber } from '@zenvora/shell';
 
 export const DEFAULT_EXPORT_ROW_LIMIT = 1000;
 

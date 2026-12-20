@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Card, StatusPill } from '@hummingbird/design-system';
-import { apiFetch, useAppSelector, useI18n } from '@hummingbird/shell';
+import { Card, StatusPill } from '@zenvora/design-system';
+import { apiFetch, useAppSelector, useI18n } from '@zenvora/shell';
 
 export interface StatusPageComponent {
   name: string;

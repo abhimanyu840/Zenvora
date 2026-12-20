@@ -7,8 +7,8 @@ import {
   Modal,
   Select,
   StatusPill,
-} from '@hummingbird/design-system';
-import { serializeApiError, useAppDispatch, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { serializeApiError, useAppDispatch, useAppSelector } from '@zenvora/shell';
 import {
   INTEGRATION_CATALOG,
   type IntegrationIconId,

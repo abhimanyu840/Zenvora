@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
-import { Badge, Card, StatusPill } from '@hummingbird/design-system';
-import { useFormatters } from '@hummingbird/shell';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Badge, Card, StatusPill } from '@zenvora/design-system';
+import { useFormatters } from '@zenvora/shell';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 
 export interface CompactFleetHostItem {
   host_id: string;

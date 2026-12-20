@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ActivityFeedPanel, TagEditorBar } from '@hummingbird/design-system';
-import type { CreateSavedViewInput, SavedViewItem } from '@hummingbird/shell';
+import { ActivityFeedPanel, TagEditorBar } from '@zenvora/design-system';
+import type { CreateSavedViewInput, SavedViewItem } from '@zenvora/shell';
 
 describe('U20 Cross-MFE Governance', () => {
   it('ActivityFeedPanel renders demo entries and expands metadata diff', () => {

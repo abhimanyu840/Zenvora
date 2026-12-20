@@ -1,4 +1,4 @@
-import { formatNumber } from '@hummingbird/shell';
+import { formatNumber } from '@zenvora/shell';
 import {
   useEffect,
   useMemo,
@@ -16,8 +16,8 @@ import {
   prefersReducedMotion,
   type ColumnDef,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import type { ResolvedTheme } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import type { ResolvedTheme } from '@zenvora/shell';
 import type {
   DashboardHostItem,
   DashboardIncidentItem,

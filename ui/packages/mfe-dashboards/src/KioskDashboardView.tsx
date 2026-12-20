@@ -7,11 +7,11 @@ import {
   ErrorPanel,
   FreshnessBadge,
   ViewSkeleton,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   highContrastDarkTheme,
   highContrastLightTheme,
-} from '@hummingbird/design-system/themes.stylex';
+} from '@zenvora/design-system/themes.stylex';
 import {
   ApiError,
   resolveTheme,
@@ -20,7 +20,7 @@ import {
   useAppSelector,
   useFormatters,
   type ErrorCauseClass,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   DEMO_DASHBOARDS,
   DEMO_LIVE_DATA,

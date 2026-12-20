@@ -1,4 +1,4 @@
-import { findCatalogMetric, formatMetricValue } from '@hummingbird/mfe-metrics';
+import { findCatalogMetric, formatMetricValue } from '@zenvora/mfe-metrics';
 import type {
   AlertAggregation,
   AlertOperator,

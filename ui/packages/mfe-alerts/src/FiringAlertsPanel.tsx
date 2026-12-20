@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { Link } from 'react-router';
-import { useFormatters } from '@hummingbird/shell';
+import { useFormatters } from '@zenvora/shell';
 import {
   Badge,
   Button,
@@ -8,8 +8,8 @@ import {
   EmptyState,
   StatusPill,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import type { AlertSeverity, FiringAlert } from './alertsApi';
 import { alertsStyles } from './alerts.stylex';
 

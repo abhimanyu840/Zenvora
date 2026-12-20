@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
-import { Button, Icon, Input, Modal, Select, StatusPill } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Button, Icon, Input, Modal, Select, StatusPill } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import { classifyAuthError } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { DEFAULT_DEV_TOKEN, setAuthSession, setSignInModalOpen, signOut } from '../store/authSlice';
@@ -34,7 +35,7 @@ const FALLBACK_OIDC_PROVIDERS: ReadonlyArray<SsoProviderOption> = [
     id: 'keycloak-airgap',
     name: 'Keycloak Air-Gap',
     protocol: 'oidc',
-    issuer: 'idp.internal/realms/hummingbird',
+    issuer: 'idp.internal/realms/zenvora',
   },
 ];
 
@@ -204,6 +205,7 @@ const styles = stylex.create({
 
 export function SignInModal() {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const baseId = useId();
   const open = useAppSelector((s) => s.auth.signInModalOpen);
   const currentToken = useAppSelector((s) => s.auth.token);
@@ -399,6 +401,7 @@ export function SignInModal() {
     dispatch(signOut());
     setTokenInput('');
     dispatch(setSignInModalOpen(false));
+    navigate('/login', { replace: true });
   };
 
   return (

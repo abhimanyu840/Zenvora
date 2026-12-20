@@ -144,8 +144,8 @@ test.describe('Phase 31 Service Map (U10-01..U10-10)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/**', async (route) => {
@@ -404,8 +404,8 @@ test.describe('Phase 31 Service Map (U10-01..U10-10)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await page.route('**/api/v1/**', async (route) => {

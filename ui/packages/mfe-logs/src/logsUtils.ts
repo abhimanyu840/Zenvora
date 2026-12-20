@@ -226,10 +226,10 @@ export function splitHighlightParts(text: string, query: string): HighlightPart[
   return parts;
 }
 
-export const AGENT_LOG_SETUP_SNIPPET = `# Hummingbird Agent log collection (systemd / env)
-HUMMINGBIRD_LOG_PATHS=/var/log/syslog,/var/log/auth.log
-HUMMINGBIRD_ALLOWED_LOG_ROOTS=/var/log
-HUMMINGBIRD_SYSLOG_ADDR=127.0.0.1:514`;
+export const AGENT_LOG_SETUP_SNIPPET = `# Zenvora Agent log collection (systemd / env)
+ZENVORA_LOG_PATHS=/var/log/syslog,/var/log/auth.log
+ZENVORA_ALLOWED_LOG_ROOTS=/var/log
+ZENVORA_SYSLOG_ADDR=127.0.0.1:514`;
 
 export const OTLP_LOG_SETUP_SNIPPET = `# OTLP HTTP log ingestion (Gateway :4318)
 curl -X POST http://<gateway-host>:4318/v1/logs \\

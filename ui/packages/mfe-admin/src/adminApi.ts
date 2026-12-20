@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@hummingbird/shell';
+import { ApiError, apiFetch } from '@zenvora/shell';
 
 export interface ResolutionCandidate {
   id: string;
@@ -587,15 +587,29 @@ export async function fetchRoleMatrix(
   token: string,
   signal?: AbortSignal,
 ): Promise<RoleMatrixEntry[]> {
-  const payload = await apiFetch<{ roles?: RoleMatrixEntry[] } | RoleMatrixEntry[]>(
-    '/api/v1/admin/roles',
-    token,
-    { method: 'GET', signal },
-  );
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-  return Array.isArray(payload.roles) ? payload.roles : [];
+  const payload = await apiFetch<
+    | { roles?: Array<Partial<RoleMatrixEntry> & { description?: string }> }
+    | Array<Partial<RoleMatrixEntry> & { description?: string }>
+  >('/api/v1/admin/roles', token, { method: 'GET', signal });
+  const rawRoles = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload.roles)
+      ? payload.roles
+      : [];
+  return rawRoles.map((entry) => {
+    const permissions = Array.isArray(entry.permissions) ? entry.permissions : [];
+    const plainCapabilities = Array.isArray(entry.plain_capabilities)
+      ? entry.plain_capabilities
+      : permissions;
+    const role = (entry.role ?? 'viewer') as InviteRole;
+    return {
+      role,
+      label: entry.label ?? role.charAt(0).toUpperCase() + role.slice(1),
+      summary: entry.summary ?? entry.description ?? '',
+      permissions,
+      plain_capabilities: plainCapabilities,
+    };
+  });
 }
 
 export async function fetchApiTokens(
@@ -769,20 +783,36 @@ export async function fetchWorkspaceSettings(
   token: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSettings> {
-  return apiFetch<WorkspaceSettings>('/api/v1/admin/settings', token, {
-    method: 'GET',
-    signal,
-  });
+  const payload = await apiFetch<WorkspaceSettings | { settings?: WorkspaceSettings }>(
+    '/api/v1/admin/settings',
+    token,
+    {
+      method: 'GET',
+      signal,
+    },
+  );
+  if (payload && typeof payload === 'object' && 'settings' in payload && payload.settings) {
+    return payload.settings;
+  }
+  return payload as WorkspaceSettings;
 }
 
 export async function updateWorkspaceSettings(
   input: Partial<WorkspaceSettings>,
   token: string,
 ): Promise<WorkspaceSettings> {
-  return apiFetch<WorkspaceSettings>('/api/v1/admin/settings', token, {
-    method: 'PUT',
-    body: JSON.stringify(input),
-  });
+  const payload = await apiFetch<WorkspaceSettings | { settings?: WorkspaceSettings }>(
+    '/api/v1/admin/settings',
+    token,
+    {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    },
+  );
+  if (payload && typeof payload === 'object' && 'settings' in payload && payload.settings) {
+    return payload.settings;
+  }
+  return payload as WorkspaceSettings;
 }
 
 export async function fetchLicenseStatus(
@@ -809,10 +839,47 @@ export async function fetchSystemHealth(
   token: string,
   signal?: AbortSignal,
 ): Promise<SystemHealthStatus> {
-  return apiFetch<SystemHealthStatus>('/api/v1/admin/system-health', token, {
+  const raw = await apiFetch<
+    Partial<SystemHealthStatus> & {
+      status?: 'healthy' | 'degraded' | 'down';
+      components?:
+        | SystemHealthComponent[]
+        | Record<string, { status?: string; detail?: string; latency_ms?: number }>;
+      ingest?: { data_sources_total?: number; data_sources_enabled?: number };
+    }
+  >('/api/v1/admin/system-health', token, {
     method: 'GET',
     signal,
   });
+  const components: SystemHealthComponent[] = Array.isArray(raw.components)
+    ? raw.components
+    : raw.components && typeof raw.components === 'object'
+      ? (
+          Object.entries(raw.components) as Array<
+            [string, { status?: string; detail?: string; latency_ms?: number } | undefined]
+          >
+        ).map(([name, info]) => ({
+          name,
+          status:
+            info?.status === 'degraded' || info?.status === 'down'
+              ? info.status
+              : 'healthy',
+          detail: info?.detail,
+          latency_ms: info?.latency_ms,
+        }))
+      : [];
+  return {
+    overall_status: raw.overall_status ?? raw.status ?? 'healthy',
+    ingest_rate_per_sec: raw.ingest_rate_per_sec ?? 0,
+    queue_lag: raw.queue_lag ?? 0,
+    storage_used_bytes: raw.storage_used_bytes ?? 0,
+    storage_total_bytes: raw.storage_total_bytes ?? 0,
+    collectors_active:
+      raw.collectors_active ?? raw.ingest?.data_sources_enabled ?? 0,
+    collectors_total: raw.collectors_total ?? raw.ingest?.data_sources_total ?? 0,
+    components,
+    checked_at: raw.checked_at ?? new Date().toISOString(),
+  };
 }
 
 export async function downloadDiagnosticsBundle(

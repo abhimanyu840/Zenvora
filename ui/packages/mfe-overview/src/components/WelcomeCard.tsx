@@ -1,13 +1,13 @@
 import * as stylex from '@stylexjs/stylex';
-import { Button, Card, Icon } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Button, Card, Icon } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   dismissWelcome,
   setDataMode,
   startTour,
   useAppDispatch,
   useI18n,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 
 const styles = stylex.create({
   cardWrap: {

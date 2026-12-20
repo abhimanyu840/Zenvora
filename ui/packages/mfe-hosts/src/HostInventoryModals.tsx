@@ -7,8 +7,8 @@ import {
   Modal,
   Select,
   StatusPill,
-} from '@hummingbird/design-system';
-import { serializeApiError, useFormatters, useI18n } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { serializeApiError, useFormatters, useI18n } from '@zenvora/shell';
 import {
   bulkUpdateHostTags,
   cancelMaintenanceWindow,
@@ -593,7 +593,7 @@ export function CsvImportExportModal({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'hummingbird-hosts.csv';
+    link.download = 'zenvora-hosts.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

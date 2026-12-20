@@ -32,7 +32,7 @@ export function classifyConnectorError(
       title: 'Permission or policy blocked',
       summary:
         rawError?.trim() ||
-        'The target or Hummingbird SSRF policy rejected this request due to insufficient permissions.',
+        'The target or Zenvora SSRF policy rejected this request due to insufficient permissions.',
       remediation:
         'Grant read-only API permissions to the service account or check the private-network allowlist.',
     };
@@ -106,7 +106,7 @@ export function classifyConnectorError(
         rawError?.trim() ||
         'The collector could not establish a TCP connection to the target endpoint.',
       remediation:
-        'Confirm the target host/port is reachable from the Hummingbird collector and firewall rules allow egress.',
+        'Confirm the target host/port is reachable from the Zenvora collector and firewall rules allow egress.',
     };
   }
 

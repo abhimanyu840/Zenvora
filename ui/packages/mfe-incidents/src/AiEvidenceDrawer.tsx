@@ -8,8 +8,8 @@ import {
   EmptyState,
   StatusPill,
   TechnicalDetails,
-} from '@hummingbird/design-system';
-import { useAppSelector, useI18n } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { useAppSelector, useI18n } from '@zenvora/shell';
 import type { Incident } from './incidentsApi';
 import {
   fetchIncidentRca,

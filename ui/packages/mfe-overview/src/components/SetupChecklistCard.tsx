@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { Badge, Button, Card, Icon } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Badge, Button, Card, Icon } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   apiFetch,
   useI18n,
   type DataMode,
   type OverviewResponse,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 
 export interface SetupChecklistCardProps {
   overview: OverviewResponse;

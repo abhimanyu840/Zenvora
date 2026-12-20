@@ -9,7 +9,7 @@ import {
   PageHeader,
   ToastRegion,
   type ToastItem,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   ApiError,
   openHelpDrawer,
@@ -17,7 +17,7 @@ import {
   useAppDispatch,
   useAppSelector,
   useI18n,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import type { IntegrationCatalogItem } from './catalog/integrationCatalog';
 import {
   fetchAiEngine,
@@ -52,6 +52,7 @@ import { AgentOnboardingTab } from './tabs/AgentOnboardingTab';
 import { ConnectorsTab } from './tabs/ConnectorsTab';
 import { NotificationsTab } from './tabs/NotificationsTab';
 import { StorageRetentionTab } from './tabs/StorageRetentionTab';
+import { StorageSourcesTab } from './tabs/StorageSourcesTab';
 import { UniversalTelemetryTab } from './tabs/UniversalTelemetryTab';
 
 const TABS: ReadonlyArray<{ id: ConnectionsTab; label: string }> = [
@@ -62,6 +63,7 @@ const TABS: ReadonlyArray<{ id: ConnectionsTab; label: string }> = [
   { id: 'custom', label: 'Custom data (JSON/OTLP/Prometheus)' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'ai', label: 'AI engine' },
+  { id: 'storage_sources', label: 'Storage Sources' },
   { id: 'storage', label: 'Storage & retention (admin)' },
 ];
 
@@ -106,6 +108,8 @@ async function fetchOptionalOn404<T>(fn: () => Promise<T>, fallback: T): Promise
   }
 }
 
+const EMPTY_PARTIAL_ERRORS: never[] = [];
+
 export function ConnectionsHubView() {
   const { t } = useI18n();
   const dispatch = useAppDispatch();
@@ -115,7 +119,7 @@ export function ConnectionsHubView() {
   const activeTab = useAppSelector((s) => s.connections?.activeTab ?? 'servers');
   const loading = useAppSelector((s) => s.connections?.loading ?? false);
   const error = useAppSelector((s) => s.connections?.error ?? null);
-  const partialErrors = useAppSelector((s) => s.connections?.partialErrors ?? []);
+  const partialErrors = useAppSelector((s) => s.connections?.partialErrors ?? EMPTY_PARTIAL_ERRORS);
   const lastFetchedAt = useAppSelector((s) => s.connections?.lastFetchedAt ?? null);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -394,6 +398,8 @@ export function ConnectionsHubView() {
         <NotificationsTab onNotify={notify} />
       ) : activeTab === 'ai' ? (
         <AiEngineTab onNotify={notify} />
+      ) : activeTab === 'storage_sources' ? (
+        <StorageSourcesTab onNotify={notify} />
       ) : activeTab === 'storage' ? (
         <StorageRetentionTab onNotify={notify} />
       ) : null}

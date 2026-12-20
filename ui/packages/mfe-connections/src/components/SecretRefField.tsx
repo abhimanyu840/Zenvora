@@ -1,8 +1,8 @@
 import { useContext, useEffect, useState } from 'react';
 import { ReactReduxContext } from 'react-redux';
 import * as stylex from '@stylexjs/stylex';
-import { Button, Input, Select, TechnicalDetails } from '@hummingbird/design-system';
-import { useI18n } from '@hummingbird/shell';
+import { Button, Input, Select, TechnicalDetails } from '@zenvora/design-system';
+import { useI18n } from '@zenvora/shell';
 import { rotateSecretRef, type SecretRotateInput } from '../connectionsApi';
 import { connectionsStyles } from '../connections.stylex';
 import { detectSecretRefMode, validateSecretRef } from '../validation';
@@ -79,7 +79,7 @@ export function SecretRefField({
       onChange('');
     } else if (nextMode === 'env') {
       if (!value.trim().startsWith('env:')) {
-        onChange('env:HUMMINGBIRD_');
+        onChange('env:ZENVORA_');
       }
     } else if (value.trim().startsWith('env:')) {
       onChange('');
@@ -102,7 +102,7 @@ export function SecretRefField({
     }
     const trimmed = rotateValue.trim();
     if (!trimmed) {
-      setRotateError('Enter a new Vault or env:HUMMINGBIRD_* reference pointer');
+      setRotateError('Enter a new Vault or env:ZENVORA_* reference pointer');
       return;
     }
     const validationError = validateSecretRef(trimmed);
@@ -187,7 +187,7 @@ export function SecretRefField({
               onChange(e.target.value);
             }}
             placeholder={
-              mode === 'vault' ? 'prod/metrics-token' : 'env:HUMMINGBIRD_API_TOKEN'
+              mode === 'vault' ? 'prod/metrics-token' : 'env:ZENVORA_API_TOKEN'
             }
           />
           {error ? (
@@ -237,7 +237,7 @@ export function SecretRefField({
                   value={rotateValue}
                   disabled={disabled || rotating}
                   onChange={(e) => setRotateValue(e.target.value)}
-                  placeholder="prod/rotated-token or env:HUMMINGBIRD_ROTATED_TOKEN"
+                  placeholder="prod/rotated-token or env:ZENVORA_ROTATED_TOKEN"
                 />
               </label>
               {rotateError ? (
@@ -276,7 +276,7 @@ export function SecretRefField({
 
       <div {...stylex.props(connectionsStyles.infoBox)}>
         <strong>Where secrets live:</strong> Credentials are stored in HashiCorp Vault KV v2 or
-        host environment variables (<code>env:HUMMINGBIRD_*</code>) and are never displayed or
+        host environment variables (<code>env:ZENVORA_*</code>) and are never displayed or
         persisted in Postgres.
       </div>
 
@@ -286,7 +286,7 @@ export function SecretRefField({
       >
         <div>
           Supported secret_ref formats: Vault KV v2 path (e.g. prod/clickhouse-token) or
-          env:HUMMINGBIRD_* pointer (e.g. env:HUMMINGBIRD_API_TOKEN).
+          env:ZENVORA_* pointer (e.g. env:ZENVORA_API_TOKEN).
         </div>
       </TechnicalDetails>
     </div>

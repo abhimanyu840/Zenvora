@@ -18,21 +18,23 @@
     "types": ["vitest/globals", "vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@hummingbird/design-system": ["packages/design-system/src/index.ts"],
-      "@hummingbird/design-system/tokens.stylex": ["packages/design-system/src/tokens.stylex.ts"],
-      "@hummingbird/design-system/themes.stylex": ["packages/design-system/src/themes.stylex.ts"],
-      "@hummingbird/shell": ["packages/shell/src/index.ts"],
-      "@hummingbird/mfe-metrics": ["packages/mfe-metrics/src/index.ts"],
-      "@hummingbird/mfe-hosts": ["packages/mfe-hosts/src/index.ts"],
-      "@hummingbird/mfe-logs": ["packages/mfe-logs/src/index.ts"],
-      "@hummingbird/mfe-alerts": ["packages/mfe-alerts/src/index.ts"],
-      "@hummingbird/mfe-incidents": ["packages/mfe-incidents/src/index.ts"],
-      "@hummingbird/mfe-topology": ["packages/mfe-topology/src/index.ts"],
-      "@hummingbird/mfe-admin": ["packages/mfe-admin/src/index.ts"],
-      "@hummingbird/mfe-connections": ["packages/mfe-connections/src/index.ts"],
-      "@hummingbird/mfe-overview": ["packages/mfe-overview/src/index.ts"],
-      "@hummingbird/mfe-dashboards": ["packages/mfe-dashboards/src/index.ts"],
-      "@hummingbird/mfe-service-health": ["packages/mfe-service-health/src/index.ts"]
+      "@zenvora/design-system": ["packages/design-system/src/index.ts"],
+      "@zenvora/design-system/tokens.stylex": ["packages/design-system/src/tokens.stylex.ts"],
+      "@zenvora/design-system/themes.stylex": ["packages/design-system/src/themes.stylex.ts"],
+      "@zenvora/shell": ["packages/shell/src/index.ts"],
+      "@zenvora/mfe-metrics": ["packages/mfe-metrics/src/index.ts"],
+      "@zenvora/mfe-hosts": ["packages/mfe-hosts/src/index.ts"],
+      "@zenvora/mfe-logs": ["packages/mfe-logs/src/index.ts"],
+      "@zenvora/mfe-traces": ["packages/mfe-traces/src/index.ts"],
+      "@zenvora/mfe-alerts": ["packages/mfe-alerts/src/index.ts"],
+      "@zenvora/mfe-incidents": ["packages/mfe-incidents/src/index.ts"],
+      "@zenvora/mfe-topology": ["packages/mfe-topology/src/index.ts"],
+      "@zenvora/mfe-admin": ["packages/mfe-admin/src/index.ts"],
+      "@zenvora/mfe-connections": ["packages/mfe-connections/src/index.ts"],
+      "@zenvora/mfe-overview": ["packages/mfe-overview/src/index.ts"],
+      "@zenvora/mfe-dashboards": ["packages/mfe-dashboards/src/index.ts"],
+      "@zenvora/mfe-service-health": ["packages/mfe-service-health/src/index.ts"],
+      "@zenvora/mfe-storage": ["packages/mfe-storage/src/index.ts"]
     }
   }
 }

@@ -11,7 +11,7 @@ import {
   PageHeader,
   Select,
   TechnicalDetails,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   apiFetch,
   createSavedView,
@@ -26,7 +26,7 @@ import {
   useAppSelector,
   useI18n,
   type SavedViewItem,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   buildMetricsPromql,
   computeTimeBounds,
@@ -913,7 +913,7 @@ export function MetricsView() {
   const handleAddToDashboard = useCallback(() => {
     const widgetTitle = activeCatalogEntry?.label ?? metricName;
     try {
-      const key = 'hummingbird.pinnedCharts';
+      const key = 'zenvora.pinnedCharts';
       const existingRaw = window.localStorage.getItem(key);
       const existing = existingRaw ? (JSON.parse(existingRaw) as unknown[]) : [];
       const list = Array.isArray(existing) ? existing : [];

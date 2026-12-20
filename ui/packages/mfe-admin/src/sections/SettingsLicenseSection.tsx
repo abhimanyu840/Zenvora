@@ -9,7 +9,7 @@ import {
   Select,
   StatusPill,
   TechnicalDetails,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   serializeApiError,
   uiShellSlice,
@@ -17,7 +17,7 @@ import {
   useAppSelector,
   useI18n,
   useFormatters,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   downloadDiagnosticsBundle,
   exportConfigBundle,
@@ -47,7 +47,7 @@ import {
 import { adminStyles } from '../admin.stylex';
 
 const DEMO_WORKSPACE_SETTINGS: WorkspaceSettings = {
-  workspace_name: 'Hummingbird Air-Gap Ops',
+  workspace_name: 'Zenvora Air-Gap Ops',
   logo_data_uri: '',
   primary_color: '#14B8A6',
   accent_color: '#14B8A6',
@@ -93,7 +93,7 @@ const DEMO_SYSTEM_INFO: SystemInfo = {
   version: '2.3.0-pilot',
   build_sha: '85e4df2',
   offline_update_available: true,
-  offline_bundle_path: '/opt/hummingbird/bundles/hummingbird-2.3.1-airgap.tar.zst',
+  offline_bundle_path: '/opt/zenvora/bundles/zenvora-2.3.1-airgap.tar.zst',
   available_version: '2.3.1',
   last_backup_at: '2026-12-07T02:00:00Z',
   last_backup_status: 'success',
@@ -169,7 +169,7 @@ export function SettingsLicenseSection() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((s) => s.auth.token);
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
-  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Hummingbird');
+  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Zenvora');
   const adminState = useAppSelector((s) => s.admin);
 
   const license = adminState?.license ?? null;
@@ -384,7 +384,7 @@ export function SettingsLicenseSection() {
     setDownloadingDiagnostics(true);
     try {
       if (dataMode === 'demo' || !token) {
-        triggerJsonDownload('hummingbird-diagnostics-redacted.json', {
+        triggerJsonDownload('zenvora-diagnostics-redacted.json', {
           generated_at: new Date().toISOString(),
           redacted: true,
           system_health: systemHealth ?? DEMO_SYSTEM_HEALTH,
@@ -394,7 +394,7 @@ export function SettingsLicenseSection() {
         return;
       }
       const bundle = await downloadDiagnosticsBundle(token);
-      triggerJsonDownload('hummingbird-diagnostics-redacted.json', bundle);
+      triggerJsonDownload('zenvora-diagnostics-redacted.json', bundle);
       setStatusMessage('Redacted diagnostics bundle downloaded.');
     } catch (err) {
       setLocalError(serializeApiError(err).message);
@@ -670,7 +670,7 @@ export function SettingsLicenseSection() {
           </div>
         </div>
         <TechnicalDetails summary="Show ClickHouse, Kafka, and mTLS component details">
-          {(systemHealth?.components ?? []).map((comp) => (
+          {(Array.isArray(systemHealth?.components) ? systemHealth.components : []).map((comp) => (
             <div key={comp.name}>
               <strong>{comp.name}</strong> [{comp.status}] — {comp.detail ?? 'OK'}
               {typeof comp.latency_ms === 'number' ? ` (${comp.latency_ms} ms)` : ''}
@@ -828,7 +828,7 @@ export function SettingsLicenseSection() {
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a');
                   a.href = url;
-                  a.download = `hummingbird-config-bundle-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.download = `zenvora-config-bundle-${new Date().toISOString().slice(0, 10)}.json`;
                   a.click();
                   URL.revokeObjectURL(url);
                   setImportNotice('Config bundle exported.');

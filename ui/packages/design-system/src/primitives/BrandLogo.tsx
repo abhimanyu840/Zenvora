@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { HummingbirdLogo } from './HummingbirdLogo';
+import { ZenvoraLogo } from './ZenvoraLogo';
 
 export interface BrandLogoProps {
   name: string;
@@ -52,5 +52,5 @@ export function BrandLogo({
     );
   }
 
-  return <HummingbirdLogo size={size} className={className} />;
+  return <ZenvoraLogo size={size} className={className} />;
 }

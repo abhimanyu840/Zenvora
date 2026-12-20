@@ -9,8 +9,8 @@ import {
   Select,
   StatusPill,
   formatRelativeTime,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import type {
   CreateChannelInput,
   NotificationChannel,

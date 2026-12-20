@@ -39,7 +39,7 @@ test.describe('Navigation & Shell', () => {
     await expect(nav).not.toContainText('Demos');
     await expect(page.getByRole('button', { name: 'Pitch Demo' })).toHaveCount(0);
 
-    const logos = page.getByTestId('hummingbird-logo');
+    const logos = page.getByTestId('zenvora-logo');
     const totalLogos = await logos.count();
     let visibleLogos = 0;
     for (let i = 0; i < totalLogos; i += 1) {

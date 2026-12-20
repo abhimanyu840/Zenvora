@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as echarts from 'echarts';
 import * as stylex from '@stylexjs/stylex';
-import { getBaseChartTheme, prefersReducedMotion } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
-import { resolveTheme, useAppSelector } from '@hummingbird/shell';
+import { getBaseChartTheme, prefersReducedMotion } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { resolveTheme, useAppSelector } from '@zenvora/shell';
 import type { CapacityForecastItem } from '../serviceHealthApi';
 
 export interface HistoricalPoint {

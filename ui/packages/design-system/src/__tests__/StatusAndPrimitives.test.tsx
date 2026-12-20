@@ -170,7 +170,7 @@ describe('StatusPill and U16-03/04/08/11 primitives', () => {
     expect(container.innerHTML).not.toMatch(/https?:\/\//i);
   });
 
-  it('BrandLogo renders safe raster data URI and falls back to HummingbirdLogo for empty or unsafe URIs', () => {
+  it('BrandLogo renders safe raster data URI and falls back to ZenvoraLogo for empty or unsafe URIs', () => {
     const safePng =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -180,13 +180,13 @@ describe('StatusPill and U16-03/04/08/11 primitives', () => {
 
     rerender(<BrandLogo name="Acme Ops" logoDataUri="https://evil.example/logo.png" />);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(screen.getByTestId('hummingbird-logo')).toBeInTheDocument();
+    expect(screen.getByTestId('zenvora-logo')).toBeInTheDocument();
 
     rerender(<BrandLogo name="Acme Ops" logoDataUri="data:image/svg+xml,<svg/>" />);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(screen.getByTestId('hummingbird-logo')).toBeInTheDocument();
+    expect(screen.getByTestId('zenvora-logo')).toBeInTheDocument();
 
-    rerender(<BrandLogo name="Hummingbird" />);
-    expect(screen.getByTestId('hummingbird-logo')).toBeInTheDocument();
+    rerender(<BrandLogo name="Zenvora" />);
+    expect(screen.getByTestId('zenvora-logo')).toBeInTheDocument();
   });
 });

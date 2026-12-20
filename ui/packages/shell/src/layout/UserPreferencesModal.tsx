@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { Button, Modal, Select, Tabs } from '@hummingbird/design-system';
+import { Button, Modal, Select, Tabs } from '@zenvora/design-system';
 import { apiFetch } from '../api/client';
 import { useI18n } from '../i18n';
 import { useAppDispatch, useAppSelector } from '../store/store';

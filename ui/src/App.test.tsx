@@ -40,7 +40,7 @@ beforeEach(() => {
   globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
 });
 
-describe('Hummingbird Live Metrics Dashboard', () => {
+describe('Zenvora Live Metrics Dashboard', () => {
   it('renders controls and calls fetchMetricsQuery on mount and control changes', async () => {
     const mockedQuery = vi.mocked(metricsApi.fetchMetricsQuery);
     const mockedStream = vi.mocked(metricsApi.streamMetrics);

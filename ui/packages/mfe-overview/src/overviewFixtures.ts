@@ -1,4 +1,4 @@
-import type { OverviewResponse } from '@hummingbird/shell';
+import type { OverviewResponse } from '@zenvora/shell';
 import type { AttentionItem, RecentChangeItem } from './homeApi';
 
 export interface DemoHostsSummary {

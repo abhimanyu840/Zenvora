@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@hummingbird/shell';
+import { ApiError, apiFetch } from '@zenvora/shell';
 
 export type ServiceTier = 'critical' | 'standard' | 'internal';
 export type ServiceHealthStatus = 'healthy' | 'degraded' | 'critical' | 'no_data';
@@ -471,7 +471,7 @@ export async function downloadExecutiveExport(
   try {
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = `hummingbird-executive-summary.${format}`;
+    link.download = `zenvora-executive-summary.${format}`;
     link.rel = 'noopener';
     document.body.appendChild(link);
     link.click();

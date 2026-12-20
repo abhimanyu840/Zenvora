@@ -15,7 +15,7 @@ import {
   Select,
   StatusPill,
   type ColumnDef,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   apiFetch,
   createSavedView,
@@ -31,7 +31,7 @@ import {
   useI18n,
   type SavedViewItem,
   useFormatters,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   fetchLogsQuery,
   streamLogs,
@@ -112,7 +112,7 @@ function generateDemoResult(
     },
     {
       severity: 'INFO',
-      service: 'hummingbird-agent',
+      service: 'zenvora-agent',
       source: 'syslog',
       body: 'Server check-in received',
     },

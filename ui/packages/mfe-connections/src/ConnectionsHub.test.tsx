@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setDataMode } from '@hummingbird/shell';
+import { createAppStore, setDataMode } from '@zenvora/shell';
 import { AllowPrivateField } from './components/AllowPrivateField';
 import { SecretRefField } from './components/SecretRefField';
 import { ConnectionsHubView } from './ConnectionsHubView';
@@ -77,7 +77,7 @@ describe('Phase 10 Wave 2 — Connections Hub Components & Lifecycle', () => {
     fireEvent.click(screen.getByRole('option', { name: /Environment Variable/i }));
     expect(screen.getByLabelText('Secret Ref')).toHaveAttribute(
       'placeholder',
-      'env:HUMMINGBIRD_API_TOKEN',
+      'env:ZENVORA_API_TOKEN',
     );
     fireEvent.change(screen.getByLabelText('Secret Ref'), {
       target: { value: 'Bearer raw-secret' },
@@ -901,7 +901,7 @@ describe('Phase 32 — F-29 8-Tab Integrations, Catalog, Click-to-Map, SecretRef
     window.localStorage.clear();
   });
 
-  it('renders the exact 8 F-29 tabs in order with Servers (agents) selected by default (U11-01)', () => {
+  it('renders the exact 9 F-29 + Storage Sources tabs in order with Servers (agents) selected by default (U11-01)', () => {
     const store = createAppStore();
     store.dispatch(setDataMode('demo'));
 
@@ -920,6 +920,7 @@ describe('Phase 32 — F-29 8-Tab Integrations, Catalog, Click-to-Map, SecretRef
       'Custom data (JSON/OTLP/Prometheus)',
       'Notifications',
       'AI engine',
+      'Storage Sources',
       'Storage & retention (admin)',
     ]);
     expect(screen.getByRole('tab', { name: 'Servers (agents)' })).toHaveAttribute(
@@ -1071,7 +1072,7 @@ describe('Phase 32 — F-29 8-Tab Integrations, Catalog, Click-to-Map, SecretRef
 
   it('SecretRefField supports picking an existing secret_ref and rotating pointer-only reference (U11-06)', async () => {
     const store = createAppStore();
-    store.dispatch(setSecretRefs(['prod/existing-vault-ref', 'env:HUMMINGBIRD_EXISTING']));
+    store.dispatch(setSecretRefs(['prod/existing-vault-ref', 'env:ZENVORA_EXISTING']));
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

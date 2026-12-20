@@ -176,7 +176,7 @@ export function classifyAuthError(
     return {
       code: 'unknown',
       title: 'Unable to reach sign-in service',
-      message: 'The browser could not connect to the Hummingbird server.',
+      message: 'The browser could not connect to the Zenvora server.',
       nextStep: 'Check your network connection or verify the local server is running, then try again.',
       status,
       requestId,

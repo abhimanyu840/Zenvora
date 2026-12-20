@@ -39,7 +39,7 @@ export {
   TechnicalDetails,
   type TechnicalDetailsProps,
 } from './primitives/TechnicalDetails';
-export { HummingbirdLogo, type HummingbirdLogoProps } from './primitives/HummingbirdLogo';
+export { ZenvoraLogo, type ZenvoraLogoProps } from './primitives/ZenvoraLogo';
 export { Sparkline, type SparklineProps, type SparklineTone } from './primitives/Sparkline';
 export {
   KpiSparkCard,

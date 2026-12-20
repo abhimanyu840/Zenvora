@@ -9,8 +9,8 @@ import {
   TechnicalDetails,
   type SparklineTone,
   type StatusPillTone,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   fetchNodeCpuSparkline,
   normalizeTopologyNode,
@@ -411,15 +411,27 @@ export function TopologyDrawer({
 
   const footer = normalizedNode ? (
     <div {...stylex.props(styles.footerActions)}>
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={() => {
-          window.location.hash = `#/servers/${encodeURIComponent(serverTarget)}`;
-        }}
-      >
-        Open server page
-      </Button>
+      {normalizedNode.entity_type === 'storage_array' ? (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            window.location.hash = `#/storage/arrays/${encodeURIComponent(normalizedNode.id)}`;
+          }}
+        >
+          Open Storage Array
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            window.location.hash = `#/servers/${encodeURIComponent(serverTarget)}`;
+          }}
+        >
+          Open server page
+        </Button>
+      )}
       <Button
         type="button"
         variant={isBlastRadiusActive ? 'primary' : 'secondary'}

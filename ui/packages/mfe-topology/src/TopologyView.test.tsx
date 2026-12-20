@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore, setAuthSession, setToken } from '@hummingbird/shell';
+import { createAppStore, setAuthSession, setToken } from '@zenvora/shell';
 import { TopologyView } from './TopologyView';
+import { normalizeEntityCategory } from './topologyIcons';
 
 type TapHandler = (evt: { target: { id: () => string } }) => void;
 
@@ -180,7 +181,7 @@ beforeEach(() => {
   window.location.hash = '#/topology';
 });
 
-describe('@hummingbird/mfe-topology', () => {
+describe('@zenvora/mfe-topology', () => {
   it('shows Skeleton while loading, fetches with Bearer auth, and calls cy.destroy() on unmount', async () => {
     let resolveTopo!: (res: Response) => void;
     let resolveDiff!: (res: Response) => void;
@@ -490,5 +491,53 @@ describe('@hummingbird/mfe-topology', () => {
     const connectBtn = screen.getByRole('button', { name: 'Connect your CMDB' });
     fireEvent.click(connectBtn);
     expect(window.location.hash).toBe('#/integrations');
+  });
+
+  it('recognizes storage_* entity types and renders Open Storage Array action in TopologyDrawer (ST-34)', async () => {
+    expect(normalizeEntityCategory('storage_array')).toBe('database');
+    expect(normalizeEntityCategory('storage_pool')).toBe('database');
+    expect(normalizeEntityCategory('storage_volume')).toBe('database');
+    expect(normalizeEntityCategory('storage_port')).toBe('switch');
+    expect(normalizeEntityCategory('storage_access_group')).toBe('server');
+    expect(normalizeEntityCategory('storage_initiator')).toBe('server');
+
+    const storageTopology = {
+      nodes: [
+        {
+          id: 'arr-hitachi-01',
+          name: 'vsp-prod-01',
+          label: 'vsp-prod-01',
+          entity_type: 'storage_array',
+          health: 'healthy',
+          severity: 'ok',
+          incident_count: 0,
+          active_incident_count: 0,
+        },
+      ],
+      edges: [],
+      incidents: [],
+    };
+    stubStandardFetch(storageTopology, { monitored_missing_from_cmdb: [], cmdb_unmonitored: [], matched_count: 0 });
+
+    const store = createAppStore();
+    render(
+      <Provider store={store}>
+        <TopologyView />
+      </Provider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('topology-graph')).toBeInTheDocument();
+    });
+
+    const nodeTap = tapHandlers.get('tap:node');
+    expect(nodeTap).toBeDefined();
+    act(() => {
+      nodeTap?.({ target: { id: () => 'arr-hitachi-01' } });
+    });
+
+    const openArrayBtn = await screen.findByRole('button', { name: 'Open Storage Array' });
+    fireEvent.click(openArrayBtn);
+    expect(window.location.hash).toBe('#/storage/arrays/arr-hitachi-01');
   });
 });

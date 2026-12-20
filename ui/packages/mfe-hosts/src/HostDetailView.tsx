@@ -18,7 +18,7 @@ import {
   TagEditorBar,
   getBaseChartTheme,
   prefersReducedMotion,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import {
   navigateToHost,
   openHelpDrawer,
@@ -30,14 +30,16 @@ import {
   type ResolvedTheme,
   type SerializedApiError,
   useFormatters,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   fetchHostDetail,
   requestAgentUpdate,
+  updateAgentRolloutRing,
   updateHostMetadata,
   type HostDetailResponse,
   type HostSummary,
   type HostType,
+  type RolloutRing,
 } from './hostsApi';
 import { MaintenanceWindowModal } from './HostInventoryModals';
 import { hostsStyles } from './hosts.stylex';
@@ -118,7 +120,7 @@ function buildDemoDetail(hostId: string): HostDetailResponse {
         timestamp: new Date(lastSeenMs).toISOString(),
         host_id: hostId,
         severity: status === 'offline' ? 'error' : 'info',
-        service: 'hummingbird-agent',
+        service: 'zenvora-agent',
         message:
           status === 'offline'
             ? 'mTLS gateway connection timed out after 30s'
@@ -154,6 +156,7 @@ function buildDemoDetail(hostId: string): HostDetailResponse {
       desired_agent_version: '2.1.0',
       update_status: idx % 3 === 0 ? 'update_available' : 'up_to_date',
       config_state: 'synced',
+      rollout_ring: idx % 5 === 0 ? 'canary' : 'stable',
     },
   };
 }
@@ -259,7 +262,7 @@ export function HostDetailView() {
   const token = useAppSelector((s) => s.auth.token);
   const userRole = useAppSelector((s) => s.auth.role);
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
-  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Hummingbird');
+  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Zenvora');
   const themeMode = useAppSelector((s) => s.uiShell.themeMode);
   const systemTheme = useAppSelector((s) => s.uiShell.systemTheme);
   const resolvedTheme = resolveTheme(themeMode, systemTheme);
@@ -285,6 +288,7 @@ export function HostDetailView() {
   // Agent update state
   const [targetVersion, setTargetVersion] = useState('2.1.0');
   const [updatingAgent, setUpdatingAgent] = useState(false);
+  const [updatingRing, setUpdatingRing] = useState(false);
   const [agentStatusMsg, setAgentStatusMsg] = useState<string | null>(null);
 
   const loadDetail = useCallback(
@@ -420,6 +424,45 @@ export function HostDetailView() {
       setError(serializeApiError(err));
     } finally {
       setUpdatingAgent(false);
+    }
+  };
+
+  const handleChangeRolloutRing = async (nextRing: RolloutRing) => {
+    if (!detail || !isAdmin) return;
+    const prevRing = detail.agent_info?.rollout_ring ?? 'stable';
+    setUpdatingRing(true);
+    setAgentStatusMsg(null);
+    setDetail((prev) =>
+      prev && prev.agent_info
+        ? {
+            ...prev,
+            agent_info: {
+              ...prev.agent_info,
+              rollout_ring: nextRing,
+            },
+          }
+        : prev,
+    );
+    try {
+      if (dataMode !== 'demo') {
+        await updateAgentRolloutRing(token, detail.host.host_id, nextRing);
+      }
+      setAgentStatusMsg(`Rollout ring updated to ${nextRing}.`);
+    } catch (err) {
+      setDetail((prev) =>
+        prev && prev.agent_info
+          ? {
+              ...prev,
+              agent_info: {
+                ...prev.agent_info,
+                rollout_ring: prevRing,
+              },
+            }
+          : prev,
+      );
+      setError(serializeApiError(err));
+    } finally {
+      setUpdatingRing(false);
     }
   };
 
@@ -792,6 +835,22 @@ export function HostDetailView() {
                       <span {...stylex.props(hostsStyles.metaValue)}>
                         {detail.agent_info.config_state}
                       </span>
+                    </div>
+                    <div {...stylex.props(hostsStyles.metaCard)}>
+                      <label htmlFor="agent-rollout-ring" {...stylex.props(hostsStyles.metaLabel)}>
+                        Rollout Ring
+                      </label>
+                      <Select
+                        id="agent-rollout-ring"
+                        aria-label="Rollout Ring"
+                        value={detail.agent_info.rollout_ring ?? 'stable'}
+                        disabled={!isAdmin || updatingRing}
+                        onChange={(e) => void handleChangeRolloutRing(e.target.value as RolloutRing)}
+                      >
+                        <option value="canary">canary</option>
+                        <option value="stable">stable</option>
+                        <option value="pinned">pinned</option>
+                      </Select>
                     </div>
                     <div {...stylex.props(hostsStyles.metaCard)}>
                       <span {...stylex.props(hostsStyles.metaLabel)}>Target Version</span>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { formatDateTime } from '@hummingbird/shell';
+import { formatDateTime } from '@zenvora/shell';
 import * as stylex from '@stylexjs/stylex';
 import {
   Badge,
@@ -10,8 +10,8 @@ import {
   Modal,
   Select,
   StatusPill,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import type {
   ChartStyle,
   CreateDashboardPayload,

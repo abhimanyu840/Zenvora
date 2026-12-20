@@ -1,4 +1,4 @@
-import { apiFetch } from '@hummingbird/shell';
+import { apiFetch } from '@zenvora/shell';
 
 export type TopologySeverity = 'critical' | 'warning' | 'info' | 'ok' | 'unknown' | string;
 export type TopologyHealth = 'healthy' | 'warning' | 'critical' | 'unknown';

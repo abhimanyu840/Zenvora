@@ -16,7 +16,7 @@ import {
   ErrorPanel,
   FilterBar,
   FreshnessBadge,
-  HummingbirdLogo,
+  ZenvoraLogo,
   Icon,
   IconButton,
   Input,
@@ -39,7 +39,7 @@ import {
   VirtualTable,
   type ColumnDef,
   type VirtualTableColumn,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 
 type GalleryState = 'default' | 'loading' | 'empty' | 'error' | 'disabled';
 
@@ -86,7 +86,7 @@ export function StoriesGalleryPage() {
     >
       <PageHeader
         title="Design System Component Gallery (#/stories)"
-        description="Offline gallery of all 26 @hummingbird/design-system primitives across interactive states."
+        description="Offline gallery of all 26 @zenvora/design-system primitives across interactive states."
       />
 
       <Card>
@@ -141,7 +141,7 @@ export function StoriesGalleryPage() {
             <h3>1-6: Brand, Logos, Badges, Icons, Buttons</h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}>
               <BrandLogo name="kubernetes" />
-              <HummingbirdLogo size={24} />
+              <ZenvoraLogo size={24} />
               <Badge>Badge</Badge>
               <StatusPill status="healthy" />
               <FreshnessBadge updatedAt={new Date().toISOString()} />

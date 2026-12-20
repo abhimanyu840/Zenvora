@@ -6,8 +6,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { EmptyState } from '@hummingbird/design-system';
-import type { ResolvedTheme } from '@hummingbird/shell';
+import { EmptyState } from '@zenvora/design-system';
+import type { ResolvedTheme } from '@zenvora/shell';
 import type {
   DashboardLiveData,
   DashboardVariables,

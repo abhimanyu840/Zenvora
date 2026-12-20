@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { Badge, Button, Card, StatusPill } from '@hummingbird/design-system';
+import { Badge, Button, Card, StatusPill } from '@zenvora/design-system';
 import type { IntegrationCatalogItem } from '../catalog/integrationCatalog';
 import { connectionsStyles } from '../connections.stylex';
 import { classifyConnectorError } from '../errorClassifier';

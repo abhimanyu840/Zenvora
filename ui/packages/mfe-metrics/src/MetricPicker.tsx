@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { Badge, Button, Input } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { Badge, Button, Input } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import type { MetricCatalogEntry, MetricCategory } from './metricCatalog';
 
 export interface MetricPickerProps {

@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
-import { Badge, Card } from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
-import type { DataMode } from '@hummingbird/shell';
+import { Badge, Card } from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
+import type { DataMode } from '@zenvora/shell';
 
 export interface RoiValuePanelProps {
   dataMode: DataMode;

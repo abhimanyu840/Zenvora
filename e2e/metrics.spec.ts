@@ -217,8 +217,8 @@ test.describe('Phase 27 Metrics (U6-01..U6-10)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
 
     await installMetricsApiMocks(page);
@@ -279,7 +279,7 @@ test.describe('Phase 27 Metrics (U6-01..U6-10)', () => {
 
     // Light theme verification + screenshot
     await page.evaluate(() => {
-      window.localStorage.setItem('hummingbird.themeMode', 'light');
+      window.localStorage.setItem('zenvora.themeMode', 'light');
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('metric-chart')).toBeVisible();

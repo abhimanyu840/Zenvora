@@ -3,10 +3,9 @@ import { Navigate, Route, Routes, useParams } from 'react-router';
 import {
   CardListSkeleton,
   ChartSkeleton,
-  ErrorPanel,
   TableSkeleton,
   ViewSkeleton,
-} from '@hummingbird/design-system';
+} from '@zenvora/design-system';
 import { useAppSelector } from '../store/store';
 
 const LoginPage = lazy(() =>
@@ -19,53 +18,74 @@ const HelpPage = lazy(() =>
   import('../layout/HelpPage').then((m) => ({ default: m.HelpPage })),
 );
 const DashboardsView = lazy(() =>
-  import('@hummingbird/mfe-dashboards').then((m) => ({ default: m.DashboardsView })),
+  import('@zenvora/mfe-dashboards').then((m) => ({ default: m.DashboardsView })),
 );
 const ReportsView = lazy(() =>
-  import('@hummingbird/mfe-dashboards').then((m) => ({ default: m.ReportsView })),
+  import('@zenvora/mfe-dashboards').then((m) => ({ default: m.ReportsView })),
 );
 const KioskDashboardView = lazy(() =>
-  import('@hummingbird/mfe-dashboards').then((m) => ({ default: m.KioskDashboardView })),
+  import('@zenvora/mfe-dashboards').then((m) => ({ default: m.KioskDashboardView })),
 );
 const ServiceHealthSlosView = lazy(() =>
-  import('@hummingbird/mfe-service-health').then((m) => ({ default: m.ServiceHealthSlosView })),
+  import('@zenvora/mfe-service-health').then((m) => ({ default: m.ServiceHealthSlosView })),
 );
 const StatusPageView = lazy(() =>
-  import('@hummingbird/mfe-service-health').then((m) => ({ default: m.StatusPageView })),
+  import('@zenvora/mfe-service-health').then((m) => ({ default: m.StatusPageView })),
 );
 
 const MetricsView = lazy(() =>
-  import('@hummingbird/mfe-metrics').then((m) => ({ default: m.MetricsView })),
+  import('@zenvora/mfe-metrics').then((m) => ({ default: m.MetricsView })),
 );
 const HostInventoryView = lazy(() =>
-  import('@hummingbird/mfe-hosts').then((m) => ({ default: m.HostInventoryView })),
+  import('@zenvora/mfe-hosts').then((m) => ({ default: m.HostInventoryView })),
 );
 const HostDetailView = lazy(() =>
-  import('@hummingbird/mfe-hosts').then((m) => ({ default: m.HostDetailView })),
+  import('@zenvora/mfe-hosts').then((m) => ({ default: m.HostDetailView })),
 );
 const LogExplorerView = lazy(() =>
-  import('@hummingbird/mfe-logs').then((m) => ({ default: m.LogExplorerView })),
+  import('@zenvora/mfe-logs').then((m) => ({ default: m.LogExplorerView })),
+);
+const TraceExplorerView = lazy(() =>
+  import('@zenvora/mfe-traces').then((m) => ({ default: m.TraceExplorerView })),
 );
 const AlertRuleBuilderView = lazy(() =>
-  import('@hummingbird/mfe-alerts').then((m) => ({ default: m.AlertRuleBuilderView })),
+  import('@zenvora/mfe-alerts').then((m) => ({ default: m.AlertRuleBuilderView })),
 );
 const IncidentListView = lazy(() =>
-  import('@hummingbird/mfe-incidents').then((m) => ({ default: m.IncidentListView })),
+  import('@zenvora/mfe-incidents').then((m) => ({ default: m.IncidentListView })),
 );
 const ProblemDetailView = lazy(() =>
-  import('@hummingbird/mfe-incidents').then((m) => ({ default: m.ProblemDetailView })),
+  import('@zenvora/mfe-incidents').then((m) => ({ default: m.ProblemDetailView })),
 );
 const TopologyView = lazy(() =>
-  import('@hummingbird/mfe-topology').then((m) => ({ default: m.TopologyView })),
+  import('@zenvora/mfe-topology').then((m) => ({ default: m.TopologyView })),
 );
 const AdminView = lazy(() =>
-  import('@hummingbird/mfe-admin').then((m) => ({ default: m.AdminView })),
+  import('@zenvora/mfe-admin').then((m) => ({ default: m.AdminView })),
 );
 const ConnectionsHubView = lazy(() =>
-  import('@hummingbird/mfe-connections').then((m) => ({ default: m.ConnectionsHubView })),
+  import('@zenvora/mfe-connections').then((m) => ({ default: m.ConnectionsHubView })),
 );
 const OverviewView = lazy(() =>
-  import('@hummingbird/mfe-overview').then((m) => ({ default: m.OverviewView })),
+  import('@zenvora/mfe-overview').then((m) => ({ default: m.OverviewView })),
+);
+const StorageOverviewView = lazy(() =>
+  import('@zenvora/mfe-storage').then((m) => ({ default: m.StorageOverviewView })),
+);
+const StorageArraysView = lazy(() =>
+  import('@zenvora/mfe-storage').then((m) => ({ default: m.StorageArraysView })),
+);
+const StorageArrayDetailView = lazy(() =>
+  import('@zenvora/mfe-storage').then((m) => ({ default: m.StorageArrayDetailView })),
+);
+const StorageCapacityView = lazy(() =>
+  import('@zenvora/mfe-storage').then((m) => ({ default: m.StorageCapacityView })),
+);
+const StoragePathsAccessView = lazy(() =>
+  import('@zenvora/mfe-storage').then((m) => ({ default: m.StoragePathsAccessView })),
+);
+const StorageInitiatorsView = lazy(() =>
+  import('@zenvora/mfe-storage').then((m) => ({ default: m.StorageInitiatorsView })),
 );
 const StoriesGalleryPage = lazy(() =>
   import('../StoriesGalleryPage').then((m) => ({ default: m.StoriesGalleryPage })),
@@ -79,17 +99,9 @@ function RoleGuard({
   children: ReactNode;
 }) {
   const role = useAppSelector((s) => s.auth.role);
-  if (!allowedRoles.includes(role)) {
-    return (
-      <ErrorPanel
-        error={{
-          message: 'You do not have permission to view this page.',
-          status: 403,
-          causeClass: 'permission',
-        }}
-        title="Access restricted"
-      />
-    );
+  const effectiveRole = (role || 'viewer').toLowerCase();
+  if (!allowedRoles.includes(effectiveRole)) {
+    return <Navigate to="/home" replace />;
   }
   return <>{children}</>;
 }
@@ -160,6 +172,62 @@ export function AppRouter() {
         element={
           <Suspense fallback={<TableSkeleton rows={8} label="Loading logs" />}>
             <LogExplorerView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/traces"
+        element={
+          <Suspense fallback={<TableSkeleton rows={8} label="Loading traces" />}>
+            <TraceExplorerView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/storage"
+        element={
+          <Suspense fallback={<CardListSkeleton cards={4} label="Loading storage overview" />}>
+            <StorageOverviewView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/storage/arrays"
+        element={
+          <Suspense fallback={<TableSkeleton rows={6} label="Loading storage arrays" />}>
+            <StorageArraysView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/storage/arrays/:arrayId"
+        element={
+          <Suspense fallback={<CardListSkeleton cards={4} label="Loading storage array details" />}>
+            <StorageArrayDetailView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/storage/capacity"
+        element={
+          <Suspense fallback={<ChartSkeleton />}>
+            <StorageCapacityView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/storage/paths"
+        element={
+          <Suspense fallback={<TableSkeleton rows={6} label="Loading storage paths" />}>
+            <StoragePathsAccessView />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/storage/initiators"
+        element={
+          <Suspense fallback={<TableSkeleton rows={6} label="Loading storage initiators" />}>
+            <StorageInitiatorsView />
           </Suspense>
         }
       />

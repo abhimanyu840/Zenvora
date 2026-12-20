@@ -13,8 +13,8 @@ import {
   type ColumnDef,
   type StatusPillTone,
   type ToastItem,
-} from '@hummingbird/design-system';
-import { useAppDispatch, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { useAppDispatch, useAppSelector } from '@zenvora/shell';
 import {
   getCatalogByCategory,
   type IntegrationCatalogItem,
@@ -86,7 +86,7 @@ export function NotificationsTab({ onNotify }: NotificationsTabProps) {
     setName(item ? `${item.name} Alerts` : '');
     setUrl('');
     setUrlPlaceholder(
-      item?.defaultUrlPlaceholder ?? 'https://automation.corp.internal/hooks/hummingbird',
+      item?.defaultUrlPlaceholder ?? 'https://automation.corp.internal/hooks/zenvora',
     );
     setSecretRef('');
     setAllowPrivate(false);

@@ -1,4 +1,4 @@
-"""Phase 10 Playwright E2E verifier for Hummingbird Guided Integrations Hub (#/connections)."""
+"""Phase 10 Playwright E2E verifier for Zenvora Guided Integrations Hub (#/connections)."""
 
 from __future__ import annotations
 
@@ -586,9 +586,9 @@ class MockConnectionsBackend:
                         "created_at": record["created_at"],
                         "expires_at": record["expires_at"],
                         "install_commands": {
-                            "linux_amd64": f'curl -fsSL https://gateway.hummingbird.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "{plaintext}"',
-                            "linux_arm64": f'curl -fsSL https://gateway.hummingbird.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "{plaintext}"',
-                            "windows_amd64": f"powershell -ExecutionPolicy Bypass -Command \"irm https://gateway.hummingbird.local/install/windows-amd64.ps1 | iex; hummingbird-agent enroll --token '{plaintext}'\"",
+                            "linux_amd64": f'curl -fsSL https://gateway.zenvora.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "{plaintext}"',
+                            "linux_arm64": f'curl -fsSL https://gateway.zenvora.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "{plaintext}"',
+                            "windows_amd64": f"powershell -ExecutionPolicy Bypass -Command \"irm https://gateway.zenvora.local/install/windows-amd64.ps1 | iex; zenvora-agent enroll --token '{plaintext}'\"",
                         },
                     },
                 )
@@ -789,7 +789,7 @@ def run_e2e() -> None:
             page.get_by_text("hb_enroll_live_").first.wait_for(state="visible")
 
             page.get_by_role("tab", name="Windows PowerShell").click()
-            page.get_by_text("irm https://gateway.hummingbird.local/install/windows-amd64.ps1").wait_for(
+            page.get_by_text("irm https://gateway.zenvora.local/install/windows-amd64.ps1").wait_for(
                 state="visible"
             )
             page.get_by_role("button", name="Copy Script").click()

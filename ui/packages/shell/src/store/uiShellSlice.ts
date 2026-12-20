@@ -93,27 +93,27 @@ export const DEFAULT_TENANTS: TenantOption[] = [
   { id: 'apac-edge', name: 'APAC Edge Fleet', tier: 'Hybrid' },
 ];
 
-const THEME_STORAGE_KEY = 'hummingbird.themeMode';
-const RAIL_STORAGE_KEY = 'hummingbird.railCollapsed';
-const TENANT_STORAGE_KEY = 'hummingbird.activeTenantId';
-const DATA_MODE_STORAGE_KEY = 'hummingbird.dataMode';
-const LDAP_SERVERS_STORAGE_KEY = 'hummingbird.ldapServers';
-const LANGUAGE_STORAGE_KEY = 'hummingbird.language';
-const TIMEZONE_STORAGE_KEY = 'hummingbird.timezone';
-const HIGH_CONTRAST_STORAGE_KEY = 'hummingbird.highContrast';
-const REDUCED_MOTION_STORAGE_KEY = 'hummingbird.reducedMotion';
-const COLOR_BLIND_MODE_STORAGE_KEY = 'hummingbird.colorBlindMode';
-const DIRECTION_OVERRIDE_STORAGE_KEY = 'hummingbird.directionOverride';
-const REMEMBER_DEVICE_STORAGE_KEY = 'hummingbird.rememberDevice';
-const REMEMBERED_EMAIL_STORAGE_KEY = 'hummingbird.rememberedEmail';
-const WELCOME_DISMISSED_PREFIX = 'hummingbird.welcomeDismissed';
-const CHECKLIST_DISMISSED_PREFIX = 'hummingbird.checklistDismissed';
-const HOME_SECTIONS_PREFIX = 'hummingbird.homeSections';
-const WALLBOARD_ROUTES_STORAGE_KEY = 'hummingbird.wallboardRoutes';
+const THEME_STORAGE_KEY = 'zenvora.themeMode';
+const RAIL_STORAGE_KEY = 'zenvora.railCollapsed';
+const TENANT_STORAGE_KEY = 'zenvora.activeTenantId';
+const DATA_MODE_STORAGE_KEY = 'zenvora.dataMode';
+const LDAP_SERVERS_STORAGE_KEY = 'zenvora.ldapServers';
+const LANGUAGE_STORAGE_KEY = 'zenvora.language';
+const TIMEZONE_STORAGE_KEY = 'zenvora.timezone';
+const HIGH_CONTRAST_STORAGE_KEY = 'zenvora.highContrast';
+const REDUCED_MOTION_STORAGE_KEY = 'zenvora.reducedMotion';
+const COLOR_BLIND_MODE_STORAGE_KEY = 'zenvora.colorBlindMode';
+const DIRECTION_OVERRIDE_STORAGE_KEY = 'zenvora.directionOverride';
+const REMEMBER_DEVICE_STORAGE_KEY = 'zenvora.rememberDevice';
+const REMEMBERED_EMAIL_STORAGE_KEY = 'zenvora.rememberedEmail';
+const WELCOME_DISMISSED_PREFIX = 'zenvora.welcomeDismissed';
+const CHECKLIST_DISMISSED_PREFIX = 'zenvora.checklistDismissed';
+const HOME_SECTIONS_PREFIX = 'zenvora.homeSections';
+const WALLBOARD_ROUTES_STORAGE_KEY = 'zenvora.wallboardRoutes';
 const HOSTS_DENSITY_PREFIX = 'hb.hostsDensity';
-const UI_DENSITY_STORAGE_KEY = 'hummingbird.uiDensity';
+const UI_DENSITY_STORAGE_KEY = 'zenvora.uiDensity';
 const HOSTS_SAVED_VIEWS_PREFIX = 'hb.hostsSavedViews';
-const WHITE_LABEL_STORAGE_KEY = 'hummingbird.whiteLabelSettings';
+const WHITE_LABEL_STORAGE_KEY = 'zenvora.whiteLabelSettings';
 
 export interface WhiteLabelSettingsPayload {
   brandName?: string;
@@ -134,7 +134,7 @@ interface StoredWhiteLabelSettings {
 }
 
 const DEFAULT_WHITE_LABEL_SETTINGS: StoredWhiteLabelSettings = {
-  brandName: 'Hummingbird',
+  brandName: 'Zenvora',
   brandLogoDataUri: '',
   brandAccent: '#14B8A6',
   defaultLandingPage: '/home',

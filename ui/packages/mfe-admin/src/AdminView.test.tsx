@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppStore } from '@hummingbird/shell';
+import { createAppStore } from '@zenvora/shell';
 import { AdminView } from './AdminView';
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -158,7 +158,7 @@ describe('AdminView', () => {
           protocol: 'oidc',
           name: 'Airgap Keycloak',
           issuer: 'https://sso.airgap.local/realms/hb',
-          audience: 'hummingbird-ui',
+          audience: 'zenvora-ui',
           enabled: true,
         });
       }
@@ -169,7 +169,7 @@ describe('AdminView', () => {
             protocol: 'saml',
             name: 'Corp ADFS',
             issuer: 'https://adfs.corp.local',
-            audience: 'hummingbird',
+            audience: 'zenvora',
             enabled: true,
           },
         ]);
@@ -191,7 +191,7 @@ describe('AdminView', () => {
       target: { value: 'https://sso.airgap.local/realms/hb' },
     });
     fireEvent.change(screen.getByLabelText('Admin SSO Audience'), {
-      target: { value: 'hummingbird-ui' },
+      target: { value: 'zenvora-ui' },
     });
     fireEvent.change(screen.getByLabelText('Admin SSO Email Domains'), {
       target: { value: 'airgap.local, corp.example' },

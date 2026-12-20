@@ -81,7 +81,7 @@ describe('Phase 6 Shell, Theme, Admin Menu & Logo', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace authentication menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Switch to light theme' }));
-    expect(window.localStorage.getItem('hummingbird.themeMode')).toBe('light');
+    expect(window.localStorage.getItem('zenvora.themeMode')).toBe('light');
 
     await waitFor(() => {
       expect(screen.getByTestId('app-shell')).toHaveAttribute('data-theme', 'light');
@@ -91,7 +91,7 @@ describe('Phase 6 Shell, Theme, Admin Menu & Logo', () => {
     expect(screen.getByRole('menuitem', { name: 'Switch to dark theme' })).toBeInTheDocument();
   });
 
-  it('Sidebar omits Demos, highlights active route, and renders HummingbirdLogo in top area', async () => {
+  it('Sidebar omits Demos, highlights active route, and renders ZenvoraLogo in top area', async () => {
     const store = createAppStore();
     render(
       <Provider store={store}>
@@ -105,7 +105,7 @@ describe('Phase 6 Shell, Theme, Admin Menu & Logo', () => {
     expect(nav).not.toHaveTextContent('Demos');
     expect(screen.queryByText('TOKEN')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Metrics' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByTestId('hummingbird-logo').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByTestId('zenvora-logo').length).toBeGreaterThanOrEqual(1);
 
     await waitFor(() => {
       expect(screen.getByTestId('app-shell')).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe('Phase 6 LoginPage (U3-01, U3-03, U3-04)', () => {
     expect(screen.getByText('Your data stays with you')).toBeInTheDocument();
     expect(
       screen.getByRole('img', {
-        name: /Offline preview of Hummingbird workspace/i,
+        name: /Offline preview of Zenvora workspace/i,
       }),
     ).toBeInTheDocument();
 

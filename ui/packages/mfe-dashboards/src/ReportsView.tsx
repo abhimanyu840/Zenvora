@@ -15,8 +15,8 @@ import {
   StatusPill,
   TableRegion,
   TechnicalDetails,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   openHelpDrawer,
   serializeApiError,
@@ -25,7 +25,7 @@ import {
   formatNumber,
   useAppSelector,
   useI18n,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   createScheduledReport,
   deleteScheduledReport,
@@ -217,7 +217,7 @@ function parseRecipients(raw: string): { recipients: string[]; error: string | n
   return { recipients: unique, error: null };
 }
 
-function buildDemoPdfBytes(report: ScheduledReportRecord, brandName = 'Hummingbird'): Blob {
+function buildDemoPdfBytes(report: ScheduledReportRecord, brandName = 'Zenvora'): Blob {
   // Minimal valid offline PDF artifact generated locally in demo mode (no external dependencies).
   const safeTitle = report.name.replace(/[()\\]/g, ' ');
   const safeBrand = brandName.replace(/[()\\]/g, ' ');
@@ -286,7 +286,7 @@ export function ReportsView() {
   const token = useAppSelector((s) => s.auth.token);
   const role = useAppSelector((s) => s.auth.role);
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
-  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Hummingbird');
+  const brandName = useAppSelector((s) => s.uiShell.brandName || 'Zenvora');
 
   const dashboardsState = useAppSelector((s) => s.dashboards);
   const reports = dashboardsState?.reports ?? [];

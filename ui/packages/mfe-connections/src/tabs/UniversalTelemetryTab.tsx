@@ -14,8 +14,8 @@ import {
   TechnicalDetails,
   type ColumnDef,
   type ToastItem,
-} from '@hummingbird/design-system';
-import { ApiError, openHelpDrawer, useAppDispatch, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { ApiError, openHelpDrawer, useAppDispatch, useAppSelector } from '@zenvora/shell';
 import {
   deletePollTarget,
   deleteProfile,

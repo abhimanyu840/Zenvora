@@ -21,8 +21,8 @@ import {
   type ColumnDef,
   type PopoverMenuItem,
   type StatusKind,
-} from '@hummingbird/design-system';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+} from '@zenvora/design-system';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   createSavedView,
   deleteHostsView,
@@ -42,12 +42,16 @@ import {
   type HostsSavedView,
   type SavedViewItem,
   useFormatters,
-} from '@hummingbird/shell';
+} from '@zenvora/shell';
 import {
   decommissionHost,
+  fetchAgentRolloutPolicy,
   fetchHosts,
+  promoteCanaryRollout,
+  upsertAgentRolloutPolicy,
   type HostSummary,
   type HostType,
+  type RolloutRing,
 } from './hostsApi';
 import {
   AgentManagementModal,
@@ -204,6 +208,14 @@ function generateDemoHosts(count = 10_000): HostSummary[] {
       memory_pct: status === 'offline' ? null : 32 + ((i * 19) % 62),
       disk_pct: 25 + ((i * 11) % 68),
       agent_version: hostType === 'network_device' ? null : i % 6 === 0 ? '2.0.4' : '2.1.0',
+      rollout_ring:
+        hostType === 'network_device'
+          ? undefined
+          : i % 10 === 0
+            ? 'canary'
+            : i % 15 === 0
+              ? 'pinned'
+              : 'stable',
       tags: { site, env },
       group,
       owner,
@@ -366,6 +378,7 @@ export function HostInventoryView() {
 
   const token = useAppSelector((s) => s.auth.token);
   const userRole = useAppSelector((s) => s.auth.role);
+  const isAdmin = userRole === 'admin';
   const dataMode = useAppSelector((s) => s.uiShell.dataMode);
   const activeTenantId = useAppSelector((s) => s.uiShell.activeTenantId);
   const uiDensity = useAppSelector((s) => s.uiShell.uiDensity);
@@ -400,6 +413,69 @@ export function HostInventoryView() {
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [agentsModalOpen, setAgentsModalOpen] = useState(false);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [canaryVersion, setCanaryVersion] = useState('2.2.0');
+  const [stableVersion, setStableVersion] = useState('2.1.0');
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [promotingCanary, setPromotingCanary] = useState(false);
+  const [policyNotice, setPolicyNotice] = useState<string | null>(null);
+
+  const handleLoadRolloutPolicy = async () => {
+    if (dataMode !== 'live' || !token) return;
+    try {
+      const policy = await fetchAgentRolloutPolicy(token);
+      if (typeof policy.canary_version === 'string') {
+        setCanaryVersion(policy.canary_version);
+      }
+      if (typeof policy.stable_version === 'string') {
+        setStableVersion(policy.stable_version);
+      }
+      setPolicyNotice('Rollout policy loaded.');
+    } catch (err) {
+      setPolicyNotice(serializeApiError(err).message);
+    }
+  };
+
+  const handleSaveRolloutPolicy = async () => {
+    if (!isAdmin) return;
+    setSavingPolicy(true);
+    setPolicyNotice(null);
+    try {
+      if (dataMode !== 'demo') {
+        await upsertAgentRolloutPolicy(token, {
+          canary_version: canaryVersion.trim() || null,
+          stable_version: stableVersion.trim() || null,
+        });
+      }
+      setPolicyNotice('Rollout policy saved.');
+    } catch (err) {
+      setPolicyNotice(serializeApiError(err).message);
+    } finally {
+      setSavingPolicy(false);
+    }
+  };
+
+  const handlePromoteCanary = async () => {
+    if (!isAdmin || !canaryVersion.trim()) return;
+    setPromotingCanary(true);
+    setPolicyNotice(null);
+    try {
+      if (dataMode !== 'demo') {
+        const res = await promoteCanaryRollout(token);
+        setStableVersion(res.stable_version ?? canaryVersion.trim());
+        setPolicyNotice(
+          `Promoted canary v${res.stable_version ?? canaryVersion.trim()} to ${res.updated_agents} agents.`,
+        );
+        void reload();
+      } else {
+        setStableVersion(canaryVersion.trim());
+        setPolicyNotice(`Promoted canary v${canaryVersion.trim()} to stable.`);
+      }
+    } catch (err) {
+      setPolicyNotice(serializeApiError(err).message);
+    } finally {
+      setPromotingCanary(false);
+    }
+  };
 
   const prevDataModeRef = useRef(dataMode);
   const epochRef = useRef(0);
@@ -850,6 +926,20 @@ export function HostInventoryView() {
         ),
       },
       {
+        id: 'rollout_ring',
+        accessorKey: 'rollout_ring',
+        header: 'Rollout Ring',
+        size: 105,
+        cell: ({ row }) => {
+          const ring: RolloutRing | undefined = row.original.rollout_ring;
+          if (!ring) {
+            return <span {...stylex.props(localStyles.naText)}>n/a</span>;
+          }
+          const tone = ring === 'canary' ? 'warn' : ring === 'pinned' ? 'neutral' : 'ok';
+          return <Badge tone={tone}>{ring}</Badge>;
+        },
+      },
+      {
         id: 'tags_group',
         header: t('servers.columns.tagsGroup'),
         size: 180,
@@ -1047,7 +1137,7 @@ export function HostInventoryView() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'hummingbird-selected-hosts.csv';
+    link.download = 'zenvora-selected-hosts.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1228,6 +1318,48 @@ export function HostInventoryView() {
           deltaTone={kpis.notReporting > 0 ? 'crit' : 'ok'}
         />
       </div>
+
+      <Card>
+        <div {...stylex.props(hostsStyles.toolbar)}>
+          <div {...stylex.props(hostsStyles.toolbarControls)}>
+            <span {...stylex.props(hostsStyles.fieldLabel)}>Fleet Rollout Policy</span>
+            <Input
+              aria-label="Canary version"
+              placeholder="Canary version (e.g. 2.2.0)"
+              value={canaryVersion}
+              onChange={(e) => setCanaryVersion(e.target.value)}
+            />
+            <Input
+              aria-label="Stable version"
+              placeholder="Stable version (e.g. 2.1.0)"
+              value={stableVersion}
+              onChange={(e) => setStableVersion(e.target.value)}
+            />
+            <Button
+              variant="secondary"
+              disabled={dataMode === 'demo'}
+              onClick={() => void handleLoadRolloutPolicy()}
+            >
+              Load Policy
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!isAdmin || savingPolicy}
+              onClick={() => void handleSaveRolloutPolicy()}
+            >
+              Save Policy
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!isAdmin || promotingCanary || !canaryVersion.trim()}
+              onClick={() => void handlePromoteCanary()}
+            >
+              Promote Canary
+            </Button>
+            {policyNotice ? <StatusPill tone="ok" label={policyNotice} icon="check" /> : null}
+          </div>
+        </div>
+      </Card>
 
       <Card>
         <div {...stylex.props(hostsStyles.toolbar)}>

@@ -317,8 +317,8 @@ test.describe('Phase 35 Service Health, SLOs & Capacity (U14-01..U14-06)', () =>
     const externalRequests = attachAirGapGuard(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      window.localStorage.setItem('hummingbird.dataMode', 'live');
-      window.localStorage.setItem('hummingbird.themeMode', 'dark');
+      window.localStorage.setItem('zenvora.dataMode', 'live');
+      window.localStorage.setItem('zenvora.themeMode', 'dark');
     });
     await installServiceHealthMocks(page);
 
@@ -378,8 +378,8 @@ test.describe('Phase 35 Service Health, SLOs & Capacity (U14-01..U14-06)', () =>
       const externalRequests = attachAirGapGuard(page);
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.addInitScript((t) => {
-        window.localStorage.setItem('hummingbird.dataMode', 'live');
-        window.localStorage.setItem('hummingbird.themeMode', t);
+        window.localStorage.setItem('zenvora.dataMode', 'live');
+        window.localStorage.setItem('zenvora.themeMode', t);
       }, theme);
       await installServiceHealthMocks(page);
 

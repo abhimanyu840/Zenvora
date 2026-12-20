@@ -25,7 +25,7 @@ test.describe('Accessibility (Axe)', () => {
     for (const route of ROUTES) {
       test(`${route} (${theme}) has no serious or critical violations`, async ({ page }) => {
         await page.addInitScript((t) => {
-          window.localStorage.setItem('hummingbird.themeMode', t);
+          window.localStorage.setItem('zenvora.themeMode', t);
         }, theme);
         await page.route('**/api/v1/**', (routeHandler) =>
           routeHandler.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),

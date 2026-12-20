@@ -87,7 +87,7 @@ export const KNOWN_METRIC_CATALOG: MetricCatalogEntry[] = [
     label: 'Host heartbeat',
     category: 'Process',
     unit: 'count',
-    description: 'Periodic heartbeat count reported by the Hummingbird host agent.',
+    description: 'Periodic heartbeat count reported by the Zenvora host agent.',
   },
   {
     id: 'service.up',

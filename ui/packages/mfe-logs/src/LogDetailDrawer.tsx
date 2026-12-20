@@ -6,8 +6,8 @@ import {
   Input,
   StatusPill,
   TechnicalDetails,
-} from '@hummingbird/design-system';
-import { useI18n, type DataMode } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { useI18n, type DataMode } from '@zenvora/shell';
 import {
   fetchLogContext,
   revealLogPii,
@@ -362,7 +362,7 @@ export function LogDetailDrawer({
             hideSummary={t('common.hideTechnicalDetails')}
           >
             <div>
-              {entry.service === 'hummingbird-agent' ? 'Transport: mTLS :9443 · ' : ''}
+              {entry.service === 'zenvora-agent' ? 'Transport: mTLS :9443 · ' : ''}
               Raw record:
             </div>
             <pre {...stylex.props(logsStyles.drawerJson)}>

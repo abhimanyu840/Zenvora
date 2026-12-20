@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction, type WithSlice } from '@reduxjs/toolkit';
-import { rootReducer, type SerializedApiError } from '@hummingbird/shell';
+import { rootReducer, type SerializedApiError } from '@zenvora/shell';
 import type { BlastRadiusResponse, CmdbDiffData, TopologyGraphData } from './topologyApi';
 
 export type TopologyTab = 'map' | 'cmdb-diff';
@@ -151,7 +151,7 @@ export const topologySlice = createSlice({
   },
 });
 
-declare module '@hummingbird/shell' {
+declare module '@zenvora/shell' {
   interface LazyLoadedSlices extends WithSlice<typeof topologySlice> {}
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { type Core, type StylesheetJson } from 'cytoscape';
 import * as stylex from '@stylexjs/stylex';
-import type { ResolvedTheme } from '@hummingbird/shell';
+import type { ResolvedTheme } from '@zenvora/shell';
 import type { BlastRadiusResponse, TopologyEdge, TopologyNode } from './topologyApi';
 import type { TopologyGroupBy, TopologyLayoutName } from './topologySlice';
 import { getEntityIconDataUri, type EntityIconCategory } from './topologyIcons';

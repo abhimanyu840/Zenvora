@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { TechnicalDetails } from '@hummingbird/design-system';
+import { TechnicalDetails } from '@zenvora/design-system';
 import { connectionsStyles } from '../connections.stylex';
 
 export interface SecurityAccessPanelProps {
@@ -20,7 +20,7 @@ export function SecurityAccessPanel({
       <div {...stylex.props(connectionsStyles.formStack)}>
         <div>{readOnlyAccessSummary}</div>
         <div>
-          Hummingbird requests read-only least-privilege scopes only and never stores raw passwords,
+          Zenvora requests read-only least-privilege scopes only and never stores raw passwords,
           API tokens, or private keys in PostgreSQL.
         </div>
       </div>

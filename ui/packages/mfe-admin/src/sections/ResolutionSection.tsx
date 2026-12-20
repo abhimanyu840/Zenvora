@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '@hummingbird/design-system/tokens.stylex';
+import { tokens } from '@zenvora/design-system/tokens.stylex';
 import {
   Badge,
   Button,
@@ -10,8 +10,8 @@ import {
   ErrorPanel,
   StatusPill,
   TableRegion,
-} from '@hummingbird/design-system';
-import { serializeApiError, useAppDispatch, useAppSelector } from '@hummingbird/shell';
+} from '@zenvora/design-system';
+import { serializeApiError, useAppDispatch, useAppSelector } from '@zenvora/shell';
 import {
   fetchResolutionCandidates,
   mergeEntities,
@@ -44,7 +44,7 @@ const DEMO_CANDIDATES: ResolutionCandidate[] = [
       hostname: 'prod-core-00001',
       ip_v4: '10.24.18.101',
       os: 'Red Hat Enterprise Linux 9.4',
-      source_system: 'hummingbird-agent',
+      source_system: 'zenvora-agent',
     },
     confidence: 0.78,
     match_signals: ['hostname', 'ip_v4'],
