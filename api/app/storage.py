@@ -188,6 +188,42 @@ class LogQueryResult(BaseModel):
     truncated: bool = False
 
 
+class TraceSummary(BaseModel):
+    trace_id: str
+    root_service: str
+    root_span_name: str
+    start_time: datetime
+    duration_ms: float
+    span_count: int
+    error_count: int
+    status_code: str
+
+
+class TraceSpan(BaseModel):
+    trace_id: str
+    span_id: str
+    parent_span_id: str = ""
+    service_name: str
+    span_name: str
+    span_kind: str
+    start_time: datetime
+    end_time: datetime
+    duration_ns: int
+    duration_ms: float
+    status_code: str
+    status_message: str = ""
+    resource_attrs: dict[str, str] = Field(default_factory=dict)
+    span_attrs: dict[str, str] = Field(default_factory=dict)
+    events_json: str = "[]"
+    pii_redacted: bool = False
+    redaction_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class TraceListResult(BaseModel):
+    items: list[TraceSummary] = Field(default_factory=list)
+    total: int = 0
+
+
 HostStatus = Literal["online", "stale", "offline"]
 
 
@@ -265,6 +301,23 @@ class TelemetryStorage(Protocol):
         self,
         tenant_id: UUID,
     ) -> dict[str, dict[str, float]]: ...
+
+    async def list_traces(
+        self,
+        tenant_id: UUID,
+        service_name: str | None = None,
+        status_code: str | None = None,
+        min_duration_ms: float | None = None,
+        window_minutes: int = 60,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> TraceListResult: ...
+
+    async def get_trace_spans(
+        self,
+        tenant_id: UUID,
+        trace_id: str,
+    ) -> list[TraceSpan]: ...
 
 
 class ClickHouseTelemetryStorage:
@@ -837,6 +890,181 @@ class ClickHouseTelemetryStorage:
                 )
             )
         return hosts
+
+    def _list_traces_sync(
+        self,
+        list_sql: str,
+        count_sql: str,
+        params: dict[str, Any],
+    ) -> TraceListResult:
+        client = self._get_client()
+        count_res = client.query(count_sql, parameters=params)
+        total = int(count_res.result_rows[0][0]) if count_res.result_rows else 0
+        list_res = client.query(list_sql, parameters=params)
+        items: list[TraceSummary] = []
+        for (
+            trace_id,
+            root_service,
+            root_span_name,
+            trace_start,
+            duration_ms,
+            span_count,
+            error_count,
+            trace_status,
+        ) in list_res.result_rows:
+            if isinstance(trace_start, datetime):
+                trace_start = self._ensure_utc(trace_start)
+            items.append(
+                TraceSummary(
+                    trace_id=str(trace_id),
+                    root_service=str(root_service),
+                    root_span_name=str(root_span_name),
+                    start_time=trace_start,
+                    duration_ms=round(max(0.0, float(duration_ms or 0.0)), 3),
+                    span_count=int(span_count),
+                    error_count=int(error_count),
+                    status_code=str(trace_status),
+                )
+            )
+        return TraceListResult(items=items, total=total)
+
+    async def list_traces(
+        self,
+        tenant_id: UUID,
+        service_name: str | None = None,
+        status_code: str | None = None,
+        min_duration_ms: float | None = None,
+        window_minutes: int = 60,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> TraceListResult:
+        since_ts = datetime.now(UTC) - timedelta(minutes=window_minutes)
+        params: dict[str, Any] = {
+            "tenant_id": str(tenant_id),
+            "since": since_ts,
+            "limit": max(1, min(limit, 200)),
+            "offset": max(0, offset),
+        }
+        having_clauses: list[str] = []
+        if service_name is not None and service_name.strip():
+            having_clauses.append("countIf(service_name = %(service_name)s) > 0")
+            params["service_name"] = service_name.strip()
+        if status_code is not None and status_code.strip():
+            having_clauses.append("upper(trace_status) = upper(%(status_code)s)")
+            params["status_code"] = status_code.strip().upper()
+        if min_duration_ms is not None:
+            having_clauses.append("trace_duration_ms >= %(min_duration_ms)s")
+            params["min_duration_ms"] = float(min_duration_ms)
+
+        having_sql = f" HAVING {' AND '.join(having_clauses)}" if having_clauses else ""
+        grouped_sql = (
+            "SELECT "
+            "trace_id, "
+            "if(countIf(parent_span_id = '') > 0, "
+            "argMinIf(service_name, start_time, parent_span_id = ''), "
+            "argMin(service_name, start_time)) AS root_service, "
+            "if(countIf(parent_span_id = '') > 0, "
+            "argMinIf(span_name, start_time, parent_span_id = ''), "
+            "argMin(span_name, start_time)) AS root_span_name, "
+            "min(start_time) AS trace_start, "
+            "greatest("
+            "toFloat64(toUnixTimestamp64Nano(max(end_time)) "
+            "- toUnixTimestamp64Nano(min(start_time))) / 1000000.0, "
+            "toFloat64(max(duration_ns)) / 1000000.0"
+            ") AS trace_duration_ms, "
+            "count() AS span_count, "
+            "countIf(upper(status_code) = 'ERROR') AS error_count, "
+            "if(countIf(upper(status_code) = 'ERROR') > 0, 'ERROR', "
+            "if(countIf(upper(status_code) = 'OK') > 0, 'OK', 'UNSET')) AS trace_status "
+            "FROM otel_traces "
+            "WHERE tenant_id = %(tenant_id)s AND start_time >= %(since)s "
+            "GROUP BY trace_id"
+            f"{having_sql}"
+        )
+        list_sql = (
+            f"{grouped_sql} ORDER BY trace_start DESC, trace_id ASC "
+            "LIMIT %(limit)s OFFSET %(offset)s"
+        )
+        count_sql = f"SELECT count() FROM ({grouped_sql})"
+        return await self._run_bounded(self._list_traces_sync, list_sql, count_sql, params)
+
+    def _get_trace_spans_sync(
+        self,
+        sql: str,
+        params: dict[str, Any],
+    ) -> list[TraceSpan]:
+        client = self._get_client()
+        result = client.query(sql, parameters=params)
+        spans: list[TraceSpan] = []
+        for (
+            trace_id,
+            span_id,
+            parent_span_id,
+            service_name,
+            span_name,
+            span_kind,
+            start_time,
+            end_time,
+            duration_ns,
+            status_code,
+            status_message,
+            resource_attrs,
+            span_attrs,
+            events_json,
+        ) in result.result_rows:
+            if isinstance(start_time, datetime):
+                start_time = self._ensure_utc(start_time)
+            if isinstance(end_time, datetime):
+                end_time = self._ensure_utc(end_time)
+            dur_ns = int(duration_ns or 0)
+            spans.append(
+                TraceSpan(
+                    trace_id=str(trace_id),
+                    span_id=str(span_id),
+                    parent_span_id=str(parent_span_id or ""),
+                    service_name=str(service_name),
+                    span_name=str(span_name),
+                    span_kind=str(span_kind),
+                    start_time=start_time,
+                    end_time=end_time,
+                    duration_ns=dur_ns,
+                    duration_ms=round(dur_ns / 1_000_000.0, 3),
+                    status_code=str(status_code),
+                    status_message=str(status_message or ""),
+                    resource_attrs=(
+                        {str(k): str(v) for k, v in resource_attrs.items()}
+                        if isinstance(resource_attrs, dict)
+                        else {}
+                    ),
+                    span_attrs=(
+                        {str(k): str(v) for k, v in span_attrs.items()}
+                        if isinstance(span_attrs, dict)
+                        else {}
+                    ),
+                    events_json=str(events_json or "[]"),
+                )
+            )
+        return spans
+
+    async def get_trace_spans(
+        self,
+        tenant_id: UUID,
+        trace_id: str,
+    ) -> list[TraceSpan]:
+        sql = (
+            "SELECT trace_id, span_id, parent_span_id, service_name, span_name, "
+            "span_kind, start_time, end_time, duration_ns, status_code, status_message, "
+            "resource_attrs, span_attrs, events_json "
+            "FROM otel_traces "
+            "WHERE tenant_id = %(tenant_id)s AND trace_id = %(trace_id)s "
+            "ORDER BY start_time ASC, span_id ASC "
+            "LIMIT 2000"
+        )
+        params: dict[str, Any] = {
+            "tenant_id": str(tenant_id),
+            "trace_id": trace_id,
+        }
+        return await self._run_bounded(self._get_trace_spans_sync, sql, params)
 
 
 def get_telemetry_storage(

@@ -634,7 +634,7 @@ def test_ssrf_and_allow_private_defaults() -> None:
 def test_credential_pointer_hygiene_and_audit_redaction() -> None:
     assert validate_secret_ref("") == ""
     assert validate_secret_ref("prod/clickhouse") == "prod/clickhouse"
-    assert validate_secret_ref("env:HUMMINGBIRD_CH_PASSWORD") == "env:HUMMINGBIRD_CH_PASSWORD"
+    assert validate_secret_ref("env:ZENVORA_CH_PASSWORD") == "env:ZENVORA_CH_PASSWORD"
 
     for bad in (
         "../etc/passwd",
@@ -657,7 +657,7 @@ def test_credential_pointer_hygiene_and_audit_redaction() -> None:
         json={
             "kind": "postgres",
             "name": "pg-bad",
-            "endpoint_url": "postgresql://admin:hunter2@10.0.0.5:5432/hummingbird",
+            "endpoint_url": "postgresql://admin:hunter2@10.0.0.5:5432/zenvora",
             "allow_private": True,
         },
     )
@@ -827,7 +827,7 @@ def test_live_source_probes_http_valkey_and_unreachable() -> None:
                 json={
                     "kind": "postgres",
                     "name": "pg-pinned",
-                    "endpoint_url": "postgresql://pg.internal:5432/hummingbird",
+                    "endpoint_url": "postgresql://pg.internal:5432/zenvora",
                     "tls_mode": "require",
                     "allow_private": True,
                 },
@@ -853,7 +853,7 @@ def test_live_source_probes_http_valkey_and_unreachable() -> None:
             assert captured_kwargs["host"] == "pg.internal"
             assert captured_kwargs["hostaddr"] == "10.20.30.40"
             assert captured_kwargs["port"] == 5432
-            assert captured_kwargs["dbname"] == "hummingbird"
+            assert captured_kwargs["dbname"] == "zenvora"
             assert captured_kwargs["connect_timeout"] == 3
     finally:
         http_srv.shutdown()
@@ -1111,7 +1111,7 @@ def test_concurrent_overview_clickhouse_degraded() -> None:
         ch_port=1,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
     live_store = PostgresClickHouseOverviewStore(settings)
@@ -1201,7 +1201,7 @@ def test_connector_sync_and_ai_engine_crud() -> None:
                 "provider": "vllm",
                 "endpoint_url": "https://vllm.example.com",
                 "model_name": "llama3-70b",
-                "secret_ref": "env:HUMMINGBIRD_AI_KEY",
+                "secret_ref": "env:ZENVORA_AI_KEY",
             },
         )
         assert ai_resp.status_code == 200
@@ -1445,21 +1445,21 @@ def test_secret_ref_rotation_and_listing() -> None:
         json={
             "resource_type": "connector",
             "resource_id": cid,
-            "new_secret_ref": "env:HUMMINGBIRD_DT_TOKEN_V2",
+            "new_secret_ref": "env:ZENVORA_DT_TOKEN_V2",
         },
     )
     assert rotate_resp.status_code == 200
     assert rotate_resp.json()["has_secret"] is True
-    assert rotate_resp.json()["secret_ref"] == "env:HUMMINGBIRD_DT_TOKEN_V2"
+    assert rotate_resp.json()["secret_ref"] == "env:ZENVORA_DT_TOKEN_V2"
 
     refs_resp = client.get("/api/v1/connections/secrets/refs", headers=headers)
     assert refs_resp.status_code == 200
-    assert refs_resp.json()["refs"] == ["env:HUMMINGBIRD_DT_TOKEN_V2"]
+    assert refs_resp.json()["refs"] == ["env:ZENVORA_DT_TOKEN_V2"]
 
     rotate_events = [e for e in audit.events if e[2] == "connection.secret.rotate"]
     assert len(rotate_events) == 1
     assert rotate_events[0][5] == {"old_ref_set": True, "new_ref_set": True}
-    assert "HUMMINGBIRD_DT_TOKEN_V2" not in str(rotate_events[0])
+    assert "ZENVORA_DT_TOKEN_V2" not in str(rotate_events[0])
 
 
 def test_retention_policy_rbac_and_persistence() -> None:

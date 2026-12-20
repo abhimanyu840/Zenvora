@@ -1,7 +1,7 @@
 [project]
-name = "hummingbird-api"
+name = "zenvora-api"
 version = "0.1.0"
-description = "Hummingbird FastAPI control plane"
+description = "Zenvora FastAPI control plane"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

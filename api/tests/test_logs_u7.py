@@ -315,7 +315,7 @@ def _make_client(
         ch_port=8123,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
     app = create_app(cfg)

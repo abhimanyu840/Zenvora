@@ -1,4 +1,4 @@
-"""SEC-10a: Verify hand-rolled SAML is disabled by default behind HUMMINGBIRD_SAML_ENABLED."""
+"""SEC-10a: Verify hand-rolled SAML is disabled by default behind ZENVORA_SAML_ENABLED."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from app.main import app
 
 
 def test_saml_disabled_by_default_in_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HUMMINGBIRD_SAML_ENABLED", raising=False)
+    monkeypatch.delenv("ZENVORA_SAML_ENABLED", raising=False)
     assert get_settings().saml_enabled is False
 
 
 def test_saml_exchange_returns_503_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HUMMINGBIRD_SAML_ENABLED", raising=False)
+    monkeypatch.delenv("ZENVORA_SAML_ENABLED", raising=False)
     app.dependency_overrides[get_saml_verifier] = lambda: object()
     try:
         client = TestClient(app)
@@ -31,7 +31,7 @@ def test_saml_exchange_returns_503_when_disabled(monkeypatch: pytest.MonkeyPatch
 
 
 def test_saml_header_rejected_with_503_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HUMMINGBIRD_SAML_ENABLED", raising=False)
+    monkeypatch.delenv("ZENVORA_SAML_ENABLED", raising=False)
     app.dependency_overrides[get_saml_verifier] = lambda: object()
     try:
         client = TestClient(app)
@@ -46,7 +46,7 @@ def test_saml_header_rejected_with_503_when_disabled(monkeypatch: pytest.MonkeyP
 
 
 def test_saml_provider_upsert_rejected_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HUMMINGBIRD_SAML_ENABLED", raising=False)
+    monkeypatch.delenv("ZENVORA_SAML_ENABLED", raising=False)
     app.dependency_overrides[get_current_tenant] = lambda: AuthContext(
         tenant_id="00000000-0000-0000-0000-000000000001",
         actor_id="admin",
@@ -61,7 +61,7 @@ def test_saml_provider_upsert_rejected_when_disabled(monkeypatch: pytest.MonkeyP
                 "protocol": "saml",
                 "name": "okta-saml",
                 "issuer": "https://idp.example.com",
-                "audience": "hummingbird",
+                "audience": "zenvora",
             },
         )
         assert resp.status_code == 503

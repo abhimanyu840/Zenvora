@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import secrets
 import socket
 import ssl
@@ -23,6 +22,7 @@ from app.audit import AuditLogger, get_audit_logger
 from app.auth import AuthContext, hash_bearer_token
 from app.config import Settings, get_settings
 from app.rbac import require_role
+from app.secrets import validate_secret_ref
 from app.ssrf import (
     SSRFValidationError,
     ensure_no_url_userinfo,
@@ -49,62 +49,8 @@ ConnectorKind = Literal[
     "otlp",
 ]
 OsTarget = Literal["linux_amd64", "linux_arm64", "windows_amd64"]
+RolloutRing = Literal["canary", "stable", "pinned"]
 AiProvider = Literal["vllm", "ollama", "template"]
-
-_ENV_SECRET_REF_RE = re.compile(r"^env:HUMMINGBIRD_[A-Z0-9_]+$")
-_VAULT_KEY_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+(#[A-Za-z0-9._-]+)?$")
-_JWT_LIKE_RE = re.compile(r"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
-
-
-def validate_secret_ref(raw_value: str) -> str:
-    """Validate pointer-only secret_ref (vault://<path>, <mount>/<key>, or env:HUMMINGBIRD_*)."""
-    if raw_value is None:
-        return ""
-    val = raw_value.strip()
-    if val == "":
-        return ""
-    if len(val) > 256:
-        raise ValueError("secret_ref must be at most 256 characters")
-    if any(ch.isspace() for ch in val):
-        raise ValueError("secret_ref must not contain whitespace")
-    if "\\" in val or "@" in val:
-        raise ValueError(
-            "secret_ref must be a Vault/env pointer, not a URL or path with backslashes"
-        )
-
-    lowered = val.lower()
-    if (
-        "-----begin" in lowered
-        or lowered.startswith(("bearer ", "sk-", "ghp_", "akia"))
-        or "password=" in lowered
-        or "secret=" in lowered
-        or "api_key=" in lowered
-        or _JWT_LIKE_RE.match(val)
-    ):
-        raise ValueError("secret_ref must be a Vault/env pointer, not an inline secret")
-
-    if val.startswith("env:"):
-        if not _ENV_SECRET_REF_RE.match(val):
-            raise ValueError("env secret_ref must match env:HUMMINGBIRD_[A-Z0-9_]+")
-        return val
-
-    vault_path = val
-    if "://" in val:
-        if not val.startswith("vault://"):
-            raise ValueError("secret_ref URL scheme must be vault://")
-        vault_path = val[len("vault://") :]
-
-    if vault_path.startswith("/") or vault_path.endswith("/"):
-        raise ValueError("Vault secret_ref must not have leading/trailing '/'")
-
-    segments = vault_path.split("/")
-    if len(segments) < 2:
-        raise ValueError("Vault secret_ref must be a path like vault://kv/<path> or <mount>/<key>")
-    for seg in segments:
-        if seg in ("", ".", "..") or not _VAULT_KEY_SEGMENT_RE.match(seg):
-            raise ValueError("Vault secret_ref contains invalid or traversal path segment")
-    return val
-
 
 def _allowed_schemes_for_source_kind(kind: DataSourceKind) -> tuple[str, ...]:
     if kind == "postgres":
@@ -266,6 +212,17 @@ class EnrollmentTokenCreateRequest(BaseModel):
 
 class AgentUpdateRequest(BaseModel):
     target_version: str = Field(min_length=1, max_length=64)
+
+
+class AgentRingUpdateRequest(BaseModel):
+    rollout_ring: RolloutRing
+
+
+class AgentRolloutPolicyUpsert(BaseModel):
+    canary_version: str | None = Field(default=None, max_length=64)
+    stable_version: str | None = Field(default=None, max_length=64)
+    auto_promote_enabled: bool = False
+    health_window_secs: int = Field(default=300, ge=30, le=86400)
 
 
 class AgentEnrollRequest(BaseModel):
@@ -445,6 +402,25 @@ class ConnectionsStore(Protocol):
         target_version: str,
         actor_id: UUID | None,
     ) -> dict[str, Any] | None: ...
+    async def set_agent_rollout_ring(
+        self,
+        tenant_id: UUID,
+        host_id: str,
+        rollout_ring: RolloutRing,
+        actor_id: UUID | None,
+    ) -> dict[str, Any] | None: ...
+    async def get_rollout_policy(self, tenant_id: UUID) -> dict[str, Any]: ...
+    async def upsert_rollout_policy(
+        self,
+        tenant_id: UUID,
+        body: AgentRolloutPolicyUpsert,
+        actor_id: UUID | None,
+    ) -> dict[str, Any]: ...
+    async def promote_canary_rollout(
+        self,
+        tenant_id: UUID,
+        actor_id: UUID | None,
+    ) -> dict[str, Any]: ...
 
     async def get_ai_engine(self, tenant_id: UUID) -> dict[str, Any]: ...
     async def upsert_ai_engine(
@@ -955,7 +931,8 @@ class PostgresConnectionsStore:
                 """
                 SELECT t.bound_host_id, t.os_target, t.used_at, t.id,
                        e.name, e.attributes, e.last_seen_at,
-                       t.desired_agent_version, t.update_status, t.update_requested_at
+                       t.desired_agent_version, t.update_status, t.update_requested_at,
+                       t.rollout_ring
                 FROM agent_enrollment_tokens AS t
                 LEFT JOIN entities AS e
                   ON e.tenant_id = t.tenant_id
@@ -982,6 +959,7 @@ class PostgresConnectionsStore:
                         "update_status": str(r[8] or "up_to_date"),
                         "update_requested_at": _format_ts(r[9]),
                         "config_state": str(attrs.get("config_state", "synced")),
+                        "rollout_ring": str(r[10] or "stable"),
                     }
                 )
             return agents
@@ -1038,7 +1016,204 @@ class PostgresConnectionsStore:
 
         return await self._exec(tenant_id, _q)
 
-    async def get_ai_engine(self, tenant_id: UUID) -> dict[str, Any]:
+    # [HUMAN REVIEW] Agent rollout ring mutation under tenant RLS (AGENTS.md security gate)
+    async def set_agent_rollout_ring(
+        self,
+        tenant_id: UUID,
+        host_id: str,
+        rollout_ring: RolloutRing,
+        actor_id: UUID | None,
+    ) -> dict[str, Any] | None:
+        del actor_id
+
+        def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any] | None:
+            cur.execute(
+                """
+                UPDATE agent_enrollment_tokens
+                SET rollout_ring = %s
+                WHERE bound_host_id = %s
+                  AND used_at IS NOT NULL
+                  AND revoked_at IS NULL
+                RETURNING id, bound_host_id, rollout_ring
+                """,
+                (rollout_ring, host_id),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+
+            cur.execute(
+                """
+                UPDATE entities
+                SET attributes = COALESCE(attributes, '{}'::jsonb) || jsonb_build_object(
+                    'rollout_ring', %s::text
+                )
+                WHERE entity_type = 'host'
+                  AND external_id = %s
+                """,
+                (rollout_ring, host_id),
+            )
+            return {
+                "token_id": str(row[0]),
+                "host_id": str(row[1]),
+                "rollout_ring": str(row[2]),
+            }
+
+        return await self._exec(tenant_id, _q)
+
+    async def get_rollout_policy(self, tenant_id: UUID) -> dict[str, Any]:
+        def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any]:
+            cur.execute(
+                """
+                SELECT tenant_id, canary_version, stable_version,
+                       auto_promote_enabled, health_window_secs, updated_by, updated_at
+                FROM agent_rollout_policies
+                LIMIT 1
+                """
+            )
+            r = cur.fetchone()
+            if r is None:
+                return {
+                    "tenant_id": str(tenant_id),
+                    "canary_version": None,
+                    "stable_version": None,
+                    "auto_promote_enabled": False,
+                    "health_window_secs": 300,
+                    "updated_by": None,
+                    "updated_at": None,
+                }
+            return {
+                "tenant_id": str(r[0]),
+                "canary_version": r[1],
+                "stable_version": r[2],
+                "auto_promote_enabled": bool(r[3]),
+                "health_window_secs": int(r[4]),
+                "updated_by": str(r[5]) if r[5] else None,
+                "updated_at": _format_ts(r[6]),
+            }
+
+        return await self._exec(tenant_id, _q)
+
+    # [HUMAN REVIEW] Tenant rollout policy upsert under FORCE RLS (AGENTS.md security gate)
+    async def upsert_rollout_policy(
+        self,
+        tenant_id: UUID,
+        body: AgentRolloutPolicyUpsert,
+        actor_id: UUID | None,
+    ) -> dict[str, Any]:
+        def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any]:
+            cur.execute(
+                """
+                INSERT INTO agent_rollout_policies (
+                    tenant_id, canary_version, stable_version,
+                    auto_promote_enabled, health_window_secs, updated_by, updated_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, now())
+                ON CONFLICT (tenant_id) DO UPDATE SET
+                    canary_version = EXCLUDED.canary_version,
+                    stable_version = EXCLUDED.stable_version,
+                    auto_promote_enabled = EXCLUDED.auto_promote_enabled,
+                    health_window_secs = EXCLUDED.health_window_secs,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = now()
+                RETURNING tenant_id, canary_version, stable_version,
+                          auto_promote_enabled, health_window_secs, updated_by, updated_at
+                """,
+                (
+                    str(tenant_id),
+                    body.canary_version,
+                    body.stable_version,
+                    body.auto_promote_enabled,
+                    body.health_window_secs,
+                    str(actor_id) if actor_id else None,
+                ),
+            )
+            r = cur.fetchone()
+            assert r is not None
+            return {
+                "tenant_id": str(r[0]),
+                "canary_version": r[1],
+                "stable_version": r[2],
+                "auto_promote_enabled": bool(r[3]),
+                "health_window_secs": int(r[4]),
+                "updated_by": str(r[5]) if r[5] else None,
+                "updated_at": _format_ts(r[6]),
+            }
+
+        return await self._exec(tenant_id, _q)
+
+    # [HUMAN REVIEW] Canary-to-stable fleet promotion under FORCE RLS (AGENTS.md security gate)
+    async def promote_canary_rollout(
+        self,
+        tenant_id: UUID,
+        actor_id: UUID | None,
+    ) -> dict[str, Any]:
+        def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any]:
+            cur.execute(
+                """
+                SELECT canary_version
+                FROM agent_rollout_policies
+                LIMIT 1
+                """
+            )
+            policy_row = cur.fetchone()
+            canary_version = str(policy_row[0]).strip() if policy_row and policy_row[0] else ""
+            if not canary_version:
+                return {
+                    "promoted": False,
+                    "reason": "no_canary_version",
+                    "stable_version": None,
+                    "updated_agents": 0,
+                    "host_ids": [],
+                }
+
+            cur.execute(
+                """
+                UPDATE agent_rollout_policies
+                SET stable_version = %s,
+                    updated_by = %s,
+                    updated_at = now()
+                WHERE tenant_id = %s
+                """,
+                (canary_version, str(actor_id) if actor_id else None, str(tenant_id)),
+            )
+            cur.execute(
+                """
+                UPDATE agent_enrollment_tokens
+                SET desired_agent_version = %s,
+                    update_status = 'pending',
+                    update_requested_at = now(),
+                    update_requested_by = %s
+                WHERE used_at IS NOT NULL
+                  AND revoked_at IS NULL
+                  AND rollout_ring != 'pinned'
+                RETURNING bound_host_id
+                """,
+                (canary_version, str(actor_id) if actor_id else None),
+            )
+            updated_hosts = [str(r[0]) for r in cur.fetchall() if r[0]]
+            if updated_hosts:
+                cur.execute(
+                    """
+                    UPDATE entities
+                    SET attributes = COALESCE(attributes, '{}'::jsonb) || jsonb_build_object(
+                        'desired_agent_version', %s::text,
+                        'update_status', 'pending'
+                    )
+                    WHERE entity_type = 'host'
+                      AND external_id = ANY(%s)
+                    """,
+                    (canary_version, updated_hosts),
+                )
+            return {
+                "promoted": True,
+                "stable_version": canary_version,
+                "canary_version": canary_version,
+                "updated_agents": len(updated_hosts),
+                "host_ids": updated_hosts,
+            }
+
+        return await self._exec(tenant_id, _q)
         def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any]:
             cur.execute(
                 """
@@ -1347,7 +1522,7 @@ def _probe_postgres_sync(
             host=hostname,
             hostaddr=pinned_ip,
             port=port,
-            dbname=dbname or "hummingbird",
+            dbname=dbname or "zenvora",
             sslmode=sslmode,
             connect_timeout=max(1, int(timeout_sec)),
         ) as conn:
@@ -1470,7 +1645,7 @@ async def probe_data_source(
             )
         elif kind == "postgres":
             parsed = urlparse(endpoint_url)
-            dbname = parsed.path.lstrip("/") or "hummingbird"
+            dbname = parsed.path.lstrip("/") or "zenvora"
             probe_status, err = await _probe_postgres_pinned(
                 pinned.pinned_ip,
                 pinned.port,
@@ -1596,7 +1771,7 @@ async def probe_connector_endpoint(
 
 def build_install_commands(gateway_url: str, raw_token: str) -> dict[str, str]:
     """Build single-use OS install commands with gateway mTLS and CA pin placeholders."""
-    gw = (gateway_url or "https://gateway.hummingbird.local:9443").rstrip("/")
+    gw = (gateway_url or "https://gateway.zenvora.local:9443").rstrip("/")
     return {
         "linux_amd64": (
             f"curl -fsSL {gw}/install.sh | sudo sh -s -- "
@@ -2156,6 +2331,97 @@ async def request_agent_update(
         {"target_version": body.target_version},
     )
     return updated
+
+
+# [HUMAN REVIEW] Admin-gated agent rollout ring assignment (AGENTS.md security gate)
+@router.patch("/agents/{host_id}/ring")
+async def update_agent_rollout_ring(
+    host_id: str,
+    body: AgentRingUpdateRequest,
+    auth: AuthContext = Depends(require_role("admin")),  # noqa: B008
+    store: ConnectionsStore = Depends(get_connections_store),  # noqa: B008
+    audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
+) -> dict[str, Any]:
+    updated = await store.set_agent_rollout_ring(
+        auth.tenant_id,
+        host_id,
+        body.rollout_ring,
+        auth.actor_id,
+    )
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Enrolled agent not found",
+        )
+    await audit.log(
+        auth.tenant_id,
+        auth.actor_id,
+        "agent.ring.update",
+        "agent",
+        host_id,
+        {"rollout_ring": body.rollout_ring},
+    )
+    return updated
+
+
+@router.get("/agents/rollout-policy")
+async def get_agent_rollout_policy(
+    auth: AuthContext = Depends(require_role("viewer", "operator", "admin", "auditor")),  # noqa: B008
+    store: ConnectionsStore = Depends(get_connections_store),  # noqa: B008
+) -> dict[str, Any]:
+    return await store.get_rollout_policy(auth.tenant_id)
+
+
+# [HUMAN REVIEW] Admin-gated agent rollout policy upsert (AGENTS.md security gate)
+@router.put("/agents/rollout-policy")
+async def upsert_agent_rollout_policy(
+    body: AgentRolloutPolicyUpsert,
+    auth: AuthContext = Depends(require_role("admin")),  # noqa: B008
+    store: ConnectionsStore = Depends(get_connections_store),  # noqa: B008
+    audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
+) -> dict[str, Any]:
+    policy = await store.upsert_rollout_policy(auth.tenant_id, body, auth.actor_id)
+    await audit.log(
+        auth.tenant_id,
+        auth.actor_id,
+        "agent.rollout_policy.upsert",
+        "agent_rollout_policy",
+        str(auth.tenant_id),
+        {
+            "canary_version": body.canary_version,
+            "stable_version": body.stable_version,
+            "auto_promote_enabled": body.auto_promote_enabled,
+            "health_window_secs": body.health_window_secs,
+        },
+    )
+    return policy
+
+
+# [HUMAN REVIEW] Admin-gated canary-to-stable rollout promotion (AGENTS.md security gate)
+@router.post("/agents/rollout-promote")
+async def promote_agent_canary_rollout(
+    auth: AuthContext = Depends(require_role("admin")),  # noqa: B008
+    store: ConnectionsStore = Depends(get_connections_store),  # noqa: B008
+    audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
+) -> dict[str, Any]:
+    result = await store.promote_canary_rollout(auth.tenant_id, auth.actor_id)
+    if not result.get("promoted"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No canary_version configured in rollout policy",
+        )
+    await audit.log(
+        auth.tenant_id,
+        auth.actor_id,
+        "agent.rollout.promote",
+        "agent_rollout_policy",
+        str(auth.tenant_id),
+        {
+            "stable_version": result["stable_version"],
+            "updated_agents": result["updated_agents"],
+        },
+    )
+    return result
 
 
 @router.get("/ai-engine")

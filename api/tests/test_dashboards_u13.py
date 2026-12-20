@@ -483,7 +483,7 @@ class InMemoryDashboardsStore:
         return self.snapshots.get(
             tenant_id,
             TenantTelemetrySnapshot(
-                workspace_name="Hummingbird",
+                workspace_name="Zenvora",
                 hosts=[],
                 incidents=[],
                 alert_rules_total=0,
@@ -1365,13 +1365,13 @@ def test_migration_00015_rls_and_security_definer_invariants() -> None:
         assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY;" in sql
         assert f"CREATE POLICY tenant_isolation ON {table}" in sql
         assert table in sql.split("GRANT SELECT, INSERT, UPDATE, DELETE ON")[1].split(
-            "TO hummingbird_app"
+            "TO zenvora_app"
         )[0]
 
     assert "CREATE OR REPLACE FUNCTION resolve_kiosk_token(p_token_hash TEXT)" in sql
     assert "SECURITY DEFINER" in sql
     assert "SET search_path = public" in sql
-    assert "GRANT EXECUTE ON FUNCTION resolve_kiosk_token(TEXT) TO hummingbird_app;" in sql
+    assert "GRANT EXECUTE ON FUNCTION resolve_kiosk_token(TEXT) TO zenvora_app;" in sql
 
 
 # ---------------------------------------------------------------------------

@@ -46,6 +46,8 @@ class AuthContext:
     role: str = "admin"
     actor_id: UUID | None = None
     auth_method: str = "api_token"
+    teams: tuple[str, ...] = ()
+    team_permissions: frozenset[str] = frozenset()
 
 
 class TokenVerifier(Protocol):

@@ -14,15 +14,38 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, Field
 
-logger = logging.getLogger("hummingbird.connectors.manageengine")
+from connectors.manifests.errors import (
+    RETRYABLE_ERROR_CLASSES,
+    ClassifiedConnectorError,
+    ConnectorErrorClass,
+    classify_http_status,
+)
+
+logger = logging.getLogger("zenvora.connectors.manageengine")
 
 
 class OpManagerSSRFError(ValueError):
     """Raised when an OpManager base URL fails SSRF validation."""
 
 
-class OpManagerClientError(RuntimeError):
-    """Raised when OpManager REST API requests fail after retries."""
+class OpManagerClientError(ClassifiedConnectorError):
+    """Raised when OpManager REST API requests fail."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_class: ConnectorErrorClass = "transient",
+        status_code: int | None = None,
+        capability: str | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            error_class=error_class,
+            status_code=status_code,
+            source_type="manageengine",
+            capability=capability,
+        )
 
 
 def _validate_base_url(url: str, *, allow_private: bool) -> str:
@@ -161,28 +184,17 @@ class OpManagerClient:
             raise RuntimeError("OpManagerClient must be used as an async context manager")
 
         for attempt in range(self.config.max_retries + 1):
-            response = await self._client.get(path, params=params)
-            if response.status_code == 429:
+            try:
+                response = await self._client.get(path, params=params)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt >= self.config.max_retries:
                     raise OpManagerClientError(
-                        f"OpManager rate limit exceeded after {self.config.max_retries} retries"
-                    )
-                delay = self._compute_retry_delay(response, attempt)
-                logger.warning(
-                    "OpManager HTTP 429 on %s; retrying in %.2fs (attempt %d/%d)",
-                    path,
-                    delay,
-                    attempt + 1,
-                    self.config.max_retries,
-                )
-                await self._sleep(delay)
-                continue
-
-            if response.status_code >= 500 and attempt < self.config.max_retries:
+                        f"OpManager transport error on {path}: {exc}",
+                        error_class="transient",
+                    ) from exc
                 delay = min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
                 logger.warning(
-                    "OpManager HTTP %d on %s; retrying in %.2fs",
-                    response.status_code,
+                    "OpManager transport error on %s; retrying in %.2fs",
                     path,
                     delay,
                 )
@@ -190,9 +202,35 @@ class OpManagerClient:
                 continue
 
             if response.status_code >= 400:
-                raise OpManagerClientError(
-                    f"OpManager HTTP {response.status_code} on {path}"
+                error_class = classify_http_status(response.status_code)
+                if error_class not in RETRYABLE_ERROR_CLASSES:
+                    raise OpManagerClientError(
+                        f"OpManager HTTP {response.status_code} on {path}",
+                        error_class=error_class,
+                        status_code=response.status_code,
+                    )
+                if attempt >= self.config.max_retries:
+                    raise OpManagerClientError(
+                        f"OpManager HTTP {response.status_code} on {path} "
+                        f"after {self.config.max_retries} retries",
+                        error_class=error_class,
+                        status_code=response.status_code,
+                    )
+                delay = (
+                    self._compute_retry_delay(response, attempt)
+                    if response.status_code == 429
+                    else min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
                 )
+                logger.warning(
+                    "OpManager HTTP %d on %s; retrying in %.2fs (attempt %d/%d)",
+                    response.status_code,
+                    path,
+                    delay,
+                    attempt + 1,
+                    self.config.max_retries,
+                )
+                await self._sleep(delay)
+                continue
 
             return response.json()
 
@@ -217,13 +255,21 @@ class OpManagerClient:
 
             raw_items = payload.get("rows")
             if raw_items is None:
-                raw_items = payload.get("alarms") or payload.get("interfaces") or []
+                raw_items = payload.get("deviceList")
+            if raw_items is None:
+                raw_items = payload.get("alarms")
+            if raw_items is None:
+                raw_items = payload.get("interfaces")
+            if raw_items is None:
+                raw_items = []
             if not isinstance(raw_items, list):
                 raise OpManagerClientError("Unexpected OpManager response: rows is not a list")
 
             chunk = [item for item in raw_items if isinstance(item, dict)]
             rows.extend(chunk)
             total = payload.get("total")
+            if total is None:
+                total = payload.get("totalCount")
             if isinstance(total, int) and len(rows) >= total:
                 break
             if len(chunk) < self.config.page_size:

@@ -1,1 +1,1 @@
-"""Hummingbird FastAPI control plane package."""
+"""Zenvora FastAPI control plane package."""

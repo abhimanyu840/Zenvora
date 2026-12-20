@@ -12,6 +12,7 @@ import httpx
 import pytest
 from connectors.servicenow.client import (
     ServiceNowClient,
+    ServiceNowClientError,
     ServiceNowConfig,
     ServiceNowSSRFError,
 )
@@ -54,8 +55,9 @@ async def test_client_pagination_and_watermark() -> None:
     assert seen_queries[0]["sysparm_limit"] == ["2"]
     assert seen_queries[0]["sysparm_offset"] == ["0"]
     assert seen_queries[0]["sysparm_query"] == [
-        "sys_updated_on>=2026-12-05 09:00:00^ORDERBYsys_updated_on"
+        "sys_updated_on>=2026-12-05 09:00:00^ORDERBYsys_updated_on^ORDERBYsys_id"
     ]
+    assert seen_queries[0]["sysparm_exclude_reference_link"] == ["true"]
     assert seen_queries[1]["sysparm_offset"] == ["2"]
 
 
@@ -112,7 +114,7 @@ async def test_client_ssrf_and_no_secret_logging(caplog: pytest.LogCaptureFixtur
         async with ServiceNowClient(cfg_blocked) as client:
             await client.fetch_cis()
 
-    with caplog.at_level(logging.DEBUG, logger="hummingbird.connectors.servicenow"):
+    with caplog.at_level(logging.DEBUG, logger="zenvora.connectors.servicenow"):
         cfg_ok = ServiceNowConfig(
             instance_url="http://127.0.0.1:8080",
             bearer_token="super-secret-bearer-value",
@@ -380,3 +382,86 @@ def test_ingest_servicenow_webhook_under_rls() -> None:
     assert summary.cis_created_or_updated == 1
     assert summary.relationships_upserted == 1
     assert conn.entities[host_id]["attributes"]["cmdb_sys_id"] == "sn-wh-1"
+
+
+@pytest.mark.anyio
+async def test_client_pdi_hibernation_html_200_and_503() -> None:
+    attempts = 0
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    def handler_503_then_ok(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(
+                503,
+                headers={"Content-Type": "text/html"},
+                text="<html><body>Instance hibernating</body></html>",
+            )
+        return httpx.Response(200, json={"result": [{"sys_id": "ci-1", "name": "web-01"}]})
+
+    cfg = ServiceNowConfig(
+        instance_url="http://127.0.0.1:9999",
+        allow_private=True,
+        max_retries=2,
+    )
+    async with ServiceNowClient(
+        cfg, transport=httpx.MockTransport(handler_503_then_ok), sleep_fn=fake_sleep
+    ) as client:
+        cis = await client.fetch_cis()
+
+    assert attempts == 2
+    assert len(sleeps) == 1
+    assert len(cis) == 1
+
+    def handler_200_html(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/html"},
+            text="<html><body>Waking up instance...</body></html>",
+        )
+
+    async with ServiceNowClient(
+        cfg, transport=httpx.MockTransport(handler_200_html), sleep_fn=fake_sleep
+    ) as client:
+        with pytest.raises(ServiceNowClientError) as exc_info:
+            await client.fetch_cis()
+
+    assert exc_info.value.error_class == "transient"
+    assert exc_info.value.status_code == 200
+
+
+@pytest.mark.anyio
+async def test_client_oauth2_token_fetch_and_401_refresh() -> None:
+    token_calls = 0
+    api_calls = 0
+    seen_auth_headers: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal token_calls, api_calls
+        if request.url.path.endswith("/oauth_token.do"):
+            token_calls += 1
+            return httpx.Response(200, json={"access_token": f"tok-{token_calls}"})
+        api_calls += 1
+        seen_auth_headers.append(request.headers.get("authorization"))
+        if api_calls == 1:
+            return httpx.Response(401, json={"error": "expired"})
+        return httpx.Response(200, json={"result": [{"sys_id": "ci-9", "name": "app-09"}]})
+
+    cfg = ServiceNowConfig(
+        instance_url="http://127.0.0.1:9999",
+        client_id="sn-client-id",
+        client_secret="sn-super-secret-oauth",
+        allow_private=True,
+    )
+    assert "sn-super-secret-oauth" not in repr(cfg)
+
+    async with ServiceNowClient(cfg, transport=httpx.MockTransport(handler)) as client:
+        cis = await client.fetch_cis()
+
+    assert token_calls == 2
+    assert seen_auth_headers == ["Bearer tok-1", "Bearer tok-2"]
+    assert [row["sys_id"] for row in cis] == ["ci-9"]

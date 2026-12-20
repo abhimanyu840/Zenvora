@@ -2046,7 +2046,7 @@ class PostgresDashboardsStore:
 
     async def gather_telemetry_snapshot(self, tenant_id: UUID) -> TenantTelemetrySnapshot:
         def _op() -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], int, int]:
-            workspace_name = "Hummingbird"
+            workspace_name = "Zenvora"
             hosts: list[dict[str, Any]] = []
             incidents: list[dict[str, Any]] = []
             rules_total = 0

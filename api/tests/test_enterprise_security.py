@@ -47,7 +47,7 @@ LINK_A = uuid4()
 
 def _generate_rsa_key_and_cert() -> tuple[rsa.RSAPrivateKey, str, dict[str, Any]]:
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.hummingbird.local")])
+    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.zenvora.local")])
     now = datetime.now(UTC)
     cert = (
         x509.CertificateBuilder()
@@ -74,7 +74,7 @@ def _build_signed_saml_b64(
     *,
     tenant_id: str,
     role: str = "operator",
-    audience: str = "https://hummingbird.local/sso",
+    audience: str = "https://zenvora.local/sso",
     not_before: datetime | None = None,
     not_on_or_after: datetime | None = None,
     assertion_id: str = "id-assertion-1",
@@ -318,7 +318,7 @@ def test_oidc_rs256_jwt_validation_and_rejections() -> None:
 
     verifier = OidcTokenVerifier(
         issuer="https://idp.example.com",
-        audience="hummingbird-api",
+        audience="zenvora-api",
         jwks_json=jwks,
     )
 
@@ -326,7 +326,7 @@ def test_oidc_rs256_jwt_validation_and_rejections() -> None:
     valid_token = jwt.encode(
         {
             "iss": "https://idp.example.com",
-            "aud": "hummingbird-api",
+            "aud": "zenvora-api",
             "sub": str(ACTOR_A),
             "tenant_id": str(TENANT_A),
             "roles": ["operator"],
@@ -345,7 +345,7 @@ def test_oidc_rs256_jwt_validation_and_rejections() -> None:
     expired_token = jwt.encode(
         {
             "iss": "https://idp.example.com",
-            "aud": "hummingbird-api",
+            "aud": "zenvora-api",
             "tenant_id": str(TENANT_A),
             "exp": int((now - timedelta(minutes=5)).timestamp()),
         },
@@ -373,7 +373,7 @@ def test_oidc_rs256_jwt_validation_and_rejections() -> None:
     wrong_iss = jwt.encode(
         {
             "iss": "https://evil-idp.example.com",
-            "aud": "hummingbird-api",
+            "aud": "zenvora-api",
             "tenant_id": str(TENANT_A),
             "exp": int((now + timedelta(minutes=15)).timestamp()),
         },
@@ -387,7 +387,7 @@ def test_oidc_rs256_jwt_validation_and_rejections() -> None:
     bad_sig = jwt.encode(
         {
             "iss": "https://idp.example.com",
-            "aud": "hummingbird-api",
+            "aud": "zenvora-api",
             "tenant_id": str(TENANT_A),
             "exp": int((now + timedelta(minutes=15)).timestamp()),
         },
@@ -401,7 +401,7 @@ def test_oidc_rs256_jwt_validation_and_rejections() -> None:
     with pytest.raises(OidcValidationError):
         OidcTokenVerifier(
             issuer="https://idp.example.com",
-            audience="hummingbird-api",
+            audience="zenvora-api",
             jwks_url="http://127.0.0.1:9999/jwks.json",
             allow_private_urls=False,
         )
@@ -414,10 +414,10 @@ def test_saml_xmldsig_xxe_xsw_and_tamper_rejection() -> None:
         private_key,
         tenant_id=str(TENANT_A),
         role="auditor",
-        audience="https://hummingbird.local/sso",
+        audience="https://zenvora.local/sso",
     )
     ctx = verify_saml_assertion(
-        valid_b64, cert_pem, expected_audience="https://hummingbird.local/sso"
+        valid_b64, cert_pem, expected_audience="https://zenvora.local/sso"
     )
     assert ctx.tenant_id == TENANT_A
     assert ctx.role == "auditor"
@@ -463,7 +463,7 @@ def test_saml_xmldsig_xxe_xsw_and_tamper_rejection() -> None:
 
 
 def test_rbac_matrix_oidc_saml_and_audit_logging(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HUMMINGBIRD_SAML_ENABLED", "true")
+    monkeypatch.setenv("ZENVORA_SAML_ENABLED", "true")
     private_key, cert_pem, jwks = _generate_rsa_key_and_cert()
     audit_logger = InMemoryAuditLogger()
     enterprise_store = InMemoryEnterpriseStore(audit_logger)
@@ -485,11 +485,11 @@ def test_rbac_matrix_oidc_saml_and_audit_logging(monkeypatch: pytest.MonkeyPatch
 
     oidc_verifier = OidcTokenVerifier(
         issuer="https://idp.example.com",
-        audience="hummingbird-api",
+        audience="zenvora-api",
         jwks_json=jwks,
     )
     saml_verifier = StaticSamlVerifier(
-        cert_pem=cert_pem, expected_audience="https://hummingbird.local/sso"
+        cert_pem=cert_pem, expected_audience="https://zenvora.local/sso"
     )
 
     app = create_app(Settings.from_env())
@@ -573,7 +573,7 @@ def test_rbac_matrix_oidc_saml_and_audit_logging(monkeypatch: pytest.MonkeyPatch
             "protocol": "oidc",
             "name": "corp-oidc",
             "issuer": "https://idp.example.com",
-            "audience": "hummingbird-api",
+            "audience": "zenvora-api",
             "jwks_json": jwks,
         },
     )
@@ -584,7 +584,7 @@ def test_rbac_matrix_oidc_saml_and_audit_logging(monkeypatch: pytest.MonkeyPatch
     oidc_jwt = jwt.encode(
         {
             "iss": "https://idp.example.com",
-            "aud": "hummingbird-api",
+            "aud": "zenvora-api",
             "sub": str(ACTOR_A),
             "tenant_id": str(TENANT_A),
             "roles": "auditor",
@@ -612,7 +612,7 @@ def test_rbac_matrix_oidc_saml_and_audit_logging(monkeypatch: pytest.MonkeyPatch
         private_key,
         tenant_id=str(TENANT_A),
         role="auditor",
-        audience="https://hummingbird.local/sso",
+        audience="https://zenvora.local/sso",
     )
     ex_resp = client.post("/api/v1/sso/saml/exchange", json={"saml_response_b64": saml_b64})
     assert ex_resp.status_code == 200

@@ -7,6 +7,7 @@ import ipaddress
 import logging
 import random
 import socket
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import urlparse
@@ -14,15 +15,38 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, Field
 
-logger = logging.getLogger("hummingbird.connectors.dynatrace")
+from connectors.manifests.errors import (
+    RETRYABLE_ERROR_CLASSES,
+    ClassifiedConnectorError,
+    ConnectorErrorClass,
+    classify_http_status,
+)
+
+logger = logging.getLogger("zenvora.connectors.dynatrace")
 
 
 class DynatraceSSRFError(ValueError):
     """Raised when a Dynatrace base URL fails SSRF validation."""
 
 
-class DynatraceClientError(RuntimeError):
-    """Raised when Dynatrace Environment v2 API requests fail after retries."""
+class DynatraceClientError(ClassifiedConnectorError):
+    """Raised when Dynatrace Environment v2 API requests fail."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_class: ConnectorErrorClass = "transient",
+        status_code: int | None = None,
+        capability: str | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            error_class=error_class,
+            status_code=status_code,
+            source_type="dynatrace",
+            capability=capability,
+        )
 
 
 def _validate_base_url(url: str, *, allow_private: bool) -> str:
@@ -96,7 +120,7 @@ class DynatraceConfig(BaseModel):
     timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
     max_retries: int = Field(default=3, ge=0, le=10)
     max_retry_sleep_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
-    page_size: int = Field(default=200, ge=1, le=500)
+    page_size: int = Field(default=200, ge=1, le=4000)
     max_pages: int = Field(default=100, ge=1, le=1000)
 
 
@@ -125,7 +149,7 @@ class DynatraceClient:
             "Authorization": f"Api-Token {self.config.api_token}",
         }
         self._client = httpx.AsyncClient(
-            base_url=self._base_url,
+            base_url=f"{self._base_url}/",
             headers=headers,
             timeout=self.config.timeout_seconds,
             transport=self._transport,
@@ -148,6 +172,16 @@ class DynatraceClient:
             except ValueError:
                 base_delay = None
         if base_delay is None:
+            rate_limit_reset_raw = response.headers.get("X-RateLimit-Reset")
+            if rate_limit_reset_raw is not None:
+                try:
+                    reset_val = float(rate_limit_reset_raw.strip())
+                    # X-RateLimit-Reset may be epoch microseconds (>1e12) or seconds.
+                    reset_epoch = reset_val / 1_000_000.0 if reset_val > 1e12 else reset_val
+                    base_delay = max(0.0, reset_epoch - time.time())
+                except ValueError:
+                    base_delay = None
+        if base_delay is None:
             base_delay = 0.5 * (2**attempt)
         jitter = random.uniform(0.0, 0.25)
         return min(base_delay + jitter, self.config.max_retry_sleep_seconds)
@@ -161,15 +195,46 @@ class DynatraceClient:
             raise RuntimeError("DynatraceClient must be used as an async context manager")
 
         for attempt in range(self.config.max_retries + 1):
-            response = await self._client.get(path, params=params)
-            if response.status_code == 429:
+            try:
+                response = await self._client.get(path, params=params)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt >= self.config.max_retries:
                     raise DynatraceClientError(
-                        f"Dynatrace rate limit exceeded after {self.config.max_retries} retries"
-                    )
-                delay = self._compute_retry_delay(response, attempt)
+                        f"Dynatrace transport error on {path}: {exc}",
+                        error_class="transient",
+                    ) from exc
+                delay = min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
                 logger.warning(
-                    "Dynatrace HTTP 429 on %s; retrying in %.2fs (attempt %d/%d)",
+                    "Dynatrace transport error on %s; retrying in %.2fs",
+                    path,
+                    delay,
+                )
+                await self._sleep(delay)
+                continue
+
+            if response.status_code >= 400:
+                error_class = classify_http_status(response.status_code)
+                if error_class not in RETRYABLE_ERROR_CLASSES:
+                    raise DynatraceClientError(
+                        f"Dynatrace HTTP {response.status_code} on {path}",
+                        error_class=error_class,
+                        status_code=response.status_code,
+                    )
+                if attempt >= self.config.max_retries:
+                    raise DynatraceClientError(
+                        f"Dynatrace HTTP {response.status_code} on {path} "
+                        f"after {self.config.max_retries} retries",
+                        error_class=error_class,
+                        status_code=response.status_code,
+                    )
+                delay = (
+                    self._compute_retry_delay(response, attempt)
+                    if response.status_code == 429
+                    else min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
+                )
+                logger.warning(
+                    "Dynatrace HTTP %d on %s; retrying in %.2fs (attempt %d/%d)",
+                    response.status_code,
                     path,
                     delay,
                     attempt + 1,
@@ -178,25 +243,12 @@ class DynatraceClient:
                 await self._sleep(delay)
                 continue
 
-            if response.status_code >= 500 and attempt < self.config.max_retries:
-                delay = min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
-                logger.warning(
-                    "Dynatrace HTTP %d on %s; retrying in %.2fs",
-                    response.status_code,
-                    path,
-                    delay,
-                )
-                await self._sleep(delay)
-                continue
-
-            if response.status_code >= 400:
-                raise DynatraceClientError(
-                    f"Dynatrace HTTP {response.status_code} on {path}"
-                )
-
             payload = response.json()
             if not isinstance(payload, dict):
-                raise DynatraceClientError("Unexpected Dynatrace response: expected JSON object")
+                raise DynatraceClientError(
+                    "Unexpected Dynatrace response: expected JSON object",
+                    error_class="unsupported_op",
+                )
             return payload
 
         raise DynatraceClientError("Dynatrace request failed")
@@ -235,10 +287,9 @@ class DynatraceClient:
             "entitySelector": entity_selector,
             "fields": fields,
             "pageSize": self.config.page_size,
+            "from": from_time or "now-72h",
         }
-        if from_time:
-            params["from"] = from_time
-        return await self._paginate("/api/v2/entities", "entities", params)
+        return await self._paginate("api/v2/entities", "entities", params)
 
     async def fetch_metrics(
         self,
@@ -253,7 +304,7 @@ class DynatraceClient:
             "from": from_time,
             "resolution": resolution,
         }
-        return await self._paginate("/api/v2/metrics/query", "result", params)
+        return await self._paginate("api/v2/metrics/query", "result", params)
 
     async def fetch_problems(
         self,
@@ -264,4 +315,4 @@ class DynatraceClient:
         params: dict[str, str | int] = {"pageSize": self.config.page_size}
         if from_time:
             params["from"] = from_time
-        return await self._paginate("/api/v2/problems", "problems", params)
+        return await self._paginate("api/v2/problems", "problems", params)

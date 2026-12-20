@@ -227,7 +227,17 @@ class _FakeConnectionsStore:
                 "update_status": "up_to_date",
                 "update_requested_at": None,
                 "config_state": "synced",
+                "rollout_ring": "stable",
             }
+        }
+        self.rollout_policy: dict[str, Any] = {
+            "tenant_id": str(TENANT_A),
+            "canary_version": None,
+            "stable_version": None,
+            "auto_promote_enabled": False,
+            "health_window_secs": 300,
+            "updated_by": None,
+            "updated_at": None,
         }
 
     async def list_enrolled_agents(self, tenant_id: UUID) -> list[dict[str, Any]]:
@@ -253,6 +263,76 @@ class _FakeConnectionsStore:
             "desired_agent_version": target_version,
             "update_status": "pending",
             "update_requested_at": now_iso,
+        }
+
+    async def set_agent_rollout_ring(
+        self,
+        tenant_id: UUID,
+        host_id: str,
+        rollout_ring: str,
+        actor_id: UUID | None,
+    ) -> dict[str, Any] | None:
+        agent = self.agents.get(host_id)
+        if agent is None:
+            return None
+        agent["rollout_ring"] = rollout_ring
+        return {
+            "token_id": agent["token_id"],
+            "host_id": host_id,
+            "rollout_ring": rollout_ring,
+        }
+
+    async def get_rollout_policy(self, tenant_id: UUID) -> dict[str, Any]:
+        return {**self.rollout_policy, "tenant_id": str(tenant_id)}
+
+    async def upsert_rollout_policy(
+        self,
+        tenant_id: UUID,
+        body: Any,
+        actor_id: UUID | None,
+    ) -> dict[str, Any]:
+        self.rollout_policy = {
+            "tenant_id": str(tenant_id),
+            "canary_version": body.canary_version,
+            "stable_version": body.stable_version,
+            "auto_promote_enabled": body.auto_promote_enabled,
+            "health_window_secs": body.health_window_secs,
+            "updated_by": str(actor_id) if actor_id else None,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        return dict(self.rollout_policy)
+
+    async def promote_canary_rollout(
+        self,
+        tenant_id: UUID,
+        actor_id: UUID | None,
+    ) -> dict[str, Any]:
+        canary = (self.rollout_policy.get("canary_version") or "").strip()
+        if not canary:
+            return {
+                "promoted": False,
+                "reason": "no_canary_version",
+                "stable_version": None,
+                "updated_agents": 0,
+                "host_ids": [],
+            }
+        self.rollout_policy["stable_version"] = canary
+        self.rollout_policy["updated_by"] = str(actor_id) if actor_id else None
+        self.rollout_policy["updated_at"] = datetime.now(UTC).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
+        updated_hosts: list[str] = []
+        for h_id, agent in self.agents.items():
+            if agent.get("rollout_ring", "stable") != "pinned":
+                agent["desired_agent_version"] = canary
+                agent["update_status"] = "pending"
+                agent["update_requested_at"] = now_iso
+                updated_hosts.append(h_id)
+        return {
+            "promoted": True,
+            "stable_version": canary,
+            "canary_version": canary,
+            "updated_agents": len(updated_hosts),
+            "host_ids": updated_hosts,
         }
 
 
@@ -635,3 +715,117 @@ def test_agent_update_requires_admin_and_audits() -> None:
     assert body["update_status"] == "pending"
     assert audit.events[-1][2] == "agent.update.request"
     assert audit.events[-1][5] == {"target_version": "2.2.0"}
+
+
+def test_agent_rollout_ring_rbac_validation_and_audit() -> None:
+    for non_admin in ("viewer", "operator"):
+        c, _, _, _, _ = _make_client(role=non_admin)
+        r = c.patch(
+            "/api/v1/connections/agents/host-01/ring",
+            json={"rollout_ring": "canary"},
+            headers=_auth_headers(),
+        )
+        assert r.status_code == 403
+
+    admin_client, _, _, audit, _ = _make_client(role="admin")
+    bad = admin_client.patch(
+        "/api/v1/connections/agents/host-01/ring",
+        json={"rollout_ring": "nightly"},
+        headers=_auth_headers(),
+    )
+    assert bad.status_code == 422
+
+    missing = admin_client.patch(
+        "/api/v1/connections/agents/unknown-host/ring",
+        json={"rollout_ring": "canary"},
+        headers=_auth_headers(),
+    )
+    assert missing.status_code == 404
+
+    ok = admin_client.patch(
+        "/api/v1/connections/agents/host-01/ring",
+        json={"rollout_ring": "canary"},
+        headers=_auth_headers(),
+    )
+    assert ok.status_code == 200
+    assert ok.json()["rollout_ring"] == "canary"
+    assert audit.events[-1][2] == "agent.ring.update"
+    assert audit.events[-1][5] == {"rollout_ring": "canary"}
+
+
+def test_agent_rollout_policy_and_promote_rbac_and_audit() -> None:
+    viewer_client, _, _, _, _ = _make_client(role="viewer")
+    get_resp = viewer_client.get(
+        "/api/v1/connections/agents/rollout-policy", headers=_auth_headers()
+    )
+    assert get_resp.status_code == 200
+    assert get_resp.json()["health_window_secs"] == 300
+
+    for non_admin in ("viewer", "operator"):
+        c, _, _, _, _ = _make_client(role=non_admin)
+        assert (
+            c.put(
+                "/api/v1/connections/agents/rollout-policy",
+                json={"canary_version": "2.3.0", "stable_version": "2.2.0"},
+                headers=_auth_headers(),
+            ).status_code
+            == 403
+        )
+        assert (
+            c.post(
+                "/api/v1/connections/agents/rollout-promote",
+                headers=_auth_headers(),
+            ).status_code
+            == 403
+        )
+
+    admin_client, _, _, audit, conn_store = _make_client(role="admin")
+    no_canary = admin_client.post(
+        "/api/v1/connections/agents/rollout-promote",
+        headers=_auth_headers(),
+    )
+    assert no_canary.status_code == 400
+
+    upsert = admin_client.put(
+        "/api/v1/connections/agents/rollout-policy",
+        json={
+            "canary_version": "2.3.0",
+            "stable_version": "2.2.0",
+            "auto_promote_enabled": True,
+            "health_window_secs": 600,
+        },
+        headers=_auth_headers(),
+    )
+    assert upsert.status_code == 200
+    assert upsert.json()["canary_version"] == "2.3.0"
+    assert upsert.json()["auto_promote_enabled"] is True
+    assert audit.events[-1][2] == "agent.rollout_policy.upsert"
+
+    conn_store.agents["host-pinned"] = {
+        "host_id": "host-pinned",
+        "hostname": "pinned-01",
+        "os_target": "linux_amd64",
+        "agent_version": "2.0.0",
+        "token_id": str(uuid4()),
+        "enrolled_at": datetime.now(UTC).isoformat(),
+        "last_seen_at": datetime.now(UTC).isoformat(),
+        "desired_agent_version": None,
+        "update_status": "up_to_date",
+        "update_requested_at": None,
+        "config_state": "synced",
+        "rollout_ring": "pinned",
+    }
+
+    promote = admin_client.post(
+        "/api/v1/connections/agents/rollout-promote",
+        headers=_auth_headers(),
+    )
+    assert promote.status_code == 200
+    p_body = promote.json()
+    assert p_body["promoted"] is True
+    assert p_body["stable_version"] == "2.3.0"
+    assert p_body["updated_agents"] == 1
+    assert p_body["host_ids"] == ["host-01"]
+    assert conn_store.agents["host-01"]["desired_agent_version"] == "2.3.0"
+    assert conn_store.agents["host-pinned"]["desired_agent_version"] is None
+    assert audit.events[-1][2] == "agent.rollout.promote"

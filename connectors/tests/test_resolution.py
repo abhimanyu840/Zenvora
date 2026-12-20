@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from connectors.canonical.models import CanonicalEntity
 from connectors.resolution.matcher import score_entity_match
-from connectors.resolution.precedence import DEFAULT_SOURCE_PRECEDENCE, merge_attributes
+from connectors.resolution.precedence import (
+    DEFAULT_SOURCE_PRECEDENCE,
+    authority_policy_enabled,
+    merge_attributes,
+    resolve_attributes_with_provenance,
+)
 from connectors.resolution.service import EntityResolutionService
 
 
@@ -22,6 +27,9 @@ class InMemoryResolutionCursor:
         self.source_records: dict[tuple[str, str, str], dict[str, Any]] = {}
         self.merge_links: dict[str, dict[str, Any]] = {}
         self.candidates: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self.authority_policies: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self.manual_overrides: list[dict[str, Any]] = []
+        self.attribute_conflicts: dict[tuple[str, str, str], dict[str, Any]] = {}
         self._results: list[tuple[Any, ...]] = []
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
@@ -98,21 +106,42 @@ class InMemoryResolutionCursor:
             return
 
         if normalized.startswith("INSERT INTO entity_source_records"):
-            tenant_id, entity_id, source_system, external_id, name, attrs_json, last_seen_at = (
-                params
-            )
+            (
+                tenant_id,
+                entity_id,
+                source_system,
+                source_instance_id,
+                source_type,
+                external_id,
+                name,
+                attrs_json,
+                last_seen_at,
+                source_event_time,
+                observed_time,
+                collected_time,
+                ingested_time,
+            ) = params
             attrs = json.loads(attrs_json) if isinstance(attrs_json, str) else dict(attrs_json)
-            key = (str(tenant_id), str(source_system), str(external_id))
+            if source_instance_id is not None:
+                key = (str(tenant_id), str(source_instance_id), str(external_id))
+            else:
+                key = (str(tenant_id), str(source_system), str(external_id))
             rec_id = self.source_records.get(key, {}).get("id") or str(uuid4())
             self.source_records[key] = {
                 "id": rec_id,
                 "tenant_id": str(tenant_id),
                 "entity_id": str(entity_id),
                 "source_system": str(source_system),
+                "source_instance_id": source_instance_id,
+                "source_type": source_type,
                 "external_id": str(external_id),
                 "name": str(name),
                 "attributes": attrs,
                 "last_seen_at": last_seen_at,
+                "source_event_time": source_event_time,
+                "observed_time": observed_time,
+                "collected_time": collected_time,
+                "ingested_time": ingested_time,
             }
             self._results = [(rec_id,)]
             return
@@ -133,6 +162,107 @@ class InMemoryResolutionCursor:
                 for r in self.source_records.values()
                 if r["tenant_id"] == tenant_id and r["entity_id"] == entity_id
             ]
+            return
+
+        if normalized.startswith(
+            "SELECT source_system, external_id, name, attributes, last_seen_at, "
+            "source_instance_id"
+        ):
+            tenant_id, entity_id = str(params[0]), str(params[1])
+            self._results = [
+                (
+                    r["source_system"],
+                    r["external_id"],
+                    r["name"],
+                    r["attributes"],
+                    r["last_seen_at"],
+                    r.get("source_instance_id"),
+                    r.get("source_type"),
+                    r.get("source_event_time"),
+                    r.get("observed_time"),
+                    r.get("collected_time"),
+                    r.get("ingested_time"),
+                )
+                for r in self.source_records.values()
+                if r["tenant_id"] == tenant_id and r["entity_id"] == entity_id
+            ]
+            return
+
+        if normalized.startswith(
+            "SELECT entity_type FROM entities WHERE tenant_id = %s AND id = %s"
+        ):
+            tenant_id, entity_id = str(params[0]), str(params[1])
+            row = self.entities.get(entity_id)
+            if row and row["tenant_id"] == tenant_id:
+                self._results = [(row["entity_type"],)]
+            return
+
+        if normalized.startswith(
+            "SELECT attribute_name, authorities, max_age_seconds, stale_fallback, enabled "
+            "FROM attribute_authority_policies"
+        ):
+            tenant_id, entity_type = str(params[0]), str(params[1])
+            self._results = [
+                (
+                    p["attribute_name"],
+                    p["authorities"],
+                    p["max_age_seconds"],
+                    p["stale_fallback"],
+                    p["enabled"],
+                )
+                for p in self.authority_policies.values()
+                if p["tenant_id"] == tenant_id
+                and p["entity_type"] == entity_type
+                and p.get("enabled", True)
+            ]
+            return
+
+        if normalized.startswith(
+            "SELECT id, attribute_name, override_value, actor, reason, expires_at, revoked_at "
+            "FROM attribute_manual_overrides"
+        ):
+            tenant_id, entity_id = str(params[0]), str(params[1])
+            now_dt = datetime.now(UTC)
+            self._results = [
+                (
+                    o["id"],
+                    o["attribute_name"],
+                    o["override_value"],
+                    o["actor"],
+                    o["reason"],
+                    o.get("expires_at"),
+                    o.get("revoked_at"),
+                )
+                for o in self.manual_overrides
+                if o["tenant_id"] == tenant_id
+                and o["entity_id"] == entity_id
+                and o.get("revoked_at") is None
+                and (o.get("expires_at") is None or o["expires_at"] > now_dt)
+            ]
+            return
+
+        if normalized.startswith("INSERT INTO attribute_conflicts"):
+            (
+                tenant_id,
+                entity_id,
+                attribute_name,
+                winning_value_json,
+                winning_source_instance_id,
+                resolution_reason,
+                competing_assertions_json,
+                status,
+            ) = params
+            key = (str(tenant_id), str(entity_id), str(attribute_name))
+            self.attribute_conflicts[key] = {
+                "tenant_id": str(tenant_id),
+                "entity_id": str(entity_id),
+                "attribute_name": str(attribute_name),
+                "winning_value": json.loads(winning_value_json),
+                "winning_source_instance_id": winning_source_instance_id,
+                "resolution_reason": resolution_reason,
+                "competing_assertions": json.loads(competing_assertions_json),
+                "status": status,
+            }
             return
 
         if normalized.startswith(
@@ -459,3 +589,315 @@ def test_resolution_service_auto_merge_review_queue_and_manual_split() -> None:
     assert restored_id != canonical_id
     assert cur.entities[restored_id]["attributes"]["vendor"] == "Cisco"
     assert "vendor" not in cur.entities[canonical_id]["attributes"]
+
+
+def test_authority_policy_default_off_rollback_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AUTHORITY_POLICY_ENABLED", raising=False)
+    assert authority_policy_enabled() is False
+
+    ref = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    records = [
+        {
+            "source_system": "agent",
+            "source_type": "agent",
+            "source_instance_id": "inst-agent-1",
+            "observed_time": ref,
+            "attributes": {"owner_group": "Agent-Fallback"},
+        },
+        {
+            "source_system": "servicenow",
+            "source_type": "servicenow",
+            "source_instance_id": "inst-sn-1",
+            "observed_time": ref - timedelta(hours=48),
+            "attributes": {"owner_group": "CMDB-Owner"},
+        },
+    ]
+    policy = {
+        "owner_group": {"authorities": ["inst-agent-1", "servicenow"], "max_age_seconds": 3600}
+    }
+
+    merged = merge_attributes(records, authority_policy=policy, now=ref)
+    assert merged["owner_group"] == "CMDB-Owner"
+
+
+def test_authority_policy_enabled_fresh_winner_and_stale_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AUTHORITY_POLICY_ENABLED", "true")
+    assert authority_policy_enabled() is True
+
+    ref = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    policy = {
+        "os.type": {"authorities": ["inst-sn-prod", "dynatrace", "agent"], "max_age_seconds": 600},
+        "owner_group": {"authorities": ["inst-sn-prod", "servicenow"]},
+    }
+
+    # Policy on with None falls back cleanly to DEFAULT_SOURCE_PRECEDENCE
+    fallback_merged = merge_attributes(
+        [
+            {"source_system": "agent", "attributes": {"owner_group": "Ops"}},
+            {"source_system": "servicenow", "attributes": {"owner_group": "Platform"}},
+        ],
+        authority_policy=None,
+        now=ref,
+    )
+    assert fallback_merged["owner_group"] == "Platform"
+
+    # Fresh lower-ranked source beats stale higher-ranked source
+    records = [
+        {
+            "source_system": "servicenow",
+            "source_type": "servicenow",
+            "source_instance_id": "inst-sn-prod",
+            "observed_time": ref - timedelta(seconds=1200),
+            "attributes": {"os.type": "RHEL-Stale", "owner_group": "SRE-Prod"},
+        },
+        {
+            "source_system": "dynatrace",
+            "source_type": "dynatrace",
+            "source_instance_id": "inst-dt-1",
+            "observed_time": ref - timedelta(seconds=120),
+            "attributes": {"os.type": "RHEL-Fresh"},
+        },
+    ]
+    merged = merge_attributes(records, authority_policy=policy, now=ref)
+    assert merged["os.type"] == "RHEL-Fresh"
+    assert merged["owner_group"] == "SRE-Prod"
+
+
+def test_authority_policy_deterministic_tie_breaking(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AUTHORITY_POLICY_ENABLED", "true")
+    ref = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    policy = {"env": {"authorities": ["servicenow"], "max_age_seconds": 3600}}
+
+    # Same rank -> latest observed_time wins
+    r_obs = merge_attributes(
+        [
+            {
+                "source_system": "servicenow",
+                "source_instance_id": "00000000-0000-0000-0000-000000000001",
+                "observed_time": ref - timedelta(seconds=300),
+                "ingested_time": ref - timedelta(seconds=10),
+                "attributes": {"env": "older-obs"},
+            },
+            {
+                "source_system": "servicenow",
+                "source_instance_id": "00000000-0000-0000-0000-000000000002",
+                "observed_time": ref - timedelta(seconds=60),
+                "ingested_time": ref - timedelta(seconds=30),
+                "attributes": {"env": "newer-obs"},
+            },
+        ],
+        authority_policy=policy,
+        now=ref,
+    )
+    assert r_obs["env"] == "newer-obs"
+
+    # Same rank + observed_time -> latest ingested_time wins
+    same_obs = ref - timedelta(seconds=60)
+    r_ing = merge_attributes(
+        [
+            {
+                "source_system": "servicenow",
+                "source_instance_id": "00000000-0000-0000-0000-000000000001",
+                "observed_time": same_obs,
+                "ingested_time": ref - timedelta(seconds=50),
+                "attributes": {"env": "older-ing"},
+            },
+            {
+                "source_system": "servicenow",
+                "source_instance_id": "00000000-0000-0000-0000-000000000002",
+                "observed_time": same_obs,
+                "ingested_time": ref - timedelta(seconds=5),
+                "attributes": {"env": "newer-ing"},
+            },
+        ],
+        authority_policy=policy,
+        now=ref,
+    )
+    assert r_ing["env"] == "newer-ing"
+
+    # Same rank + observed_time + ingested_time -> smallest source_instance_id wins
+    same_ing = ref - timedelta(seconds=5)
+    r_id = merge_attributes(
+        [
+            {
+                "source_system": "servicenow",
+                "source_instance_id": "00000000-0000-0000-0000-00000000000b",
+                "observed_time": same_obs,
+                "ingested_time": same_ing,
+                "attributes": {"env": "id-b"},
+            },
+            {
+                "source_system": "servicenow",
+                "source_instance_id": "00000000-0000-0000-0000-00000000000a",
+                "observed_time": same_obs,
+                "ingested_time": same_ing,
+                "attributes": {"env": "id-a"},
+            },
+        ],
+        authority_policy=policy,
+        now=ref,
+    )
+    assert r_id["env"] == "id-a"
+
+
+def test_resolve_attributes_stale_fallback_modes_and_conflicts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AUTHORITY_POLICY_ENABLED", "true")
+    ref = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    records = [
+        {
+            "source_system": "servicenow",
+            "source_type": "servicenow",
+            "source_instance_id": "inst-sn-1",
+            "external_id": "ci-1",
+            "observed_time": ref - timedelta(hours=2),
+            "attributes": {"owner_group": "Stale-CMDB", "env": "prod", "tier": "t1"},
+        },
+        {
+            "source_system": "dynatrace",
+            "source_type": "dynatrace",
+            "source_instance_id": "inst-dt-1",
+            "external_id": "dt-1",
+            "observed_time": ref - timedelta(minutes=2),
+            "attributes": {"owner_group": "Fresh-DT"},
+        },
+        {
+            "source_system": "agent",
+            "source_type": "agent",
+            "source_instance_id": "inst-ag-1",
+            "external_id": "ag-1",
+            "observed_time": ref - timedelta(hours=3),
+            "attributes": {"env": "staging", "tier": "t2"},
+        },
+    ]
+    policy = {
+        "owner_group": {
+            "authorities": ["inst-sn-1", "inst-dt-1"],
+            "max_age_seconds": 600,
+            "stale_fallback": "allow_lower_rank_if_fresh",
+        },
+        "env": {
+            "authorities": ["inst-sn-1", "inst-ag-1"],
+            "max_age_seconds": 600,
+            "stale_fallback": "keep_last_known",
+        },
+        "tier": {
+            "authorities": ["inst-sn-1", "inst-ag-1"],
+            "max_age_seconds": 600,
+            "stale_fallback": "mark_unknown",
+        },
+    }
+
+    merged, resolutions, conflicts = resolve_attributes_with_provenance(
+        records, authority_policy=policy, now=ref
+    )
+    assert merged["owner_group"] == "Fresh-DT"
+    assert resolutions["owner_group"]["resolution_reason"] == "stale_fallback_lower_rank_fresh"
+    assert merged["env"] == "prod"
+    assert resolutions["env"]["resolution_reason"] == "stale_fallback_keep_last_known"
+    assert "tier" not in merged
+    assert resolutions["tier"]["resolution_reason"] == "stale_fallback_mark_unknown"
+
+    conflict_by_attr = {c["attribute_name"]: c for c in conflicts}
+    assert set(conflict_by_attr) == {"owner_group", "env", "tier"}
+    assert len(conflict_by_attr["owner_group"]["competing_assertions"]) == 2
+    assert len(conflict_by_attr["tier"]["competing_assertions"]) == 2
+
+
+def test_resolve_attributes_manual_override_precedence_and_expiry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AUTHORITY_POLICY_ENABLED", "true")
+    ref = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    records = [
+        {
+            "source_system": "servicenow",
+            "source_instance_id": "inst-sn-1",
+            "observed_time": ref,
+            "attributes": {"owner_group": "CMDB-Team", "env": "prod"},
+        },
+        {
+            "source_system": "dynatrace",
+            "source_instance_id": "inst-dt-1",
+            "observed_time": ref,
+            "attributes": {"owner_group": "DT-Team"},
+        },
+    ]
+    overrides = {
+        "owner_group": {
+            "id": "ovr-1",
+            "override_value": "Manual-SRE",
+            "actor": "admin@acme.test",
+            "reason": "Incident escalation",
+            "expires_at": ref + timedelta(hours=4),
+        },
+        "env": {
+            "id": "ovr-2",
+            "override_value": "dr",
+            "actor": "admin@acme.test",
+            "reason": "Expired drill",
+            "expires_at": ref - timedelta(minutes=1),
+        },
+    }
+
+    merged, resolutions, conflicts = resolve_attributes_with_provenance(
+        records, manual_overrides=overrides, now=ref
+    )
+    assert merged["owner_group"] == "Manual-SRE"
+    assert resolutions["owner_group"]["resolution_reason"] == "manual_override"
+    assert merged["env"] == "prod"
+    assert len(conflicts) == 1
+    assert conflicts[0]["status"] == "overridden"
+
+
+def test_resolution_service_persists_instance_provenance_and_conflicts() -> None:
+    cur = InMemoryResolutionCursor()
+    svc = EntityResolutionService()
+    tid = uuid4()
+    inst_sn = uuid4()
+    inst_dt = uuid4()
+    obs_time = datetime(2026, 12, 15, 11, 55, 0, tzinfo=UTC)
+
+    sn_entity = CanonicalEntity(
+        tenant_id=tid,
+        source_system="servicenow",
+        source_instance_id=inst_sn,
+        source_type="servicenow",
+        external_id="sn:ci:101",
+        entity_type="cmdb_ci",
+        name="app-01.prod.internal",
+        attributes={"host.name": "app-01.prod.internal", "owner_group": "Platform"},
+        source_event_time=obs_time - timedelta(seconds=10),
+        observed_time=obs_time,
+        collected_time=obs_time + timedelta(seconds=2),
+        ingested_time=obs_time + timedelta(seconds=5),
+    )
+    dt_entity = CanonicalEntity(
+        tenant_id=tid,
+        source_system="dynatrace",
+        source_instance_id=inst_dt,
+        source_type="dynatrace",
+        external_id="dt:HOST-101",
+        entity_type="host",
+        name="app-01.prod.internal",
+        attributes={"host.name": "app-01.prod.internal", "owner_group": "AppOps"},
+        observed_time=obs_time,
+    )
+
+    res1 = svc.resolve_entity(cur, tid, sn_entity)
+    assert res1.action == "created"
+    res2 = svc.resolve_entity(cur, tid, dt_entity)
+    assert res2.action == "auto_merged"
+    assert len(cur.source_records) == 2
+
+    sn_key = (str(tid), str(inst_sn), "sn:ci:101")
+    assert cur.source_records[sn_key]["source_instance_id"] == str(inst_sn)
+    assert cur.source_records[sn_key]["observed_time"] == obs_time
+
+    conflict_key = (str(tid), res1.canonical_entity_id, "owner_group")
+    assert conflict_key in cur.attribute_conflicts
+    assert cur.attribute_conflicts[conflict_key]["winning_value"] == "Platform"
+    assert len(cur.attribute_conflicts[conflict_key]["competing_assertions"]) == 2

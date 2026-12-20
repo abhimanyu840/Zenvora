@@ -44,7 +44,8 @@ async def probe_system_health(
             client.close()
 
     def _check_valkey() -> dict[str, Any]:
-        with socket.create_connection(("127.0.0.1", 6379), timeout=1.5) as sock:
+        addr = (settings.valkey_host, settings.valkey_port)
+        with socket.create_connection(addr, timeout=1.5) as sock:
             sock.sendall(b"*1\r\n$4\r\nPING\r\n")
             ok = b"PONG" in sock.recv(64)
         return {"status": "healthy" if ok else "degraded"}

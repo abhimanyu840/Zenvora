@@ -1,7 +1,7 @@
 [project]
-name = "hummingbird-ai"
+name = "zenvora-ai"
 version = "0.1.0"
-description = "Hummingbird alert correlation and AI analysis"
+description = "Zenvora alert correlation and AI analysis"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

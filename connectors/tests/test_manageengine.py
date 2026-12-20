@@ -19,6 +19,18 @@ from connectors.manageengine.mapper import (
     map_opmanager_interface,
 )
 from connectors.manageengine.mock_server import MockOpManagerServer
+from connectors.manageengine.sdp_client import (
+    ServiceDeskPlusClient,
+    ServiceDeskPlusConfig,
+    ServiceDeskPlusSSRFError,
+)
+from connectors.manageengine.sdp_mapper import (
+    map_sdp_asset_to_entity,
+    map_sdp_ci_to_entity,
+    map_sdp_request_to_alert,
+)
+from connectors.manageengine.sdp_mock import MockServiceDeskPlusServer
+from connectors.manageengine.sdp_sync import sync_sdp_once
 from connectors.manageengine.sync import sync_manageengine
 from connectors.tests.test_dynatrace import _InMemoryConnectorConn
 
@@ -84,7 +96,7 @@ async def test_opmanager_client_ssrf_pagination_and_redaction(
         page_size=1,
         max_retries=2,
     )
-    with caplog.at_level(logging.DEBUG, logger="hummingbird.connectors.manageengine"):
+    with caplog.at_level(logging.DEBUG, logger="zenvora.connectors.manageengine"):
         async with OpManagerClient(
             cfg, transport=httpx.MockTransport(handler), sleep_fn=fake_sleep
         ) as client:
@@ -173,3 +185,156 @@ async def test_opmanager_sync_with_mock_server_and_resolution() -> None:
         ]
         == result.devices_fetched
     )
+
+
+@pytest.mark.anyio
+async def test_sdp_client_ssrf_pagination_auth_modes_and_redaction(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    blocked_cfg = ServiceDeskPlusConfig(
+        base_url="http://127.0.0.1:8080",
+        auth_token="sdp-super-secret-token",
+        allow_private=False,
+    )
+    with pytest.raises(ServiceDeskPlusSSRFError):
+        async with ServiceDeskPlusClient(blocked_cfg):
+            pass
+    assert "sdp-super-secret-token" not in repr(blocked_cfg)
+
+    seen_headers: list[tuple[str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_headers.append(
+            (request.headers.get("authtoken"), request.headers.get("authorization"))
+        )
+        return httpx.Response(
+            200,
+            json={
+                "response_status": [{"status_code": 2000, "status": "success"}],
+                "list_info": {"has_more_rows": False, "total_count": 1},
+                "assets": [{"id": "101", "name": "web-01.prod.internal"}],
+            },
+        )
+
+    cloud_cfg = ServiceDeskPlusConfig(
+        base_url="http://127.0.0.1:9999",
+        auth_token="sdp-super-secret-token",
+        auth_mode="cloud_oauth",
+        allow_private=True,
+    )
+    with caplog.at_level(logging.DEBUG, logger="zenvora.connectors.manageengine_sdp"):
+        async with ServiceDeskPlusClient(
+            cloud_cfg, transport=httpx.MockTransport(handler)
+        ) as client:
+            assets = await client.fetch_assets()
+
+    assert len(assets) == 1
+    assert seen_headers == [(None, "Zoho-oautoken sdp-super-secret-token")]
+    assert "sdp-super-secret-token" not in caplog.text
+
+
+def test_sdp_mappers() -> None:
+    tid = uuid4()
+    asset = map_sdp_asset_to_entity(
+        tid,
+        {
+            "id": "101",
+            "name": "web-01.prod.internal",
+            "product_type": {"name": "Server"},
+            "ip_address": "10.20.1.10",
+            "serial_number": "SN-01",
+        },
+    )
+    assert asset.source_system == "manageengine_sdp"
+    assert asset.external_id == "manageengine_sdp:asset:101"
+    assert asset.entity_type == "host"
+    assert asset.attributes["net.host.ip"] == "10.20.1.10"
+
+    ci = map_sdp_ci_to_entity(
+        tid,
+        {
+            "id": "201",
+            "name": "payments-api.prod.internal",
+            "ci_type": {"name": "Service"},
+            "ci_attributes": {"fqdn": "payments-api.prod.internal", "ip_address": "10.20.2.15"},
+        },
+    )
+    assert ci.external_id == "manageengine_sdp:ci:201"
+    assert ci.entity_type == "service"
+
+    alert = map_sdp_request_to_alert(
+        tid,
+        {
+            "id": "3001",
+            "subject": "High CPU on web-01",
+            "priority": {"name": "Urgent"},
+            "status": {"name": "Open"},
+            "created_time": {"value": "1764936000000"},
+            "assets": [{"id": "101"}],
+        },
+    )
+    assert alert.source_system == "manageengine_sdp"
+    assert alert.severity == "critical"
+    assert alert.status == "firing"
+    assert alert.entity_external_id == "manageengine_sdp:asset:101"
+
+
+@pytest.mark.anyio
+async def test_sdp_sync_with_mock_server_and_pagination() -> None:
+    tid = uuid4()
+    conn = _InMemoryConnectorConn()
+
+    with MockServiceDeskPlusServer() as srv:
+        cfg = ServiceDeskPlusConfig(
+            base_url=srv.base_url,
+            auth_token="sdp-mock-token",
+            allow_private=True,
+            page_size=1,
+        )
+        assert "sdp-mock-token" not in repr(cfg)
+        async with ServiceDeskPlusClient(cfg) as client:
+            result = await sync_sdp_once(conn, tid, client)
+
+    assert conn.committed is True
+    assert result.assets_fetched == 2
+    assert result.cis_fetched == 1
+    assert result.alerts_mapped == 1
+    assert (
+        conn.cursor_impl.watermarks[
+            (str(tid), "manageengine_sdp", "manageengine_sdp-default")
+        ]["records_synced"]
+        == 3
+    )
+
+
+@pytest.mark.anyio
+async def test_opmanager_v3_devicelist_and_totalcount_pagination() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        qs = parse_qs(urlparse(str(request.url)).query)
+        page = int(qs.get("page", ["1"])[0])
+        if page == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "deviceList": [{"name": "srv-1", "ipAddress": "10.0.0.1"}],
+                    "totalCount": 2,
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "deviceList": [{"name": "srv-2", "ipAddress": "10.0.0.2"}],
+                "totalCount": 2,
+            },
+        )
+
+    cfg = OpManagerConfig(
+        base_url="http://127.0.0.1:9999",
+        api_key="op-v3-secret",
+        allow_private=True,
+        page_size=1,
+    )
+    async with OpManagerClient(cfg, transport=httpx.MockTransport(handler)) as client:
+        devices = await client.fetch_devices()
+
+    assert [d["name"] for d in devices] == ["srv-1", "srv-2"]

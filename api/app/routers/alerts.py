@@ -1157,7 +1157,7 @@ def get_alert_store(
 
 
 def _allow_private_webhooks() -> bool:
-    return os.environ.get("HUMMINGBIRD_ALLOW_PRIVATE_WEBHOOKS", "").lower() in (
+    return os.environ.get("ZENVORA_ALLOW_PRIVATE_WEBHOOKS", "").lower() in (
         "1",
         "true",
         "yes",
@@ -1547,7 +1547,7 @@ async def test_channel(
             ) from exc
 
         payload = {
-            "event": "hummingbird.channel.test",
+            "event": "zenvora.channel.test",
             "channel_id": str(channel.id),
             "channel_name": channel.name,
             "channel_type": channel.channel_type,

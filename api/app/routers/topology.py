@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import os
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, Protocol, TypeVar
 from uuid import UUID
@@ -181,6 +183,25 @@ def _attr_tags(attrs: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _storage_state_severity(state: str | None) -> str | None:
+    norm = (state or "").strip().lower()
+    if norm in ("critical", "failed", "error", "offline", "down"):
+        return "critical"
+    if norm in ("warning", "degraded", "impaired"):
+        return "warning"
+    return None
+
+
+@contextmanager
+def _optional_savepoint(conn: Any) -> Iterator[None]:
+    tx = getattr(conn, "transaction", None)
+    if callable(tx):
+        with tx():
+            yield
+    else:
+        yield
+
+
 def _bfs_traverse(
     root_id: str,
     adjacency: dict[str, list[str]],
@@ -227,7 +248,9 @@ class PostgresTopologyStore:
                 )
             return await fn(conn)
 
-    async def get_topology(self, tenant_id: UUID, limit: int = 500) -> TopologyResponse:
+    async def get_topology(
+        self, tenant_id: UUID, limit: int = 500, include_storage: bool = True
+    ) -> TopologyResponse:
         def _q(conn: Any) -> TopologyResponse:
             with conn.cursor() as cur:
                 cur.execute(
@@ -350,6 +373,188 @@ class PostgresTopologyStore:
                 for r in edge_rows
                 if str(r[1]) in node_ids and str(r[2]) in node_ids
             ]
+
+            if include_storage:
+                storage_table_queries: list[tuple[str, str]] = [
+                    (
+                        "storage_array",
+                        """
+                        SELECT id, external_id, name, state, last_seen,
+                               jsonb_build_object(
+                                   'site_id', site_id::text,
+                                   'source_id', source_id::text,
+                                   'vendor', vendor,
+                                   'model', model,
+                                   'serial', serial,
+                                   'firmware', firmware,
+                                   'state', state
+                               ),
+                               owner, tags
+                        FROM storage_arrays
+                        ORDER BY last_seen DESC
+                        LIMIT %s
+                        """,
+                    ),
+                    (
+                        "storage_pool",
+                        """
+                        SELECT id, external_id, name, state, last_seen,
+                               jsonb_build_object(
+                                   'site_id', site_id::text,
+                                   'array_id', array_id::text,
+                                   'tier', tier,
+                                   'pool_type', pool_type,
+                                   'usable_bytes', usable_bytes,
+                                   'used_bytes', used_bytes,
+                                   'state', state
+                               ),
+                               NULL::text, '{}'::jsonb
+                        FROM storage_pools
+                        ORDER BY last_seen DESC
+                        LIMIT %s
+                        """,
+                    ),
+                    (
+                        "storage_port",
+                        """
+                        SELECT id, external_id, name, state, last_seen,
+                               jsonb_build_object(
+                                   'site_id', site_id::text,
+                                   'array_id', array_id::text,
+                                   'port_type', port_type,
+                                   'speed_mbps', speed_mbps,
+                                   'wwpn', wwpn,
+                                   'iqn', iqn,
+                                   'fabric', fabric,
+                                   'state', state
+                               ),
+                               NULL::text, '{}'::jsonb
+                        FROM storage_ports
+                        ORDER BY last_seen DESC
+                        LIMIT %s
+                        """,
+                    ),
+                    (
+                        "storage_access_group",
+                        """
+                        SELECT id, external_id, name, state, last_seen,
+                               jsonb_build_object(
+                                   'site_id', site_id::text,
+                                   'array_id', array_id::text,
+                                   'vendor_kind', vendor_kind,
+                                   'os_personality', os_personality,
+                                   'configured_paths', configured_paths,
+                                   'active_paths', active_paths,
+                                   'state', state
+                               ),
+                               NULL::text, '{}'::jsonb
+                        FROM storage_access_groups
+                        ORDER BY last_seen DESC
+                        LIMIT %s
+                        """,
+                    ),
+                    (
+                        "storage_volume",
+                        """
+                        SELECT id, external_id, name, state, last_seen,
+                               jsonb_build_object(
+                                   'site_id', site_id::text,
+                                   'array_id', array_id::text,
+                                   'pool_id', pool_id::text,
+                                   'size_bytes', size_bytes,
+                                   'is_thin', is_thin,
+                                   'state', state
+                               ),
+                               NULL::text, tags
+                        FROM storage_volumes
+                        ORDER BY last_seen DESC
+                        LIMIT %s
+                        """,
+                    ),
+                    (
+                        "storage_initiator",
+                        """
+                        SELECT id, external_id,
+                               COALESCE(NULLIF(initiator_addr, ''), external_id),
+                               state, last_seen,
+                               jsonb_build_object(
+                                   'site_id', site_id::text,
+                                   'array_id', array_id::text,
+                                   'access_group_id', access_group_id::text,
+                                   'initiator_addr', initiator_addr,
+                                   'protocol', protocol,
+                                   'logged_in', logged_in,
+                                   'state', state
+                               ),
+                               NULL::text, '{}'::jsonb
+                        FROM storage_initiators
+                        ORDER BY last_seen DESC
+                        LIMIT %s
+                        """,
+                    ),
+                ]
+                for entity_type, sql in storage_table_queries:
+                    try:
+                        with _optional_savepoint(conn), conn.cursor() as cur:
+                            cur.execute(sql, (limit,))
+                            s_rows = cur.fetchall()
+                    except psycopg.errors.UndefinedTable:
+                        continue
+                    for r in s_rows:
+                        nid = str(r[0])
+                        if nid in node_ids:
+                            continue
+                        attrs = _parse_attrs(r[5])
+                        raw_tags = _parse_attrs(r[7])
+                        nodes.append(
+                            TopologyNode(
+                                id=nid,
+                                entity_type=entity_type,
+                                external_id=str(r[1]),
+                                name=str(r[2]),
+                                attributes=attrs,
+                                last_seen_at=_ensure_utc(r[4]),
+                                max_severity=_storage_state_severity(str(r[3] or "")),
+                                site=_attr_str(attrs, "site_id"),
+                                owner=str(r[6]) if r[6] else None,
+                                tags={
+                                    str(k): str(v)
+                                    for k, v in raw_tags.items()
+                                    if k is not None and v is not None
+                                },
+                            )
+                        )
+                        node_ids.add(nid)
+
+                try:
+                    with _optional_savepoint(conn), conn.cursor() as cur:
+                        cur.execute(
+                            """
+                            SELECT id, from_id, to_id, rel_type
+                            FROM storage_relationships
+                            ORDER BY last_seen DESC
+                            LIMIT %s
+                            """,
+                            (limit * 4,),
+                        )
+                        s_edge_rows = cur.fetchall()
+                    for r in s_edge_rows:
+                        src = str(r[1])
+                        tgt = str(r[2])
+                        if src in node_ids and tgt in node_ids:
+                            edges.append(
+                                TopologyEdge(
+                                    id=str(r[0]),
+                                    source=src,
+                                    target=tgt,
+                                    relationship_type=str(r[3]),
+                                    confidence=1.0,
+                                    source_system="storage_collector",
+                                )
+                            )
+                except psycopg.errors.UndefinedTable:
+                    pass
+
             return TopologyResponse(
                 tenant_id=str(tenant_id),
                 nodes=nodes,
@@ -415,12 +620,35 @@ class PostgresTopologyStore:
                     (entity_id,),
                 )
                 root_row = cur.fetchone()
-                if root_row is None:
-                    raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail="Entity not found",
-                    )
 
+            if root_row is None:
+                for tbl in (
+                    "storage_arrays",
+                    "storage_pools",
+                    "storage_ports",
+                    "storage_access_groups",
+                    "storage_volumes",
+                    "storage_initiators",
+                ):
+                    try:
+                        with _optional_savepoint(conn), conn.cursor() as cur:
+                            cur.execute(
+                                f"SELECT id FROM {tbl} WHERE id::text = %s",
+                                (entity_id,),
+                            )
+                            root_row = cur.fetchone()
+                        if root_row is not None:
+                            break
+                    except psycopg.errors.UndefinedTable:
+                        continue
+
+            if root_row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Entity not found",
+                )
+
+            with conn.cursor() as cur:
                 cur.execute(
                     """
                     SELECT source_entity_id, target_entity_id
@@ -429,6 +657,21 @@ class PostgresTopologyStore:
                     """
                 )
                 rel_rows = cur.fetchall()
+
+            try:
+                with _optional_savepoint(conn), conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT from_id, to_id
+                        FROM storage_relationships
+                        LIMIT 10000
+                        """
+                    )
+                    rel_rows = [*rel_rows, *cur.fetchall()]
+            except psycopg.errors.UndefinedTable:
+                pass
+
+            with conn.cursor() as cur:
 
                 outgoing: dict[str, list[str]] = {}
                 incoming: dict[str, list[str]] = {}
@@ -482,9 +725,14 @@ def get_topology_store(settings: Settings = Depends(get_settings)) -> TopologySt
 @router.get("/topology", response_model=TopologyResponse)
 async def get_topology(
     limit: int = Query(default=500, ge=1, le=2000),
+    include_storage: bool = Query(default=True),
     auth: AuthContext = Depends(require_permission("topology:read")),  # noqa: B008
     store: TopologyStore = Depends(get_topology_store),  # noqa: B008
 ) -> TopologyResponse:
+    if "include_storage" in inspect.signature(store.get_topology).parameters:
+        return await store.get_topology(  # type: ignore[call-arg]
+            auth.tenant_id, limit=limit, include_storage=include_storage
+        )
     return await store.get_topology(auth.tenant_id, limit=limit)
 
 
@@ -566,7 +814,7 @@ async def receive_servicenow_webhook(
 
 
 def _resolve_servicenow_bearer_token(secret_ref: str) -> str | None:
-    if secret_ref.startswith("env:HUMMINGBIRD_"):
+    if secret_ref.startswith("env:ZENVORA_"):
         val = os.environ.get(secret_ref[4:], "").strip()
         return val or None
     return None

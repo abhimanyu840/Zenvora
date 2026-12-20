@@ -352,7 +352,7 @@ class InMemoryServiceHealthStore:
         return dict(items)
 
     async def get_workspace_name(self, tenant_id: UUID) -> str:
-        return self.workspace_names.get(tenant_id, "Hummingbird")
+        return self.workspace_names.get(tenant_id, "Zenvora")
 
 
 @dataclass
@@ -397,7 +397,7 @@ def harness() -> _Harness:
             ch_port=8123,
             ch_user="default",
             ch_password="",
-            ch_db="hummingbird",
+            ch_db="zenvora",
             cors_origins=["http://localhost:5173"],
         )
     )
@@ -888,6 +888,6 @@ def test_migration_00016_rls_invariants() -> None:
         assert (
             table
             in sql.split("GRANT SELECT, INSERT, UPDATE, DELETE ON")[1].split(
-                "TO hummingbird_app"
+                "TO zenvora_app"
             )[0]
         )

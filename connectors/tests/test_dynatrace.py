@@ -132,7 +132,7 @@ async def test_dynatrace_client_ssrf_and_retry_and_redaction(
         allow_private=True,
         max_retries=2,
     )
-    with caplog.at_level(logging.DEBUG, logger="hummingbird.connectors.dynatrace"):
+    with caplog.at_level(logging.DEBUG, logger="zenvora.connectors.dynatrace"):
         async with DynatraceClient(
             cfg, transport=httpx.MockTransport(handler), sleep_fn=fake_sleep
         ) as client:
@@ -224,3 +224,58 @@ async def test_dynatrace_sync_with_mock_server_and_resolution() -> None:
     assert conn.cursor_impl.watermarks[(str(tid), "dynatrace", "dynatrace-default")][
         "records_synced"
     ] == result.entities_fetched
+
+
+@pytest.mark.anyio
+async def test_dynatrace_managed_url_default_from_page_size_and_ratelimit_reset() -> None:
+    import time
+
+    seen_paths: list[str] = []
+    seen_from: list[str] = []
+    seen_page_sizes: list[str] = []
+    sleeps: list[float] = []
+    attempts = 0
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        seen_paths.append(request.url.path)
+        qs = parse_qs(urlparse(str(request.url)).query)
+        if "from" in qs:
+            seen_from.append(qs["from"][0])
+        if "pageSize" in qs:
+            seen_page_sizes.append(qs["pageSize"][0])
+        if attempts == 1:
+            reset_micros = int((time.time() + 2.0) * 1_000_000)
+            return httpx.Response(
+                429,
+                headers={"X-RateLimit-Reset": str(reset_micros)},
+                json={"error": {"code": 429}},
+            )
+        return httpx.Response(
+            200,
+            json={"entities": [{"entityId": "HOST-1", "displayName": "host-1", "type": "HOST"}]},
+        )
+
+    cfg = DynatraceConfig(
+        base_url="http://127.0.0.1:9999/e/env-123",
+        api_token="dt0c01.managed-secret",
+        allow_private=True,
+        page_size=4000,
+        max_retries=2,
+        max_retry_sleep_seconds=5.0,
+    )
+    async with DynatraceClient(
+        cfg, transport=httpx.MockTransport(handler), sleep_fn=fake_sleep
+    ) as client:
+        entities = await client.fetch_entities()
+
+    assert len(entities) == 1
+    assert seen_paths == ["/e/env-123/api/v2/entities", "/e/env-123/api/v2/entities"]
+    assert seen_from == ["now-72h", "now-72h"]
+    assert seen_page_sizes == ["4000", "4000"]
+    assert len(sleeps) == 1
+    assert 0.5 <= sleeps[0] <= 5.0

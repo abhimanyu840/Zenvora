@@ -111,6 +111,12 @@ class CanonicalEntity(BaseModel):
     name: str = Field(min_length=1, max_length=256)
     attributes: dict[str, Any] = Field(default_factory=dict)
     last_seen_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    source_instance_id: UUID | None = None
+    source_type: str | None = Field(default=None, min_length=1, max_length=64)
+    source_event_time: datetime | None = None
+    observed_time: datetime | None = None
+    collected_time: datetime | None = None
+    ingested_time: datetime | None = None
 
     @field_validator("attributes")
     @classmethod
@@ -128,6 +134,12 @@ class CanonicalRelationship(BaseModel):
     relationship_type: str = Field(min_length=1, max_length=128)
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     attributes: dict[str, Any] = Field(default_factory=dict)
+    source_instance_id: UUID | None = None
+    source_type: str | None = Field(default=None, min_length=1, max_length=64)
+    source_event_time: datetime | None = None
+    observed_time: datetime | None = None
+    collected_time: datetime | None = None
+    ingested_time: datetime | None = None
 
 
 class CanonicalAlert(BaseModel):
@@ -145,6 +157,12 @@ class CanonicalAlert(BaseModel):
     threshold: float | None = None
     fired_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     attributes: dict[str, Any] = Field(default_factory=dict)
+    source_instance_id: UUID | None = None
+    source_type: str | None = Field(default=None, min_length=1, max_length=64)
+    source_event_time: datetime | None = None
+    observed_time: datetime | None = None
+    collected_time: datetime | None = None
+    ingested_time: datetime | None = None
 
 
 class CanonicalTicket(BaseModel):
@@ -160,3 +178,9 @@ class CanonicalTicket(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     attributes: dict[str, Any] = Field(default_factory=dict)
+    source_instance_id: UUID | None = None
+    source_type: str | None = Field(default=None, min_length=1, max_length=64)
+    source_event_time: datetime | None = None
+    observed_time: datetime | None = None
+    collected_time: datetime | None = None
+    ingested_time: datetime | None = None

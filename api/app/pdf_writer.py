@@ -415,7 +415,7 @@ def build_offline_pdf(
     generated_at: datetime | None,
     summary_pairs: Sequence[tuple[str, str]],
     sections: Sequence[PdfTableSection],
-    footer_note: str = "Generated offline by Hummingbird",
+    footer_note: str = "Generated offline by Zenvora",
 ) -> bytes:
     """Build a valid multi-page offline PDF-1.4 document with zero external dependencies."""
     ts = generated_at if generated_at is not None else datetime.now(UTC)

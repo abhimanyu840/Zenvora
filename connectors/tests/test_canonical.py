@@ -106,7 +106,7 @@ def test_canonical_relationship_alert_and_ticket_validation() -> None:
 
     alert = CanonicalAlert(
         tenant_id=tenant_id,
-        source_system="hummingbird",
+        source_system="zenvora",
         external_id="alert-1",
         title="High CPU on web-01",
         severity="critical",
@@ -182,3 +182,84 @@ def test_servicenow_cmdb_ci_and_rel_mapping_tracer() -> None:
     assert len(relationships) == 1
     assert entities[0].external_id == "servicenow:abc123sysid"
     assert relationships[0].source_external_id == "servicenow:abc123sysid"
+
+
+def test_canonical_models_additive_provenance_fields() -> None:
+    tenant_id = uuid4()
+    instance_id = uuid4()
+    t_event = datetime(2026, 12, 15, 10, 0, 0, tzinfo=UTC)
+    t_obs = datetime(2026, 12, 15, 10, 0, 5, tzinfo=UTC)
+    t_col = datetime(2026, 12, 15, 10, 0, 10, tzinfo=UTC)
+    t_ing = datetime(2026, 12, 15, 10, 0, 12, tzinfo=UTC)
+
+    provenance = {
+        "source_instance_id": instance_id,
+        "source_type": "servicenow",
+        "source_event_time": t_event,
+        "observed_time": t_obs,
+        "collected_time": t_col,
+        "ingested_time": t_ing,
+    }
+
+    legacy_entity = CanonicalEntity(
+        tenant_id=tenant_id,
+        source_system="agent",
+        external_id="legacy-1",
+        entity_type="host",
+        name="legacy-host",
+    )
+    assert legacy_entity.source_instance_id is None
+    assert legacy_entity.source_type is None
+    assert legacy_entity.source_event_time is None
+    assert legacy_entity.observed_time is None
+    assert legacy_entity.collected_time is None
+    assert legacy_entity.ingested_time is None
+
+    entity = CanonicalEntity(
+        tenant_id=tenant_id,
+        source_system="servicenow",
+        external_id="sn-1",
+        entity_type="cmdb_ci",
+        name="web-01",
+        **provenance,
+    )
+    rel = CanonicalRelationship(
+        tenant_id=tenant_id,
+        source_system="servicenow",
+        source_external_id="a",
+        target_external_id="b",
+        relationship_type="runs_on",
+        **provenance,
+    )
+    alert = CanonicalAlert(
+        tenant_id=tenant_id,
+        source_system="dynatrace",
+        external_id="dt-alert-1",
+        title="Latency spike",
+        **provenance,
+    )
+    ticket = CanonicalTicket(
+        tenant_id=tenant_id,
+        source_system="servicenow",
+        external_id="INC0099",
+        title="Node down",
+        **provenance,
+    )
+
+    for model in (entity, rel, alert, ticket):
+        assert model.source_instance_id == instance_id
+        assert model.source_type == "servicenow"
+        assert model.source_event_time == t_event
+        assert model.observed_time == t_obs
+        assert model.collected_time == t_col
+        assert model.ingested_time == t_ing
+
+    with pytest.raises(ValidationError):
+        CanonicalEntity(
+            tenant_id=tenant_id,
+            source_system="servicenow",
+            external_id="bad-uuid",
+            entity_type="host",
+            name="bad",
+            source_instance_id="not-a-valid-uuid",  # type: ignore[arg-type]
+        )

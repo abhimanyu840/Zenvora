@@ -15,7 +15,14 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, Field
 
-logger = logging.getLogger("hummingbird.connectors.servicenow")
+from connectors.manifests.errors import (
+    RETRYABLE_ERROR_CLASSES,
+    ClassifiedConnectorError,
+    ConnectorErrorClass,
+    classify_http_status,
+)
+
+logger = logging.getLogger("zenvora.connectors.servicenow")
 
 _TABLE_NAME_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
@@ -43,8 +50,24 @@ class ServiceNowSSRFError(ValueError):
     """Raised when a ServiceNow instance URL fails SSRF validation."""
 
 
-class ServiceNowClientError(RuntimeError):
-    """Raised when ServiceNow Table API requests fail after retries."""
+class ServiceNowClientError(ClassifiedConnectorError):
+    """Raised when ServiceNow Table API requests fail."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_class: ConnectorErrorClass = "transient",
+        status_code: int | None = None,
+        capability: str | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            error_class=error_class,
+            status_code=status_code,
+            source_type="servicenow",
+            capability=capability,
+        )
 
 
 def _validate_instance_url(url: str, *, allow_private: bool) -> str:
@@ -117,6 +140,9 @@ class ServiceNowConfig(BaseModel):
     bearer_token: str | None = Field(default=None, repr=False)
     username: str | None = None
     password: str | None = Field(default=None, repr=False)
+    client_id: str | None = None
+    client_secret: str | None = Field(default=None, repr=False)
+    oauth_grant_type: str = "client_credentials"
     allow_private: bool = False
     timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
     max_retries: int = Field(default=3, ge=0, le=10)
@@ -150,17 +176,70 @@ class ServiceNowClient:
             headers["Authorization"] = f"Bearer {self.config.bearer_token}"
 
         auth: tuple[str, str] | None = None
-        if not self.config.bearer_token and self.config.username and self.config.password:
+        if (
+            not self.config.bearer_token
+            and not (self.config.client_id and self.config.client_secret)
+            and self.config.username
+            and self.config.password
+        ):
             auth = (self.config.username, self.config.password)
 
         self._client = httpx.AsyncClient(
-            base_url=self._base_url,
+            base_url=f"{self._base_url}/",
             headers=headers,
             auth=auth,
             timeout=self.config.timeout_seconds,
             transport=self._transport,
         )
+        if not self.config.bearer_token and self.config.client_id and self.config.client_secret:
+            token = await self._fetch_oauth_token()
+            self._client.headers["Authorization"] = f"Bearer {token}"
         return self
+
+    async def _fetch_oauth_token(self) -> str:
+        if self._client is None:
+            raise RuntimeError("ServiceNowClient must be used as an async context manager")
+        form: dict[str, str] = {
+            "grant_type": self.config.oauth_grant_type,
+            "client_id": self.config.client_id or "",
+            "client_secret": self.config.client_secret or "",
+        }
+        if (
+            self.config.oauth_grant_type == "password"
+            and self.config.username
+            and self.config.password
+        ):
+            form["username"] = self.config.username
+            form["password"] = self.config.password
+        try:
+            response = await self._client.post("oauth_token.do", data=form)
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            raise ServiceNowClientError(
+                f"ServiceNow OAuth2 token request failed: {exc}",
+                error_class="transient",
+            ) from exc
+        if response.status_code >= 400:
+            raise ServiceNowClientError(
+                f"ServiceNow OAuth2 token HTTP {response.status_code}",
+                error_class=classify_http_status(response.status_code),
+                status_code=response.status_code,
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise ServiceNowClientError(
+                "ServiceNow OAuth2 token endpoint returned non-JSON response",
+                error_class="transient",
+                status_code=response.status_code,
+            ) from exc
+        token = payload.get("access_token") if isinstance(payload, dict) else None
+        if not isinstance(token, str) or not token.strip():
+            raise ServiceNowClientError(
+                "ServiceNow OAuth2 response missing access_token",
+                error_class="auth",
+                status_code=response.status_code,
+            )
+        return token.strip()
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         if self._client is not None:
@@ -195,21 +274,65 @@ class ServiceNowClient:
         if self._client is None:
             raise RuntimeError("ServiceNowClient must be used as an async context manager")
 
+        oauth_refreshed = False
         for attempt in range(self.config.max_retries + 1):
-            response = await self._client.request(
-                method,
-                path,
-                params=params,
-                json=json_body,
-            )
-            if response.status_code == 429:
+            try:
+                response = await self._client.request(
+                    method,
+                    path,
+                    params=params,
+                    json=json_body,
+                )
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt >= self.config.max_retries:
                     raise ServiceNowClientError(
-                        f"ServiceNow rate limit exceeded after {self.config.max_retries} retries"
-                    )
-                delay = self._compute_retry_delay(response, attempt)
+                        f"ServiceNow transport error on {method} {path}: {exc}",
+                        error_class="transient",
+                    ) from exc
+                delay = min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
                 logger.warning(
-                    "ServiceNow HTTP 429 on %s %s; retrying in %.2fs (attempt %d/%d)",
+                    "ServiceNow transport error on %s %s; retrying in %.2fs",
+                    method,
+                    path,
+                    delay,
+                )
+                await self._sleep(delay)
+                continue
+
+            if (
+                response.status_code == 401
+                and not oauth_refreshed
+                and self.config.client_id
+                and self.config.client_secret
+            ):
+                oauth_refreshed = True
+                token = await self._fetch_oauth_token()
+                self._client.headers["Authorization"] = f"Bearer {token}"
+                continue
+
+            if response.status_code >= 400:
+                error_class = classify_http_status(response.status_code)
+                if error_class not in RETRYABLE_ERROR_CLASSES:
+                    raise ServiceNowClientError(
+                        f"ServiceNow HTTP {response.status_code} on {method} {path}",
+                        error_class=error_class,
+                        status_code=response.status_code,
+                    )
+                if attempt >= self.config.max_retries:
+                    raise ServiceNowClientError(
+                        f"ServiceNow HTTP {response.status_code} on {method} {path} "
+                        f"after {self.config.max_retries} retries",
+                        error_class=error_class,
+                        status_code=response.status_code,
+                    )
+                delay = (
+                    self._compute_retry_delay(response, attempt)
+                    if response.status_code == 429
+                    else min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
+                )
+                logger.warning(
+                    "ServiceNow HTTP %d on %s %s; retrying in %.2fs (attempt %d/%d)",
+                    response.status_code,
                     method,
                     path,
                     delay,
@@ -219,20 +342,15 @@ class ServiceNowClient:
                 await self._sleep(delay)
                 continue
 
-            if response.status_code >= 500 and attempt < self.config.max_retries:
-                delay = min(0.5 * (2**attempt), self.config.max_retry_sleep_seconds)
-                logger.warning(
-                    "ServiceNow HTTP %d on %s %s; retrying in %.2fs",
-                    response.status_code,
-                    method,
-                    path,
-                    delay,
-                )
-                await self._sleep(delay)
-                continue
-
-            response.raise_for_status()
-            payload = response.json()
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise ServiceNowClientError(
+                    f"ServiceNow non-JSON response (HTTP {response.status_code}) "
+                    f"on {method} {path}",
+                    error_class="transient",
+                    status_code=response.status_code,
+                ) from exc
             return payload.get("result")
 
         raise ServiceNowClientError("ServiceNow request failed")
@@ -286,9 +404,9 @@ class ServiceNowClient:
         page_cap = max_pages or self.config.max_pages
 
         query = (
-            f"sys_updated_on>={watermark}^ORDERBYsys_updated_on"
+            f"sys_updated_on>={watermark}^ORDERBYsys_updated_on^ORDERBYsys_id"
             if watermark
-            else "ORDERBYsys_updated_on"
+            else "ORDERBYsys_updated_on^ORDERBYsys_id"
         )
 
         rows: list[dict[str, Any]] = []
@@ -298,6 +416,7 @@ class ServiceNowClient:
                 "sysparm_limit": page_size,
                 "sysparm_offset": offset,
                 "sysparm_query": query,
+                "sysparm_exclude_reference_link": "true",
             }
             if fields:
                 params["sysparm_fields"] = ",".join(fields)

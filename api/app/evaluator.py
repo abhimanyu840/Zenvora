@@ -13,16 +13,30 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import clickhouse_connect
 import httpx
 import psycopg
-from ai.correlation.engine import AlertFiring, correlate_alert_firing
+from ai.correlation.engine import AlertFiring, CorrelationResult, correlate_alert_firing
+from ai.correlation.models import (
+    AlertEvent,
+    AlertSeverity,
+    AlertTimestamps,
+    NormalizedAlertInput,
+    SuppressionState,
+    redact_and_bound_payload,
+)
+from ai.correlation.pipeline import (
+    evaluate_policy_dry_run,
+    load_active_policy,
+    process_alert_event,
+)
 
 from app.config import Settings, get_settings
 from app.ssrf import SSRFValidationError, validate_webhook_url
 
-logger = logging.getLogger("hummingbird.evaluator")
+logger = logging.getLogger("zenvora.evaluator")
 
 _AGG_SQL: dict[str, str] = {
     "avg": "avg(s.value)",
@@ -67,7 +81,7 @@ class _SilenceRules:
 
 
 def _allow_private_webhooks() -> bool:
-    return os.environ.get("HUMMINGBIRD_ALLOW_PRIVATE_WEBHOOKS", "").lower() in (
+    return os.environ.get("ZENVORA_ALLOW_PRIVATE_WEBHOOKS", "").lower() in (
         "1",
         "true",
         "yes",
@@ -355,6 +369,142 @@ def _select_urls_for_rule(
     return [url for _, url in http_channels]
 
 
+def _coerce_uuid(value: str) -> UUID:
+    try:
+        return UUID(str(value))
+    except ValueError:
+        return uuid5(NAMESPACE_URL, str(value))
+
+
+def _normalize_severity(raw: str) -> AlertSeverity:
+    lowered = (raw or "warning").strip().lower()
+    if lowered in {"info", "warning", "minor", "major", "critical", "cleared"}:
+        return lowered  # type: ignore[return-value]
+    return "warning"
+
+
+def _firing_to_normalized_input(tenant_id: str, firing: AlertFiring) -> NormalizedAlertInput:
+    tenant_uuid = _coerce_uuid(tenant_id)
+    source_instance_id = uuid5(NAMESPACE_URL, f"zenvora:evaluator:{tenant_uuid}")
+    external_alert_id = f"{firing.rule_id}:{firing.host_id}:{int(firing.fired_at.timestamp())}"
+    payload_json = redact_and_bound_payload(
+        {
+            "rule_id": firing.rule_id,
+            "host_id": firing.host_id,
+            "metric_name": firing.metric_name,
+            "value": firing.value,
+            "threshold": firing.threshold,
+            "severity": firing.severity,
+        }
+    )
+    return NormalizedAlertInput(
+        tenant_id=tenant_uuid,
+        source_instance_id=source_instance_id,
+        source_type="zenvora_evaluator",
+        external_alert_id=external_alert_id,
+        status="firing",
+        severity=_normalize_severity(firing.severity),
+        original_severity=firing.severity or "warning",
+        title=firing.title,
+        summary=firing.summary,
+        host_id=firing.host_id,
+        entity_hint=firing.entity_id or firing.host_id,
+        rule_id=firing.rule_id,
+        metric_name=firing.metric_name,
+        metric_value=firing.value,
+        threshold=firing.threshold,
+        timestamps=AlertTimestamps(
+            source_event_time=firing.fired_at,
+            observed_time=firing.fired_at,
+            collected_time=firing.fired_at,
+            ingested_time=firing.fired_at,
+        ),
+        original_payload_json=payload_json,
+    )
+
+
+def _dispatch_correlation(
+    cur: Any,
+    tenant_id: str,
+    firing: AlertFiring,
+    mode: str,
+) -> CorrelationResult:
+    if mode == "active":
+        norm_item = _firing_to_normalized_input(tenant_id, firing)
+        event = process_alert_event(cur, tenant_id, norm_item, now=firing.fired_at)
+        explanation = event.correlation_explanation
+        created = (
+            event.status == "firing"
+            and event.incident_id is not None
+            and explanation is not None
+            and explanation.reason == "root_alert"
+        )
+        return CorrelationResult(
+            incident_id=str(event.incident_id) if event.incident_id is not None else "",
+            created=created,
+            hop_distance=explanation.hop_distance if explanation is not None else 0,
+            correlation_reason=(
+                explanation.reason
+                if explanation is not None
+                else (event.suppression_state.reason or event.status)
+            ),
+            entity_id=(
+                str(event.entity_id) if event.entity_id is not None else firing.entity_id
+            ),
+            severity=event.severity,
+        )
+
+    corr = correlate_alert_firing(
+        cur,
+        tenant_id,
+        firing,
+        window_seconds=300,
+    )
+    if mode == "shadow":
+        try:
+            tenant_uuid = _coerce_uuid(tenant_id)
+            policy = load_active_policy(cur, tenant_id)
+            norm_item = _firing_to_normalized_input(tenant_id, firing)
+            shadow_event = AlertEvent(
+                tenant_id=tenant_uuid,
+                source_instance_id=norm_item.source_instance_id,
+                alert_event_id=uuid5(
+                    NAMESPACE_URL,
+                    f"shadow:{tenant_uuid}:{norm_item.external_alert_id}",
+                ),
+                fingerprint=norm_item.external_alert_id,
+                external_alert_id=norm_item.external_alert_id,
+                source_type=norm_item.source_type,
+                entity_id=UUID(firing.entity_id) if firing.entity_id else None,
+                host_id=firing.host_id,
+                rule_id=firing.rule_id,
+                metric_name=firing.metric_name,
+                metric_value=firing.value,
+                threshold=firing.threshold,
+                status="firing",
+                severity=norm_item.severity,
+                original_severity=norm_item.original_severity,
+                title=norm_item.title,
+                summary=norm_item.summary,
+                suppression_state=SuppressionState(suppressed=False),
+                timestamps=norm_item.timestamps,
+                original_payload_json=norm_item.original_payload_json,
+            )
+            dry_run = evaluate_policy_dry_run(cur, tenant_id, policy, [shadow_event])
+            ob_res = dry_run[0] if dry_run else {}
+            logger.info(
+                "open_box_shadow_diff legacy_incident_id=%s legacy_reason=%s "
+                "open_box_rule_id=%s reason=%s",
+                corr.incident_id,
+                corr.correlation_reason,
+                ob_res.get("rule_id"),
+                ob_res.get("reason"),
+            )
+        except Exception as exc:
+            logger.warning("open_box_shadow_evaluation_failed: %s", exc)
+    return corr
+
+
 async def evaluate_once(
     settings: Settings | None = None,
     *,
@@ -516,11 +666,11 @@ async def evaluate_once(
                                     summary=summary,
                                     fired_at=eval_now,
                                 )
-                                corr = correlate_alert_firing(
+                                corr = _dispatch_correlation(
                                     cur,
                                     tenant_id,
                                     firing,
-                                    window_seconds=300,
+                                    cfg.open_box_correlation_mode,
                                 )
                                 if not corr.created:
                                     continue
@@ -608,7 +758,7 @@ async def evaluate_once(
 
 
 async def run_loop() -> None:
-    interval = float(os.environ.get("HUMMINGBIRD_EVALUATOR_INTERVAL_SECONDS", "30"))
+    interval = float(os.environ.get("ZENVORA_EVALUATOR_INTERVAL_SECONDS", "30"))
     stop_event = asyncio.Event()
 
     def _handle_stop(*_: Any) -> None:

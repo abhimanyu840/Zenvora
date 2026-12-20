@@ -1,1 +1,1 @@
-"""Hummingbird canonical models and external CMDB/monitoring connectors."""
+"""Zenvora canonical models and external CMDB/monitoring connectors."""

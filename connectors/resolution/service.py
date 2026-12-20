@@ -15,7 +15,11 @@ from connectors.resolution.matcher import (
     MatchScore,
     score_entity_match,
 )
-from connectors.resolution.precedence import DEFAULT_SOURCE_PRECEDENCE, merge_attributes
+from connectors.resolution.precedence import (
+    DEFAULT_SOURCE_PRECEDENCE,
+    authority_policy_enabled,
+    resolve_attributes_with_provenance,
+)
 
 _COMPATIBLE_HOST_TYPES = frozenset({"host", "cmdb_ci", "device"})
 
@@ -92,30 +96,147 @@ class EntityResolutionService:
         entity_id: str,
         entity: CanonicalEntity,
     ) -> str:
-        cur.execute(
-            "INSERT INTO entity_source_records "
-            "(tenant_id, entity_id, source_system, external_id, name, attributes, last_seen_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s) "
-            "ON CONFLICT (tenant_id, source_system, external_id) DO UPDATE "
-            "SET entity_id = EXCLUDED.entity_id, "
-            "name = EXCLUDED.name, "
-            "attributes = EXCLUDED.attributes, "
-            "last_seen_at = EXCLUDED.last_seen_at "
-            "RETURNING id",
-            (
-                str(tenant_id),
-                entity_id,
-                entity.source_system,
-                entity.external_id,
-                entity.name,
-                json.dumps(entity.attributes),
-                entity.last_seen_at,
-            ),
+        source_type = entity.source_type or entity.source_system
+        source_instance_id = (
+            str(entity.source_instance_id) if entity.source_instance_id is not None else None
         )
+        ingested_time = entity.ingested_time or entity.last_seen_at
+        if source_instance_id is not None:
+            cur.execute(
+                "INSERT INTO entity_source_records "
+                "(tenant_id, entity_id, source_system, source_instance_id, source_type, "
+                "external_id, name, attributes, last_seen_at, "
+                "source_event_time, observed_time, collected_time, ingested_time) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (tenant_id, source_instance_id, external_id) "
+                "WHERE source_instance_id IS NOT NULL DO UPDATE "
+                "SET entity_id = EXCLUDED.entity_id, "
+                "source_system = EXCLUDED.source_system, "
+                "source_type = EXCLUDED.source_type, "
+                "name = EXCLUDED.name, "
+                "attributes = EXCLUDED.attributes, "
+                "last_seen_at = EXCLUDED.last_seen_at, "
+                "source_event_time = EXCLUDED.source_event_time, "
+                "observed_time = EXCLUDED.observed_time, "
+                "collected_time = EXCLUDED.collected_time, "
+                "ingested_time = EXCLUDED.ingested_time "
+                "RETURNING id",
+                (
+                    str(tenant_id),
+                    entity_id,
+                    entity.source_system,
+                    source_instance_id,
+                    source_type,
+                    entity.external_id,
+                    entity.name,
+                    json.dumps(entity.attributes),
+                    entity.last_seen_at,
+                    entity.source_event_time,
+                    entity.observed_time,
+                    entity.collected_time,
+                    ingested_time,
+                ),
+            )
+        else:
+            cur.execute(
+                "INSERT INTO entity_source_records "
+                "(tenant_id, entity_id, source_system, source_instance_id, source_type, "
+                "external_id, name, attributes, last_seen_at, "
+                "source_event_time, observed_time, collected_time, ingested_time) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (tenant_id, source_system, external_id) DO UPDATE "
+                "SET entity_id = EXCLUDED.entity_id, "
+                "source_type = EXCLUDED.source_type, "
+                "name = EXCLUDED.name, "
+                "attributes = EXCLUDED.attributes, "
+                "last_seen_at = EXCLUDED.last_seen_at, "
+                "source_event_time = EXCLUDED.source_event_time, "
+                "observed_time = EXCLUDED.observed_time, "
+                "collected_time = EXCLUDED.collected_time, "
+                "ingested_time = EXCLUDED.ingested_time "
+                "RETURNING id",
+                (
+                    str(tenant_id),
+                    entity_id,
+                    entity.source_system,
+                    None,
+                    source_type,
+                    entity.external_id,
+                    entity.name,
+                    json.dumps(entity.attributes),
+                    entity.last_seen_at,
+                    entity.source_event_time,
+                    entity.observed_time,
+                    entity.collected_time,
+                    ingested_time,
+                ),
+            )
         row = cur.fetchone()
         if row is None:
             raise RuntimeError("Failed to upsert entity_source_records")
         return str(row[0])
+
+    def _load_authority_policy(
+        self,
+        cur: Any,
+        tenant_id: UUID,
+        entity_type: str | None,
+    ) -> dict[str, dict[str, Any]] | None:
+        if not authority_policy_enabled() or not entity_type:
+            return None
+        cur.execute(
+            "SELECT attribute_name, authorities, max_age_seconds, stale_fallback, enabled "
+            "FROM attribute_authority_policies "
+            "WHERE tenant_id = %s AND entity_type = %s AND enabled = true",
+            (str(tenant_id), entity_type),
+        )
+        rows = cur.fetchall()
+        if not rows:
+            return None
+        policy: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            raw_auth = row[1]
+            authorities = (
+                json.loads(raw_auth) if isinstance(raw_auth, str) else list(raw_auth or [])
+            )
+            policy[str(row[0])] = {
+                "authorities": authorities,
+                "max_age_seconds": row[2],
+                "stale_fallback": str(row[3] or "allow_lower_rank_if_fresh"),
+                "enabled": bool(row[4]),
+            }
+        return policy
+
+    def _load_manual_overrides(
+        self,
+        cur: Any,
+        tenant_id: UUID,
+        entity_id: str,
+    ) -> dict[str, dict[str, Any]]:
+        cur.execute(
+            "SELECT id, attribute_name, override_value, actor, reason, expires_at, revoked_at "
+            "FROM attribute_manual_overrides "
+            "WHERE tenant_id = %s AND entity_id = %s AND revoked_at IS NULL "
+            "AND (expires_at IS NULL OR expires_at > now()) "
+            "ORDER BY created_at DESC",
+            (str(tenant_id), entity_id),
+        )
+        overrides: dict[str, dict[str, Any]] = {}
+        for row in cur.fetchall():
+            attr_name = str(row[1])
+            if attr_name in overrides:
+                continue
+            raw_val = row[2]
+            val = json.loads(raw_val) if isinstance(raw_val, str) else raw_val
+            overrides[attr_name] = {
+                "id": str(row[0]),
+                "override_value": val,
+                "actor": str(row[3]),
+                "reason": str(row[4]),
+                "expires_at": row[5],
+                "revoked_at": row[6],
+            }
+        return overrides
 
     def _recompute_entity_attributes(
         self,
@@ -124,30 +245,87 @@ class EntityResolutionService:
         entity_id: str,
         *,
         fallback_last_seen: Any = None,
+        entity_type: str | None = None,
     ) -> dict[str, Any]:
         cur.execute(
-            "SELECT source_system, external_id, name, attributes, last_seen_at "
+            "SELECT source_system, external_id, name, attributes, last_seen_at, "
+            "source_instance_id, source_type, source_event_time, "
+            "observed_time, collected_time, ingested_time "
             "FROM entity_source_records WHERE tenant_id = %s AND entity_id = %s",
             (str(tenant_id), entity_id),
         )
         rows = cur.fetchall()
-        records: list[tuple[str, dict[str, Any]]] = []
+        records: list[dict[str, Any]] = []
         latest_seen = fallback_last_seen
         for row in rows:
-            records.append((str(row[0]), _parse_attrs(row[3])))
-            if row[4] is not None and (latest_seen is None or row[4] > latest_seen):
-                latest_seen = row[4]
+            last_seen = row[4]
+            if last_seen is not None and (latest_seen is None or last_seen > latest_seen):
+                latest_seen = last_seen
+            records.append(
+                {
+                    "source_system": str(row[0]),
+                    "external_id": str(row[1]),
+                    "name": str(row[2]),
+                    "attributes": _parse_attrs(row[3]),
+                    "last_seen_at": last_seen,
+                    "source_instance_id": str(row[5]) if row[5] is not None else None,
+                    "source_type": str(row[6]) if row[6] is not None else str(row[0]),
+                    "source_event_time": row[7],
+                    "observed_time": row[8] if row[8] is not None else last_seen,
+                    "collected_time": row[9],
+                    "ingested_time": row[10],
+                }
+            )
 
-        merged = merge_attributes(
+        resolved_type = entity_type
+        if resolved_type is None and authority_policy_enabled():
+            cur.execute(
+                "SELECT entity_type FROM entities WHERE tenant_id = %s AND id = %s",
+                (str(tenant_id), entity_id),
+            )
+            type_row = cur.fetchone()
+            if type_row is not None:
+                resolved_type = str(type_row[0])
+
+        authority_policy = self._load_authority_policy(cur, tenant_id, resolved_type)
+        manual_overrides = self._load_manual_overrides(cur, tenant_id, entity_id)
+
+        merged, _resolutions, conflicts = resolve_attributes_with_provenance(
             records,
             precedence=self.precedence,
             field_precedence=self.field_precedence,
+            authority_policy=authority_policy,
+            manual_overrides=manual_overrides or None,
         )
         cur.execute(
             "UPDATE entities SET attributes = %s::jsonb, last_seen_at = COALESCE(%s, last_seen_at) "
             "WHERE tenant_id = %s AND id = %s",
             (json.dumps(merged), latest_seen, str(tenant_id), entity_id),
         )
+        for conflict in conflicts:
+            cur.execute(
+                "INSERT INTO attribute_conflicts "
+                "(tenant_id, entity_id, attribute_name, winning_value, "
+                "winning_source_instance_id, resolution_reason, competing_assertions, status) "
+                "VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s::jsonb, %s) "
+                "ON CONFLICT (tenant_id, entity_id, attribute_name) DO UPDATE "
+                "SET winning_value = EXCLUDED.winning_value, "
+                "winning_source_instance_id = EXCLUDED.winning_source_instance_id, "
+                "resolution_reason = EXCLUDED.resolution_reason, "
+                "competing_assertions = EXCLUDED.competing_assertions, "
+                "status = EXCLUDED.status, "
+                "updated_at = now()",
+                (
+                    str(tenant_id),
+                    entity_id,
+                    conflict["attribute_name"],
+                    json.dumps(conflict["winning_value"]),
+                    conflict["winning_source_instance_id"],
+                    conflict["resolution_reason"],
+                    json.dumps(conflict["competing_assertions"]),
+                    conflict["status"],
+                ),
+            )
         return merged
 
     def resolve_entity(

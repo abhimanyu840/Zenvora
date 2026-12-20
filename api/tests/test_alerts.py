@@ -367,7 +367,7 @@ def _make_client() -> tuple[TestClient, FakeTelemetryStorage, FakeAlertStore]:
         ch_port=8123,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
     app = create_app(cfg)
@@ -635,7 +635,7 @@ async def test_evaluator_sets_rls_deduplicates_and_dispatches_ssrf_safe_webhooks
         ch_port=8123,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
 
@@ -804,7 +804,7 @@ async def test_evaluate_once_suppresses_hosts_under_active_maintenance_window() 
         ch_port=8123,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
 
@@ -857,7 +857,7 @@ def _make_audited_client() -> tuple[TestClient, FakeAlertStore, FakeAuditLogger]
         ch_port=8123,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
     app = create_app(cfg)
@@ -901,7 +901,7 @@ def test_channels_crud_and_test_send_for_http_types(
             "name": f"ops-{channel_type}",
             "channel_type": channel_type,
             "url": f"https://hooks.example.com/{channel_type}",
-            "secret_ref": "vault://secret/data/hummingbird/alerts#token",
+            "secret_ref": "vault://secret/data/zenvora/alerts#token",
             "config": {"channel": "#alerts"},
         },
         headers=_auth_headers(),
@@ -1291,7 +1291,7 @@ async def test_evaluator_silences_target_scope_channels_and_error_recording(
         ch_port=8123,
         ch_user="default",
         ch_password="",
-        ch_db="hummingbird",
+        ch_db="zenvora",
         cors_origins=["http://localhost:5173"],
     )
 

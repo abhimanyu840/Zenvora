@@ -38,6 +38,8 @@ def _extract_ref_value(field: Any) -> str | None:
             val = field.get(key)
             if isinstance(val, str) and val.strip():
                 return val.strip()
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                return str(val)
         return None
     if isinstance(field, str):
         cleaned = field.strip()

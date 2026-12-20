@@ -1346,7 +1346,7 @@ class PostgresServiceHealthStore:
                                 return str(row[0])
             except Exception:
                 pass
-            return "Hummingbird"
+            return "Zenvora"
 
         return await self._run_sync(_op)
 

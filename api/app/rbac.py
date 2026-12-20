@@ -15,6 +15,7 @@ _VIEWER_PERMISSIONS: frozenset[str] = frozenset(
     {
         "metrics:read",
         "logs:read",
+        "traces:read",
         "hosts:read",
         "alerts:read",
         "topology:read",
@@ -31,6 +32,10 @@ _VIEWER_PERMISSIONS: frozenset[str] = frozenset(
         "services:read",
         "slos:read",
         "changes:read",
+        # [HUMAN REVIEW] Phase 46 (S3): storage onboarding & credentials
+        "storage:read",
+        # [HUMAN REVIEW] Phase 52: read-only webhook catalog & endpoint listing
+        "webhooks:read",
     }
 )
 
@@ -50,6 +55,10 @@ _OPERATOR_PERMISSIONS: frozenset[str] = _VIEWER_PERMISSIONS | frozenset(
         "services:write",
         "slos:write",
         "changes:write",
+        # [HUMAN REVIEW] Phase 46 (S3): storage onboarding & credentials
+        "storage:write",
+        # [HUMAN REVIEW] Phase 53: attribute-level authority policies & manual overrides
+        "authority:write",
     }
 )
 
@@ -69,6 +78,11 @@ _ADMIN_PERMISSIONS: frozenset[str] = _OPERATOR_PERMISSIONS | _AUDITOR_PERMISSION
         "tokens:read",
         "tokens:write",
         "webhooks:write",
+        # [HUMAN REVIEW] Phase 46 (S3): storage onboarding & credentials
+        "storage:credentials",
+        "storage:admin",
+        # [HUMAN REVIEW] Phase 53: CMDB writeback (admin-only by default)
+        "cmdb:writeback",
     }
 )
 
@@ -78,6 +92,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "auditor": _AUDITOR_PERMISSIONS,
     "admin": _ADMIN_PERMISSIONS,
 }
+
+ALL_PERMISSIONS: frozenset[str] = _ADMIN_PERMISSIONS
 
 
 def require_role(
@@ -111,7 +127,7 @@ def require_permission(
     async def _dependency(
         auth: AuthContext = Depends(get_current_tenant),  # noqa: B008
     ) -> AuthContext:
-        perms = ROLE_PERMISSIONS.get(auth.role.lower(), frozenset())
+        perms = ROLE_PERMISSIONS.get(auth.role.lower(), frozenset()) | auth.team_permissions
         if permission not in perms:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -121,3 +137,10 @@ def require_permission(
 
     _dependency.__authz__ = True  # type: ignore[attr-defined]
     return _dependency
+
+
+def team_scope_filter(auth: AuthContext) -> list[str] | None:
+    """Return allowed team names for resource scoping, or None if unrestricted (admin/auditor)."""
+    if auth.role.lower() in ("admin", "auditor"):
+        return None
+    return list(auth.teams)

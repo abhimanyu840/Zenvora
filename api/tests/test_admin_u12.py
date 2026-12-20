@@ -74,7 +74,7 @@ class InMemoryAdminStore:
             {
                 "id": str(ACTOR_ADMIN),
                 "tenant_id": str(TENANT_A),
-                "email": "admin@hummingbird.local",
+                "email": "admin@zenvora.local",
                 "display_name": "Admin User",
                 "role": "admin",
                 "teams": ["platform"],
@@ -107,7 +107,7 @@ class InMemoryAdminStore:
         self.settings_by_tenant: dict[str, dict[str, Any]] = {
             str(TENANT_A): {
                 "logo_data_url": None,
-                "brand_name": "Hummingbird",
+                "brand_name": "Zenvora",
                 "primary_color": "#0ea5e9",
                 "ai_provider": "disabled",
                 "ai_endpoint_url": "",
@@ -287,7 +287,7 @@ class InMemoryAdminStore:
                 str(tenant_id),
                 {
                     "logo_data_url": None,
-                    "brand_name": "Hummingbird",
+                    "brand_name": "Zenvora",
                     "primary_color": "#0ea5e9",
                     "ai_provider": "disabled",
                     "ai_endpoint_url": "",

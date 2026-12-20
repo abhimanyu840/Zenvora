@@ -1,1 +1,1 @@
-"""Shared backend services for the Hummingbird control-plane API."""
+"""Shared backend services for the Zenvora control-plane API."""

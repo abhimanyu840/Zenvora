@@ -186,7 +186,7 @@ class PrivacyDeleteRequest(BaseModel):
 
 
 class TenantSettingsPayload(BaseModel):
-    workspace_name: str = Field(default="Hummingbird", min_length=1, max_length=128)
+    workspace_name: str = Field(default="Zenvora", min_length=1, max_length=128)
     logo_data_uri: str = Field(default="")
     primary_color: str = Field(default="#14B8A6")
     accent_color: str = Field(default="#0F766E")
@@ -978,7 +978,7 @@ class PostgresAdminStore:
                     "audit_logs": int(counts[4] or 0),
                 },
                 "settings_summary": {
-                    "workspace_name": ts_row[0] if ts_row else "Hummingbird",
+                    "workspace_name": ts_row[0] if ts_row else "Zenvora",
                     "pii_masking_rules": ts_row[1] if ts_row else {},
                     "require_sso": bool(ts_row[2]) if ts_row else False,
                     "updated_at": _iso(ts_row[3]) if ts_row else None,

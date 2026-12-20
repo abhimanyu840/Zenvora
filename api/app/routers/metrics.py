@@ -88,15 +88,22 @@ async def _relay_gateway_live_stream(
             if await request.is_disconnected():
                 return
             if line == "":
-                if data_lines and event_name == "sample":
+                if data_lines and event_name in ("sample", "gap", "reconnect"):
                     raw = "\n".join(data_lines)
                     try:
                         payload = json.loads(raw)
+                        event_id = (
+                            str(payload.get("timestamp", ""))
+                            if event_name == "sample"
+                            else None
+                        )
                         yield ServerSentEvent(
                             data=payload,
-                            event="sample",
-                            id=str(payload.get("timestamp", "")),
+                            event=event_name,
+                            id=event_id,
                         )
+                        if event_name == "reconnect":
+                            return
                     except json.JSONDecodeError:
                         pass
                 event_name = "message"
@@ -130,6 +137,8 @@ async def stream_metrics(
                 request, str(auth.tenant_id), metric_name, host_id
             ):
                 yield evt
+                if evt.event == "reconnect":
+                    return
             if await request.is_disconnected():
                 return
         except Exception:

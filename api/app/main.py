@@ -1,4 +1,4 @@
-"""Hummingbird FastAPI control-plane entrypoint."""
+"""Zenvora FastAPI control-plane entrypoint."""
 
 from __future__ import annotations
 
@@ -19,26 +19,38 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from app.config import Settings, get_settings
 from app.routers import admin as admin_router
 from app.routers import alerts as alerts_router
+from app.routers import authority as authority_router
+from app.routers import autodiscovery as autodiscovery_router
 from app.routers import connections as connections_router
+from app.routers import connectors_manifests as connectors_manifests_router
+from app.routers import correlation_policies as correlation_policies_router
 from app.routers import dashboards as dashboards_router
 from app.routers import enterprise as enterprise_router
+from app.routers import flows as flows_router
 from app.routers import hosts as hosts_router
 from app.routers import incidents as incidents_router
 from app.routers import logs as logs_router
 from app.routers import metrics as metrics_router
 from app.routers import overview as overview_router
+from app.routers import profile_packs as profile_packs_router
 from app.routers import promql as promql_router
 from app.routers import rca as rca_router
+from app.routers import reconciliation as reconciliation_router
 from app.routers import resolution as resolution_router
 from app.routers import saas_completeness as saas_completeness_router
 from app.routers import service_health as service_health_router
+from app.routers import sources_freshness as sources_freshness_router
+from app.routers import storage_inventory as storage_inventory_router
+from app.routers import storage_sources as storage_sources_router
 from app.routers import telemetry_profiles as telemetry_profiles_router
 from app.routers import topology as topology_router
+from app.routers import traces as traces_router
+from app.routers import webhooks_alerts as webhooks_alerts_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
-    app = FastAPI(title="Hummingbird Control Plane", version="0.1.0")
+    app = FastAPI(title="Zenvora Control Plane", version="0.1.0")
     app.state.settings = cfg
     app.state.sse_poll_interval_seconds = cfg.sse_poll_interval_seconds
 
@@ -47,12 +59,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=cfg.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-SAML-Assertion", "X-Kiosk-Token", "X-Tenant-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-SAML-Assertion",
+            "X-Kiosk-Token",
+            "X-Tenant-ID",
+        ],
     )
 
     app.include_router(metrics_router.router)
     app.include_router(promql_router.router)
     app.include_router(logs_router.router)
+    app.include_router(traces_router.router)
     app.include_router(hosts_router.router)
     app.include_router(alerts_router.router)
     app.include_router(incidents_router.router)
@@ -61,12 +80,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(resolution_router.router)
     app.include_router(enterprise_router.router)
     app.include_router(telemetry_profiles_router.router)
+    app.include_router(profile_packs_router.router)
+    app.include_router(autodiscovery_router.router)
     app.include_router(connections_router.router)
     app.include_router(overview_router.router)
     app.include_router(admin_router.router)
     app.include_router(dashboards_router.router)
     app.include_router(service_health_router.router)
+    app.include_router(sources_freshness_router.router)
     app.include_router(saas_completeness_router.router)
+    app.include_router(storage_sources_router.router)
+    app.include_router(storage_inventory_router.router)
+    app.include_router(flows_router.router)
+    app.include_router(webhooks_alerts_router.router)
+    app.include_router(correlation_policies_router.router)
+    app.include_router(connectors_manifests_router.router)
+    app.include_router(authority_router.router)
+    app.include_router(reconciliation_router.router)
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -91,7 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         req_id = getattr(request.state, "request_id", str(uuid4()))
-        logging.getLogger("hummingbird.api").exception(
+        logging.getLogger("zenvora.api").exception(
             "Unhandled exception request_id=%s", req_id, exc_info=exc
         )
         return JSONResponse(
@@ -127,7 +157,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 client.close()
 
         def _check_valkey() -> bool:
-            with socket.create_connection(("127.0.0.1", 6379), timeout=1.5) as s:
+            with socket.create_connection((cfg.valkey_host, cfg.valkey_port), timeout=1.5) as s:
                 s.sendall(b"*1\r\n$4\r\nPING\r\n")
                 return b"PONG" in s.recv(64)
 

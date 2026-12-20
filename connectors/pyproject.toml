@@ -1,7 +1,7 @@
 [project]
-name = "hummingbird-connectors"
+name = "zenvora-connectors"
 version = "0.1.0"
-description = "Hummingbird canonical inventory models and external CMDB/monitoring connectors"
+description = "Zenvora canonical inventory models and external CMDB/monitoring connectors"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
