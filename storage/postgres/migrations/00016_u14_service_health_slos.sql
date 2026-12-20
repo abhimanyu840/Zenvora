@@ -75,7 +75,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     service_definitions,
     service_slos,
     change_events
-TO hummingbird_app;
+TO zenvora_app;
 
 -- [HUMAN REVIEW] Tenant isolation policy (AGENTS.md security gate)
 ALTER TABLE service_definitions ENABLE ROW LEVEL SECURITY;

@@ -1,0 +1,128 @@
+{
+  "fixture": "hitachi-cm-oneview-parity",
+  "storageDeviceId": "834000123456",
+  "model": "VSP G900",
+  "description": "Reference OneView path redundancy and pool health outputs for the simulated Hitachi Configuration Manager array.",
+  "host_groups": [
+    {
+      "scenario": "healthy_2_of_2",
+      "portId": "CL1-A",
+      "hostGroupNumber": 1,
+      "hostGroupName": "esxi-cluster-01",
+      "wwnCount": 2,
+      "lunCount": 2,
+      "configuredPaths": 2,
+      "activePaths": 2,
+      "singlePath": false,
+      "reducedRedundancy": false,
+      "down": false,
+      "masked": false,
+      "excluded": false
+    },
+    {
+      "scenario": "single_path_1_of_2",
+      "portId": "CL1-A",
+      "hostGroupNumber": 2,
+      "hostGroupName": "oracle-db-01",
+      "wwnCount": 2,
+      "lunCount": 1,
+      "configuredPaths": 2,
+      "activePaths": 1,
+      "singlePath": true,
+      "reducedRedundancy": true,
+      "down": false,
+      "masked": false,
+      "excluded": false
+    },
+    {
+      "scenario": "reduced_1_of_3",
+      "portId": "CL1-B",
+      "hostGroupNumber": 3,
+      "hostGroupName": "sap-app-01",
+      "wwnCount": 3,
+      "lunCount": 2,
+      "configuredPaths": 3,
+      "activePaths": 1,
+      "singlePath": true,
+      "reducedRedundancy": true,
+      "down": false,
+      "masked": false,
+      "excluded": false
+    },
+    {
+      "scenario": "down_0_of_2",
+      "portId": "CL2-A",
+      "hostGroupNumber": 4,
+      "hostGroupName": "backup-media-01",
+      "wwnCount": 2,
+      "lunCount": 1,
+      "configuredPaths": 2,
+      "activePaths": 0,
+      "singlePath": false,
+      "reducedRedundancy": true,
+      "down": true,
+      "masked": false,
+      "excluded": false
+    },
+    {
+      "scenario": "excluded_default_empty_group_0",
+      "portId": "CL1-A",
+      "hostGroupNumber": 0,
+      "hostGroupName": "1A-G00",
+      "wwnCount": 0,
+      "lunCount": 0,
+      "configuredPaths": 0,
+      "activePaths": 0,
+      "singlePath": false,
+      "reducedRedundancy": false,
+      "down": false,
+      "masked": false,
+      "excluded": true,
+      "exclusionReason": "default empty host group 0"
+    },
+    {
+      "scenario": "masked_0_luns",
+      "portId": "CL2-B",
+      "hostGroupNumber": 5,
+      "hostGroupName": "decomm-host-01",
+      "wwnCount": 2,
+      "lunCount": 0,
+      "configuredPaths": 2,
+      "activePaths": 2,
+      "singlePath": false,
+      "reducedRedundancy": false,
+      "down": false,
+      "masked": true,
+      "excluded": false
+    }
+  ],
+  "pools": [
+    {
+      "scenario": "normal_62",
+      "poolId": 0,
+      "poolName": "TIER0_NVME_POOL",
+      "usedCapacityRate": 62,
+      "virtualVolumeCapacityRate": 78,
+      "unlimited": false,
+      "status": "normal"
+    },
+    {
+      "scenario": "warning_84",
+      "poolId": 1,
+      "poolName": "TIER1_SAS_POOL",
+      "usedCapacityRate": 84,
+      "virtualVolumeCapacityRate": 112,
+      "unlimited": false,
+      "status": "warning"
+    },
+    {
+      "scenario": "unlimited_sentinel",
+      "poolId": 2,
+      "poolName": "ARCHIVE_UNLIMITED_POOL",
+      "usedCapacityRate": 35,
+      "virtualVolumeCapacityRate": -1,
+      "unlimited": true,
+      "status": "normal"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
-module github.com/abhimanyu840/HummingBird/storage
+module github.com/abhimanyu840/Zenvora/storage
 
 go 1.26.0
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.52.0
-	github.com/abhimanyu840/HummingBird/proto/gen/go v0.0.0
+	github.com/abhimanyu840/Zenvora/proto/gen/go v0.0.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.30.2
@@ -12,7 +12,7 @@ require (
 	google.golang.org/protobuf v1.36.12
 )
 
-replace github.com/abhimanyu840/HummingBird/proto/gen/go => ../proto/gen/go
+replace github.com/abhimanyu840/Zenvora/proto/gen/go => ../proto/gen/go
 
 require (
 	github.com/ClickHouse/ch-go v0.76.0 // indirect

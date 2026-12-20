@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     user_notifications,
     user_preferences
-TO hummingbird_app;
+TO zenvora_app;
 
 -- [HUMAN REVIEW] Tenant isolation policy (AGENTS.md security gate)
 ALTER TABLE user_notifications ENABLE ROW LEVEL SECURITY;

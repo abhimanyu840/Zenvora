@@ -1,0 +1,109 @@
+# Experimental sample profile — NOT validated against a real array yet.
+# Encodes Dell PowerStore auth quirks: GET /api/rest/login_session + cookie jar + DELL-EMC-TOKEN header.
+apiVersion: zenvora/storage-profile/v1
+id: dell-powerstore
+vendor: dell
+product: powerstore
+description: Dell PowerStore array REST API (GET login_session with cookie jar and DELL-EMC-TOKEN echo, allowlisted metrics POST).
+source_level: array
+status: experimental
+min_version: "3.0"
+
+auth:
+  type: session_login
+  login:
+    # PowerStore uses GET (not POST) for session login with HTTP Basic auth.
+    method: GET
+    path: /api/rest/login_session
+    credentials: basic
+  extract:
+    csrf:
+      from: header
+      header: DELL-EMC-TOKEN
+      echo_header: DELL-EMC-TOKEN
+  apply:
+    cookie_jar: true
+    csrf_echo_header: DELL-EMC-TOKEN
+  relogin_on:
+    - 401
+
+allowlist:
+  - method: GET
+    path: /api/rest/appliance
+    reads: true
+  - method: GET
+    path: /api/rest/volume
+    reads: true
+  - method: GET
+    path: /api/rest/host
+    reads: true
+  - method: GET
+    path: /api/rest/host_group
+    reads: true
+  - method: GET
+    path: /api/rest/fc_port
+    reads: true
+  - method: POST
+    path: /api/rest/metrics/generate
+    reads: true
+    rationale: "Dell PowerStore exposes read-only performance and capacity metrics exclusively via POST /api/rest/metrics/generate with {entity, entity_id, interval}."
+
+budgets:
+  max_calls: 1500
+  max_seconds: 120
+  max_fanout: 32
+  max_pages: 50
+  max_bytes: 16777216
+
+pagination:
+  type: offset
+  limit_param: limit
+  offset_param: offset
+  max_pages: 50
+
+pipeline:
+  - id: appliances
+    type: request
+    request:
+      method: GET
+      path: /api/rest/appliance
+  - id: volumes
+    type: request
+    request:
+      method: GET
+      path: /api/rest/volume
+  - id: hosts
+    type: request
+    request:
+      method: GET
+      path: /api/rest/host
+  - id: host_groups
+    type: request
+    request:
+      method: GET
+      path: /api/rest/host_group
+  - id: fc_ports
+    type: request
+    request:
+      method: GET
+      path: /api/rest/fc_port
+  - id: metrics
+    type: request
+    request:
+      method: POST
+      path: /api/rest/metrics/generate
+      body:
+        entity: space_metrics_by_appliance
+        entity_id: A1
+        interval: Five_Min
+  - id: map_volumes
+    type: map
+    from: volumes
+    map: volumes.map.cel
+  - id: emit_metrics
+    type: emit
+    from: metrics
+    emit:
+      kind: metric
+
+health_rules: rules/path-redundancy.yaml

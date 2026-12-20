@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS alert_silences (
 CREATE INDEX IF NOT EXISTS idx_alert_silences_tenant_ends
     ON alert_silences (tenant_id, ends_at DESC);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON alert_silences TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON alert_silences TO zenvora_app;
 
 ALTER TABLE alert_silences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE alert_silences FORCE ROW LEVEL SECURITY;

@@ -15,7 +15,7 @@ AS $$
 $$;
 -- +goose StatementEnd
 
-GRANT EXECUTE ON FUNCTION resolve_api_token(TEXT) TO hummingbird_app;
+GRANT EXECUTE ON FUNCTION resolve_api_token(TEXT) TO zenvora_app;
 
 -- +goose Down
 DROP FUNCTION IF EXISTS resolve_api_token(TEXT);

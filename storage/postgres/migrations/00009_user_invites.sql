@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS user_invites (
 CREATE INDEX IF NOT EXISTS idx_user_invites_tenant_created
     ON user_invites (tenant_id, created_at DESC);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON user_invites TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_invites TO zenvora_app;
 
 ALTER TABLE user_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_invites FORCE ROW LEVEL SECURITY;
@@ -75,8 +75,8 @@ AS $$
 $$;
 -- +goose StatementEnd
 
-GRANT EXECUTE ON FUNCTION discover_sso_by_domain(TEXT) TO hummingbird_app;
-GRANT EXECUTE ON FUNCTION resolve_user_invite(TEXT) TO hummingbird_app;
+GRANT EXECUTE ON FUNCTION discover_sso_by_domain(TEXT) TO zenvora_app;
+GRANT EXECUTE ON FUNCTION resolve_user_invite(TEXT) TO zenvora_app;
 
 -- +goose Down
 DROP FUNCTION IF EXISTS resolve_user_invite(TEXT);

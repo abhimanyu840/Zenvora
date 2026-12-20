@@ -1,0 +1,125 @@
+# Experimental sample profile — NOT validated against a real array yet.
+# Endpoints reflect OneView parity design in ai-workspace/prompts/specs/04-storage-module.md.
+apiVersion: zenvora/storage-profile/v1
+id: hitachi-configuration-manager
+vendor: hitachi
+product: vsp-block
+description: Hitachi VSP block arrays via Configuration Manager REST API (per-array session auth).
+source_level: array
+status: experimental
+min_version: "1.0"
+
+auth:
+  type: session_login
+  login:
+    method: POST
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/sessions
+    credentials: basic
+  extract:
+    token:
+      from: body
+      path: token
+  apply:
+    header: Authorization
+    scheme: Session
+    cookie_jar: false
+  relogin_on:
+    - 401
+  logout:
+    method: DELETE
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/sessions/{session_id}
+
+allowlist:
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/pools
+    reads: true
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/ports
+    reads: true
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/ports/{port_id}
+    reads: true
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/host-groups
+    reads: true
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/host-wwns
+    reads: true
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/luns
+    reads: true
+  - method: GET
+    path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/ldevs/{ldev_id}
+    reads: true
+
+budgets:
+  max_calls: 2000
+  max_seconds: 120
+  max_fanout: 64
+  max_pages: 50
+  max_bytes: 8388608
+
+pagination:
+  type: none
+
+pipeline:
+  - id: pools
+    type: request
+    request:
+      method: GET
+      path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/pools
+  - id: emit_pools
+    type: emit
+    from: pools
+    emit:
+      kind: pool
+      map: pools.map.cel
+  - id: ports
+    type: request
+    request:
+      method: GET
+      path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/ports
+  - id: port_detail
+    type: foreach
+    from: ports
+    items_path: data
+    max_fanout: 64
+    request:
+      method: GET
+      path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/ports/{item.portId}
+  - id: host_groups
+    type: request
+    request:
+      method: GET
+      path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/host-groups
+  - id: wwns
+    type: request
+    request:
+      method: GET
+      path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/host-wwns
+  - id: luns
+    type: request
+    request:
+      method: GET
+      path: /ConfigurationManager/v1/objects/storages/{storage_device_id}/luns
+  - id: paths_join
+    type: join
+    join:
+      - host_groups
+      - wwns
+      - port_detail
+      - luns
+    on:
+      - portId
+      - hostGroupNumber
+  - id: derive_paths
+    type: derive
+    from: paths_join
+    derive: paths.cel
+  - id: emit_paths
+    type: emit
+    from: derive_paths
+    emit:
+      kind: path
+
+health_rules: rules/path-redundancy.yaml

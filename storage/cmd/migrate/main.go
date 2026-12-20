@@ -19,12 +19,12 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
-	"github.com/abhimanyu840/HummingBird/storage"
+	"github.com/abhimanyu840/Zenvora/storage"
 )
 
 const (
-	defaultPGMigrateDSN = "postgres://hummingbird_migrator:dev_migrator_pw@127.0.0.1:5432/hummingbird?sslmode=disable"
-	defaultCHDSN        = "clickhouse://default:dev_ch_pw@127.0.0.1:9000/hummingbird"
+	defaultPGMigrateDSN = "postgres://zenvora_migrator:dev_migrator_pw@127.0.0.1:5432/zenvora?sslmode=disable"
+	defaultCHDSN        = "clickhouse://default:dev_ch_pw@127.0.0.1:9000/zenvora"
 
 	devTenantID    = "00000000-0000-0000-0000-000000000001"
 	devAdminRoleID = "00000000-0000-0000-0000-000000000002"
@@ -72,8 +72,8 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("invalid --target %q: must be all, clickhouse, or postgres", *target)
 	}
 
-	pgDSN := envOrDefault("HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	chDSN := envOrDefault("HUMMINGBIRD_CH_DSN", defaultCHDSN)
+	pgDSN := envOrDefault("ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	chDSN := envOrDefault("ZENVORA_CH_DSN", defaultCHDSN)
 
 	switch cmd {
 	case "up", "down", "status":

@@ -160,10 +160,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     saved_views,
     scheduled_reports,
     report_runs
-TO hummingbird_app;
+TO zenvora_app;
 
 -- [HUMAN REVIEW] Execute grant for kiosk token resolution function (AGENTS.md security gate)
-GRANT EXECUTE ON FUNCTION resolve_kiosk_token(TEXT) TO hummingbird_app;
+GRANT EXECUTE ON FUNCTION resolve_kiosk_token(TEXT) TO zenvora_app;
 
 -- [HUMAN REVIEW] Tenant isolation via FORCE ROW LEVEL SECURITY (AGENTS.md security gate)
 ALTER TABLE dashboards ENABLE ROW LEVEL SECURITY;

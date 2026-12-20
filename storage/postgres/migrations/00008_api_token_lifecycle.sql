@@ -21,8 +21,8 @@ AS $$
 $$;
 -- +goose StatementEnd
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON api_tokens TO hummingbird_app;
-GRANT EXECUTE ON FUNCTION resolve_api_token(TEXT) TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON api_tokens TO zenvora_app;
+GRANT EXECUTE ON FUNCTION resolve_api_token(TEXT) TO zenvora_app;
 
 -- +goose Down
 ALTER TABLE api_tokens

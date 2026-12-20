@@ -107,14 +107,14 @@ $$;
 -- +goose StatementEnd
 
 REVOKE ALL ON FUNCTION consume_enrollment_token(TEXT, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION consume_enrollment_token(TEXT, TEXT) TO hummingbird_app;
+GRANT EXECUTE ON FUNCTION consume_enrollment_token(TEXT, TEXT) TO zenvora_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     data_source_connections,
     connector_configs,
     agent_enrollment_tokens,
     ai_engine_configs
-TO hummingbird_app;
+TO zenvora_app;
 
 ALTER TABLE data_source_connections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE data_source_connections FORCE ROW LEVEL SECURITY;

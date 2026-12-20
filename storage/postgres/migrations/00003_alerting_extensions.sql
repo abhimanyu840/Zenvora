@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS webhook_targets (
     UNIQUE (tenant_id, name)
 );
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON webhook_targets TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON webhook_targets TO zenvora_app;
 
 ALTER TABLE webhook_targets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhook_targets FORCE ROW LEVEL SECURITY;
@@ -52,7 +52,7 @@ AS $$
 $$;
 -- +goose StatementEnd
 
-GRANT EXECUTE ON FUNCTION list_active_tenant_ids() TO hummingbird_app;
+GRANT EXECUTE ON FUNCTION list_active_tenant_ids() TO zenvora_app;
 
 -- +goose Down
 DROP FUNCTION IF EXISTS list_active_tenant_ids();

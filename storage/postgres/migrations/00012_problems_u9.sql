@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS incident_comments (
 CREATE INDEX IF NOT EXISTS idx_incident_comments_tenant_inc
     ON incident_comments (tenant_id, incident_id, created_at ASC);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON incident_comments TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON incident_comments TO zenvora_app;
 
 ALTER TABLE incident_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE incident_comments FORCE ROW LEVEL SECURITY;
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS incident_status_history (
 CREATE INDEX IF NOT EXISTS idx_incident_status_history_tenant_inc
     ON incident_status_history (tenant_id, incident_id, created_at ASC);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON incident_status_history TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON incident_status_history TO zenvora_app;
 
 ALTER TABLE incident_status_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE incident_status_history FORCE ROW LEVEL SECURITY;
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS incident_tickets (
 CREATE INDEX IF NOT EXISTS idx_incident_tickets_tenant_inc
     ON incident_tickets (tenant_id, incident_id, created_at DESC);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON incident_tickets TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON incident_tickets TO zenvora_app;
 
 ALTER TABLE incident_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE incident_tickets FORCE ROW LEVEL SECURITY;
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS rca_feedback (
 CREATE INDEX IF NOT EXISTS idx_rca_feedback_tenant_inc
     ON rca_feedback (tenant_id, incident_id, created_at DESC);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON rca_feedback TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON rca_feedback TO zenvora_app;
 
 ALTER TABLE rca_feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rca_feedback FORCE ROW LEVEL SECURITY;

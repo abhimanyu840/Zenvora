@@ -1,0 +1,506 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.local/schemas/storage-profile.v1.schema.json",
+  "title": "Zenvora Storage Profile v1",
+  "description": "Declarative, read-only storage collector profile pack specification (zenvora/storage-profile/v1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "id",
+    "vendor",
+    "product",
+    "source_level",
+    "status",
+    "auth",
+    "allowlist",
+    "budgets",
+    "pipeline"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "zenvora/storage-profile/v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "vendor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "source_level": {
+      "enum": ["array", "manager"]
+    },
+    "status": {
+      "enum": ["experimental", "supported", "deprecated"]
+    },
+    "min_version": {
+      "type": "string"
+    },
+    "max_version": {
+      "type": "string"
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "auth": {
+      "$ref": "#/$defs/auth"
+    },
+    "allowlist": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/allowlistEntry"
+      }
+    },
+    "budgets": {
+      "$ref": "#/$defs/budgets"
+    },
+    "pagination": {
+      "$ref": "#/$defs/pagination"
+    },
+    "pipeline": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/pipelineStep"
+      }
+    },
+    "health_rules": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "none",
+            "basic",
+            "bearer_static",
+            "session_login",
+            "oauth2_client_credentials",
+            "client_cert"
+          ]
+        },
+        "login": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": {
+              "enum": ["GET", "POST"]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "credentials": {
+              "enum": ["basic", "body_form", "body_json"]
+            },
+            "body": {
+              "type": "object"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "oauth2": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "token_path"],
+          "properties": {
+            "method": {
+              "const": "POST"
+            },
+            "token_path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "scope": {
+              "type": "string"
+            }
+          }
+        },
+        "extract": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "token": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from"],
+              "properties": {
+                "from": {
+                  "enum": ["body", "header"]
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "header": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "csrf": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from"],
+              "properties": {
+                "from": {
+                  "enum": ["body", "header"]
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "header": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "echo_header": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "expires_in_path": {
+              "type": "string"
+            }
+          }
+        },
+        "apply": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "header": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scheme": {
+              "type": "string"
+            },
+            "cookie_jar": {
+              "type": "boolean"
+            },
+            "csrf_echo_header": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "relogin_on": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          }
+        },
+        "logout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": {
+              "enum": ["DELETE", "POST"]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          }
+        },
+        "version_probe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "version_path"],
+          "properties": {
+            "method": {
+              "const": "GET"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "version_path": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "session_login" }
+            }
+          },
+          "then": {
+            "required": ["login"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "oauth2_client_credentials" }
+            }
+          },
+          "then": {
+            "required": ["oauth2"]
+          }
+        }
+      ]
+    },
+    "allowlistEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path", "reads"],
+      "properties": {
+        "method": {
+          "enum": ["GET", "POST", "HEAD"]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "reads": {
+          "const": true
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_calls",
+        "max_seconds",
+        "max_fanout",
+        "max_pages",
+        "max_bytes"
+      ],
+      "properties": {
+        "max_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "max_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "max_fanout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        }
+      }
+    },
+    "pagination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["none", "offset", "cursor", "next_link", "page_token"]
+        },
+        "limit_param": { "type": "string" },
+        "offset_param": { "type": "string" },
+        "cursor_param": { "type": "string" },
+        "cursor_path": { "type": "string" },
+        "next_path": {
+          "type": "string",
+          "description": "Use Members@odata.nextLink for Redfish/Swordfish collections."
+        },
+        "page_token_param": { "type": "string" },
+        "page_token_path": { "type": "string" },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "httpRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path"],
+      "properties": {
+        "method": {
+          "enum": ["GET", "POST", "HEAD"]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"]
+          }
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "type": "object"
+        }
+      }
+    },
+    "pipelineStep": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "type": {
+          "enum": [
+            "request",
+            "paginate",
+            "foreach",
+            "async_job",
+            "join",
+            "map",
+            "derive",
+            "emit"
+          ]
+        },
+        "request": {
+          "$ref": "#/$defs/httpRequest"
+        },
+        "paginate": {
+          "$ref": "#/$defs/pagination"
+        },
+        "from": {
+          "type": "string"
+        },
+        "items_path": {
+          "type": "string"
+        },
+        "max_fanout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "async_job": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["submit", "status", "result"],
+          "properties": {
+            "submit": { "$ref": "#/$defs/httpRequest" },
+            "status": { "$ref": "#/$defs/httpRequest" },
+            "result": { "$ref": "#/$defs/httpRequest" },
+            "abort": { "$ref": "#/$defs/httpRequest" },
+            "job_id_path": { "type": "string" },
+            "status_path": { "type": "string" },
+            "done_values": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "join": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string" }
+        },
+        "on": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "map": {
+          "type": "string"
+        },
+        "derive": {
+          "type": "string"
+        },
+        "emit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": [
+                "array",
+                "pool",
+                "port",
+                "access_group",
+                "initiator",
+                "volume",
+                "mapping",
+                "path",
+                "metric",
+                "health"
+              ]
+            },
+            "map": { "type": "string" }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "request" } } },
+          "then": { "required": ["request"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "foreach" } } },
+          "then": { "required": ["from", "request"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "async_job" } } },
+          "then": { "required": ["async_job"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "join" } } },
+          "then": { "required": ["join"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "emit" } } },
+          "then": { "required": ["emit"] }
+        }
+      ]
+    }
+  }
+}

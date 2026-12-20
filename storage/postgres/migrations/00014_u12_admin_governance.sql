@@ -38,7 +38,7 @@ ALTER TABLE api_tokens
 -- 5. Tenant settings (white-label, localization, notification defaults, require_sso, PII rules, backup status)
 CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id             UUID PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
-    workspace_name        TEXT NOT NULL DEFAULT 'Hummingbird',
+    workspace_name        TEXT NOT NULL DEFAULT 'Zenvora',
     logo_data_uri         TEXT NOT NULL DEFAULT '',
     primary_color         TEXT NOT NULL DEFAULT '#14B8A6',
     accent_color          TEXT NOT NULL DEFAULT '#0F766E',
@@ -77,7 +77,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     teams,
     tenant_settings,
     licenses
-TO hummingbird_app;
+TO zenvora_app;
 
 -- [HUMAN REVIEW] Tenant isolation via FORCE ROW LEVEL SECURITY (AGENTS.md security gate)
 ALTER TABLE teams ENABLE ROW LEVEL SECURITY;

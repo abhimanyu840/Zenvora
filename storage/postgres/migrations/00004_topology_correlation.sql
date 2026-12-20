@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_incidents_tenant_status_updated
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     incident_alerts,
     connector_watermarks
-TO hummingbird_app;
+TO zenvora_app;
 
 ALTER TABLE incident_alerts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE incident_alerts FORCE ROW LEVEL SECURITY;

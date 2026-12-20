@@ -2,18 +2,18 @@
 -- +goose StatementBegin
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hummingbird_migrator') THEN
-        CREATE ROLE hummingbird_migrator WITH LOGIN BYPASSRLS PASSWORD 'dev_migrator_pw';
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zenvora_migrator') THEN
+        CREATE ROLE zenvora_migrator WITH LOGIN BYPASSRLS PASSWORD 'dev_migrator_pw';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hummingbird_app') THEN
-        CREATE ROLE hummingbird_app WITH LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'dev_app_pw';
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zenvora_app') THEN
+        CREATE ROLE zenvora_app WITH LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'dev_app_pw';
     END IF;
 END
 $$;
 -- +goose StatementEnd
 
-GRANT USAGE, CREATE ON SCHEMA public TO hummingbird_migrator;
-GRANT USAGE ON SCHEMA public TO hummingbird_app;
+GRANT USAGE, CREATE ON SCHEMA public TO zenvora_migrator;
+GRANT USAGE ON SCHEMA public TO zenvora_app;
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
@@ -154,7 +154,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     incidents,
     connectors,
     rag_documents
-TO hummingbird_app;
+TO zenvora_app;
 
 ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenants FORCE ROW LEVEL SECURITY;

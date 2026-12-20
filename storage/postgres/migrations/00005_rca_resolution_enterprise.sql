@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS sso_providers (
     UNIQUE (tenant_id, name)
 );
 
-REVOKE UPDATE, DELETE ON audit_logs FROM hummingbird_app;
+REVOKE UPDATE, DELETE ON audit_logs FROM zenvora_app;
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION prevent_audit_log_mutation()
@@ -108,7 +108,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     entity_merge_links,
     entity_resolution_candidates,
     sso_providers
-TO hummingbird_app;
+TO zenvora_app;
 
 ALTER TABLE rca_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rca_results FORCE ROW LEVEL SECURITY;
@@ -148,7 +148,7 @@ CREATE POLICY tenant_isolation ON sso_providers
 -- +goose Down
 DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON audit_logs;
 DROP FUNCTION IF EXISTS prevent_audit_log_mutation();
-GRANT UPDATE, DELETE ON audit_logs TO hummingbird_app;
+GRANT UPDATE, DELETE ON audit_logs TO zenvora_app;
 DROP TABLE IF EXISTS sso_providers;
 DROP TABLE IF EXISTS entity_resolution_candidates;
 DROP TABLE IF EXISTS entity_merge_links;

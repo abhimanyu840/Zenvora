@@ -12,15 +12,15 @@ import (
 	"github.com/google/uuid"
 )
 
-const defaultCHDSN = "clickhouse://default:dev_ch_pw@127.0.0.1:9000/hummingbird"
+const defaultCHDSN = "clickhouse://default:dev_ch_pw@127.0.0.1:9000/zenvora"
 
 func openClickHouse(t *testing.T) *sql.DB {
 	t.Helper()
 
-	dsn := os.Getenv("HUMMINGBIRD_CH_DSN")
+	dsn := os.Getenv("ZENVORA_CH_DSN")
 	if dsn == "" {
 		if testing.Short() {
-			t.Skip("skipping ClickHouse integration test in -short mode without HUMMINGBIRD_CH_DSN")
+			t.Skip("skipping ClickHouse integration test in -short mode without ZENVORA_CH_DSN")
 		}
 		dsn = defaultCHDSN
 	}

@@ -59,7 +59,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     telemetry_mapping_profiles,
     telemetry_poll_targets,
     json_ingest_endpoints
-TO hummingbird_app;
+TO zenvora_app;
 
 ALTER TABLE telemetry_mapping_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE telemetry_mapping_profiles FORCE ROW LEVEL SECURITY;

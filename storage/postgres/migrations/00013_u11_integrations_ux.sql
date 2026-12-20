@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS tenant_retention_policies (
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     connector_sync_logs,
     tenant_retention_policies
-TO hummingbird_app;
+TO zenvora_app;
 
 -- [HUMAN REVIEW] Tenant isolation via FORCE ROW LEVEL SECURITY (AGENTS.md security gate)
 ALTER TABLE connector_sync_logs ENABLE ROW LEVEL SECURITY;

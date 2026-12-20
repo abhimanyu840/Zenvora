@@ -42,7 +42,7 @@ ALTER TABLE agent_enrollment_tokens
     ADD COLUMN IF NOT EXISTS update_requested_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS update_requested_by UUID;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON maintenance_windows, host_metadata TO hummingbird_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON maintenance_windows, host_metadata TO zenvora_app;
 
 ALTER TABLE maintenance_windows ENABLE ROW LEVEL SECURITY;
 ALTER TABLE maintenance_windows FORCE ROW LEVEL SECURITY;

@@ -1,0 +1,204 @@
+# Default Storage Module Health Rules (OneView Parity)
+# Task: ST-07 (Phase 43 - Storage Module S0)
+# Spec: ai-workspace/prompts/specs/04-storage-module.md §8
+# Semantics: docs/storage-capacity-and-units.md
+
+apiVersion: zenvora/storage-rules/v1
+
+metadata:
+  name: path-and-capacity
+  version: "1.0.0"
+  description: >
+    Vendor-neutral path redundancy, initiator access, pool capacity, and
+    operational health rules with InsightOps OneView parity.
+
+exclusions:
+  # OneView parity: Hitachi arrays auto-create default host group 0 on ports.
+  # When it has no registered WWNs/initiators, it must not raise false
+  # access.masked alerts.
+  - id: exclude.hitachi.default_empty_host_group_0
+    applies_to:
+      - access.masked
+    vendor: hitachi
+    match:
+      expr: 'vendor == "hitachi" && group_number == 0 && initiator_count == 0'
+    comment: >
+      Exclude Hitachi auto-created default host group 0 when initiator_count == 0
+      to prevent false access.masked alerts (matches InsightOps OneView behavior).
+
+rules:
+  # --- Path & Access Rules (§8.1) ---
+
+  - id: path.single
+    category: path
+    entity_kind: access_group
+    severity: warning
+    expr: "active_paths == 1 && configured_paths > 1"
+    reason_template: "Single active path on access group {{group_name}}: {{active_paths}} of {{configured_paths}} configured paths active."
+    evidence_fields:
+      - group_id
+      - group_name
+      - active_paths
+      - configured_paths
+      - array_id
+
+  - id: path.reduced
+    category: path
+    entity_kind: access_group
+    severity: warning
+    expr: "active_paths > 0 && active_paths < configured_paths"
+    reason_template: "Path redundancy reduced on access group {{group_name}}: {{active_paths}} of {{configured_paths}} configured paths active."
+    evidence_fields:
+      - group_id
+      - group_name
+      - active_paths
+      - configured_paths
+      - array_id
+
+  - id: path.down
+    category: path
+    entity_kind: access_group
+    severity: critical
+    expr: "active_paths == 0 && initiator_count > 0"
+    reason_template: "All paths down on access group {{group_name}}: 0 active paths with {{initiator_count}} registered initiators."
+    evidence_fields:
+      - group_id
+      - group_name
+      - active_paths
+      - configured_paths
+      - initiator_count
+      - array_id
+
+  - id: initiator.logged_out
+    category: path
+    entity_kind: initiator
+    severity: warning
+    expr: "registered && !logged_in"
+    reason_template: "Initiator {{initiator_addr}} is registered on {{array_id}} but not logged in on any port."
+    evidence_fields:
+      - initiator_id
+      - initiator_addr
+      - group_id
+      - logged_in
+      - array_id
+
+  - id: access.masked
+    category: access
+    entity_kind: access_group
+    severity: warning
+    expr: "mapped_volume_count == 0"
+    reason_template: "Access group {{group_name}} has no mapped volumes (masked)."
+    evidence_fields:
+      - group_id
+      - group_name
+      - mapped_volume_count
+      - initiator_count
+      - array_id
+
+  - id: access.no_initiator
+    category: access
+    entity_kind: access_group
+    severity: info
+    expr: "initiator_count == 0"
+    reason_template: "Access group {{group_name}} has no registered initiators."
+    evidence_fields:
+      - group_id
+      - group_name
+      - initiator_count
+      - mapped_volume_count
+      - array_id
+
+  # --- Capacity & Operational Rules (§8.2) ---
+
+  - id: pool.used_high
+    category: capacity
+    entity_kind: pool
+    severity: warning
+    thresholds:
+      warning: 0.80
+      critical: 0.90
+    expr: "has_usable_capacity && used_ratio >= 0.80"
+    severity_expr: "used_ratio >= 0.90 ? 'critical' : 'warning'"
+    reason_template: "Pool {{pool_name}} utilization is high ({{used_pct}}% used of {{usable_bytes}} bytes)."
+    evidence_fields:
+      - pool_id
+      - pool_name
+      - used_bytes
+      - usable_bytes
+      - used_ratio
+      - array_id
+
+  - id: pool.oversubscribed
+    category: capacity
+    entity_kind: pool
+    severity: warning
+    expr: "!subscription_unlimited && subscription_limit != null && subscribed_ratio != null && subscribed_ratio >= subscription_limit"
+    reason_template: "Pool {{pool_name}} is oversubscribed: subscribed ratio {{subscribed_ratio}} meets or exceeds limit {{subscription_limit}}."
+    evidence_fields:
+      - pool_id
+      - pool_name
+      - virtual_alloc_bytes
+      - usable_bytes
+      - subscribed_ratio
+      - subscription_limit
+      - subscription_unlimited
+      - array_id
+
+  - id: pool.full_soon
+    category: capacity
+    entity_kind: pool
+    severity: warning
+    thresholds:
+      days_to_full_warning: 30
+    expr: "growth_bytes_per_day > 0 && estimated_days_to_full != null && estimated_days_to_full <= days_to_full_warning"
+    reason_template: "Pool {{pool_name}} is projected to fill in {{estimated_days_to_full}} days at {{growth_bytes_per_day}} bytes/day."
+    evidence_fields:
+      - pool_id
+      - pool_name
+      - free_bytes
+      - growth_bytes_per_day
+      - estimated_days_to_full
+      - array_id
+
+  - id: array.unreachable
+    category: operational
+    entity_kind: array
+    severity: critical
+    thresholds:
+      consecutive_unreachable_polls: 3
+    expr: "unreachable_polls >= consecutive_unreachable_polls"
+    reason_template: "Array {{array_name}} has been unreachable for {{unreachable_polls}} consecutive polls."
+    evidence_fields:
+      - array_id
+      - array_name
+      - source_id
+      - unreachable_polls
+      - last_success_at
+
+  - id: credential.error
+    category: operational
+    entity_kind: source
+    severity: critical
+    expr: 'poll_state == "credential_error"'
+    reason_template: "Source {{source_name}} entered credential_error after {{consecutive_auth_failures}} failed login attempts."
+    evidence_fields:
+      - source_id
+      - source_name
+      - poll_state
+      - consecutive_auth_failures
+      - last_poll_at
+
+  - id: collection.stale
+    category: operational
+    entity_kind: source
+    severity: warning
+    thresholds:
+      stale_multiplier: 3
+    expr: "seconds_since_last_success > poll_interval_sec * stale_multiplier"
+    reason_template: "Source {{source_name}} collection is stale: {{seconds_since_last_success}}s since last success (threshold {{threshold_sec}}s = 3x {{poll_interval_sec}}s)."
+    evidence_fields:
+      - source_id
+      - source_name
+      - poll_interval_sec
+      - seconds_since_last_success
+      - last_success_at

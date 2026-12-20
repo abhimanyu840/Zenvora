@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	defaultPGMigrateDSN = "postgres://hummingbird_migrator:dev_migrator_pw@127.0.0.1:5432/hummingbird?sslmode=disable"
-	defaultPGAppDSN     = "postgres://hummingbird_app:dev_app_pw@127.0.0.1:5432/hummingbird?sslmode=disable"
+	defaultPGMigrateDSN = "postgres://zenvora_migrator:dev_migrator_pw@127.0.0.1:5432/zenvora?sslmode=disable"
+	defaultPGAppDSN     = "postgres://zenvora_app:dev_app_pw@127.0.0.1:5432/zenvora?sslmode=disable"
 )
 
 func openPostgres(t *testing.T, envKey, fallback string) *sql.DB {
@@ -42,7 +42,7 @@ func openPostgres(t *testing.T, envKey, fallback string) *sql.DB {
 }
 
 func TestPGVectorHNSWExists(t *testing.T) {
-	db := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	db := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -64,7 +64,7 @@ func TestPGVectorHNSWExists(t *testing.T) {
 }
 
 func TestRLSBlocksUnsetTenant(t *testing.T) {
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -104,8 +104,8 @@ func TestRLSBlocksUnsetTenant(t *testing.T) {
 }
 
 func TestRLSCrossTenantIsolation(t *testing.T) {
-	migratorDB := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	migratorDB := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -184,8 +184,8 @@ func TestRLSCrossTenantIsolation(t *testing.T) {
 }
 
 func TestRLSPhase4TopologyCorrelation(t *testing.T) {
-	migratorDB := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	migratorDB := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -351,8 +351,8 @@ func TestRLSPhase4TopologyCorrelation(t *testing.T) {
 }
 
 func TestPhase5RLSBlocksCrossTenant(t *testing.T) {
-	migratorDB := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	migratorDB := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -552,8 +552,8 @@ func TestPhase5RLSBlocksCrossTenant(t *testing.T) {
 }
 
 func TestAuditLogsImmutableTrigger(t *testing.T) {
-	migratorDB := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	migratorDB := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -567,7 +567,7 @@ func TestAuditLogsImmutableTrigger(t *testing.T) {
 		t.Fatalf("migrator insert tenant: %v", err)
 	}
 
-	// Insert audit_logs row as hummingbird_app under app.tenant_id.
+	// Insert audit_logs row as zenvora_app under app.tenant_id.
 	tx, err := appDB.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin app tx: %v", err)
@@ -587,7 +587,7 @@ func TestAuditLogsImmutableTrigger(t *testing.T) {
 		t.Fatalf("commit app audit_logs insert: %v", err)
 	}
 
-	// 1. UPDATE and DELETE as hummingbird_app must fail.
+	// 1. UPDATE and DELETE as zenvora_app must fail.
 	appMutTx, err := appDB.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin appMutTx: %v", err)
@@ -598,7 +598,7 @@ func TestAuditLogsImmutableTrigger(t *testing.T) {
 	}
 	if _, err := appMutTx.ExecContext(ctx, `UPDATE audit_logs SET action = 'tampered' WHERE id = $1`, auditID); err == nil {
 		_ = appMutTx.Rollback()
-		t.Fatal("expected UPDATE on audit_logs as hummingbird_app to fail, got nil")
+		t.Fatal("expected UPDATE on audit_logs as zenvora_app to fail, got nil")
 	}
 	_ = appMutTx.Rollback()
 
@@ -612,11 +612,11 @@ func TestAuditLogsImmutableTrigger(t *testing.T) {
 	}
 	if _, err := appDelTx.ExecContext(ctx, `DELETE FROM audit_logs WHERE id = $1`, auditID); err == nil {
 		_ = appDelTx.Rollback()
-		t.Fatal("expected DELETE on audit_logs as hummingbird_app to fail, got nil")
+		t.Fatal("expected DELETE on audit_logs as zenvora_app to fail, got nil")
 	}
 	_ = appDelTx.Rollback()
 
-	// 2. UPDATE and DELETE even as hummingbird_migrator (table owner) must be rejected by trg_audit_logs_immutable.
+	// 2. UPDATE and DELETE even as zenvora_migrator (table owner) must be rejected by trg_audit_logs_immutable.
 	if _, err := migratorDB.ExecContext(ctx, `UPDATE audit_logs SET action = 'tampered' WHERE id = $1`, auditID); err == nil {
 		t.Fatal("expected UPDATE on audit_logs as migrator to fail via trg_audit_logs_immutable, got nil")
 	}
@@ -629,8 +629,8 @@ func TestUniversalTelemetryRLS(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	migratorDB := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	migratorDB := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 
 	tenantA := uuid.NewString()
 	tenantB := uuid.NewString()
@@ -709,8 +709,8 @@ func TestUniversalTelemetryRLS(t *testing.T) {
 }
 
 func TestSaasConnectionsRLS(t *testing.T) {
-	migratorDB := openPostgres(t, "HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN)
-	appDB := openPostgres(t, "HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN)
+	migratorDB := openPostgres(t, "ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN)
+	appDB := openPostgres(t, "ZENVORA_PG_APP_DSN", defaultPGAppDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
