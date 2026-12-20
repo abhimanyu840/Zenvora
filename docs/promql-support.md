@@ -1,4 +1,4 @@
-# Hummingbird PromQL Support Matrix
+# Zenvora PromQL Support Matrix
 
 Verified against `/api/v1/query`, `/api/v1/query_range`, `/api/v1/labels`, `/api/v1/label/{name}/values`, and `/api/v1/series` (`api/app/promql/`).
 

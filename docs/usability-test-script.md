@@ -1,4 +1,4 @@
-# Hummingbird Usability Test Script & Recording Template
+# Zenvora Usability Test Script & Recording Template
 
 **Requirement:** U18-06  
 **Target:** ≥ 5 of 6 tasks completed unaided per participant (`>= 83%` unaided completion rate) across 5 representative users.
@@ -7,7 +7,7 @@
 
 ## 1. Facilitator Instructions
 
-1. **Environment setup:** Start Hummingbird in `lite` or `standard` profile with seeded demo telemetry (hosts, services, metrics, logs, problems, and alert rules). Ensure the participant is logged in as an `operator` (or `admin` for Task 6) on `#/home`.
+1. **Environment setup:** Start Zenvora in `lite` or `standard` profile with seeded demo telemetry (hosts, services, metrics, logs, problems, and alert rules). Ensure the participant is logged in as an `operator` (or `admin` for Task 6) on `#/home`.
 2. **Think-aloud protocol:** Ask the participant to narrate what they are looking for and why they click each control.
 3. **Unaided rule:** Do **not** hint, point, or name menu items while the timer is running. Only intervene if the participant explicitly gives up or asks to skip; mark that task as **Assisted / Failed** in the recording table.
 4. **Timing & errors:** Start the stopwatch when the task prompt is read aloud. Stop when the participant reaches the target state or gives up. Count every wrong-turn navigation, dead-end click, or misread label as an **Error**.

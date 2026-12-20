@@ -1,8 +1,8 @@
-# Hummingbird API Testing Guide
+# Zenvora API Testing Guide
 
 ## Overview
 
-The Hummingbird API E2E suite validates both the FastAPI control plane (`:8000` / `:18000`) and the Go ingestion gateway (`:4318` / `:9443` / `:4317`):
+The Zenvora API E2E suite validates both the FastAPI control plane (`:8000` / `:18000`) and the Go ingestion gateway (`:4318` / `:9443` / `:4317`):
 
 - **Endpoint Inventory:** [endpoints.md](../tests/api/inventory/endpoints.md) (69 FastAPI + 12 Gateway operations)
 - **Findings Log:** [FINDINGS.md](../tests/api/FINDINGS.md)

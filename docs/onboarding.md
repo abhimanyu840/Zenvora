@@ -1,6 +1,6 @@
-# Hummingbird Onboarding Guide
+# Zenvora Onboarding Guide
 
-This guide provides complete details for onboarding onto **Hummingbird** — a lightweight, hybrid, self-hosted enterprise observability and correlation platform. It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with unified multi-source topology, deterministic-first root cause analysis (RCA), and air-gapped LLM explanations.
+This guide provides complete details for onboarding onto **Zenvora** — a lightweight, hybrid, self-hosted enterprise observability and correlation platform. It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with unified multi-source topology, deterministic-first root cause analysis (RCA), and air-gapped LLM explanations.
 
 ---
 
@@ -18,7 +18,7 @@ This guide provides complete details for onboarding onto **Hummingbird** — a l
 | `connectors/` | Python (`3.11.9`) | ServiceNow CMDB, Dynatrace, ManageEngine connectors & weighted entity resolution. |
 | `ai/` | Python (`3.11.9`) | Deterministic BFS/z-score RCA and PII-masked RAG (vLLM / Ollama / template fallback). |
 | `ui/` | React `19.3.1`, TypeScript, Vite `8.3.8`, StyleX, Redux Toolkit | Micro-frontend console (`:5173`) with `npm` workspaces: `design-system`, `shell`, `mfe-metrics`, `mfe-hosts`, `mfe-logs`, `mfe-alerts`, `mfe-incidents`, `mfe-topology`, `mfe-admin`. |
-| `deploy/` | Podman Compose, Helm v2, Bash/PS1 | Local dev Compose (`deploy/compose/`), Helm chart (`deploy/helm/hummingbird/` for `standard`, `lite`, `openshift`), air-gap bundle & CycloneDX 1.5 SBOM (`deploy/airgap/`). |
+| `deploy/` | Podman Compose, Helm v2, Bash/PS1 | Local dev Compose (`deploy/compose/`), Helm chart (`deploy/helm/zenvora/` for `standard`, `lite`, `openshift`), air-gap bundle & CycloneDX 1.5 SBOM (`deploy/airgap/`). |
 | `tests/` | Go (`1.26.1`) | Cross-tenant isolation & load test suites. |
 | `scripts/` | PowerShell & Bash | Unified test runners (`test-all.ps1`, `test-all.sh`), footprint checks, E2E verification scripts. |
 
@@ -178,5 +178,5 @@ Additional verification scripts live in `scripts/` (both `.ps1` and `.sh` varian
 
 ## 7. Deployment Profiles
 
-- **Helm v2 (`deploy/helm/hummingbird/`):** Supports `values.yaml` (`standard`), `values-lite.yaml` (`lite`), and `values-openshift.yaml` (`openshift`).
+- **Helm v2 (`deploy/helm/zenvora/`):** Supports `values.yaml` (`standard`), `values-lite.yaml` (`lite`), and `values-openshift.yaml` (`openshift`).
 - **Air-Gap Bundle (`deploy/airgap/`):** `build-bundle.ps1` / `build-bundle.sh`, `install-airgap.sh`, `generate-sbom.py` (CycloneDX 1.5 SBOM), `gguf-models.yaml`, and `backup-restore.md`.

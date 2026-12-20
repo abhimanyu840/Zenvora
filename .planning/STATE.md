@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.3
 milestone_name: Validation, Hardening & Gap Closure
-current_phase: 40
-current_phase_name: Pitch Kit and Demo Mode
-status: executing
-stopped_at: Step 1 stabilization in progress
-last_updated: "2026-12-13T10:17:00.864Z"
-last_activity: 2026-12-13
-last_activity_desc: Phase 40 execution started
-state_head: 1f02398890b1675e0897f3e7ded1edd3cc5ebc91
+current_phase: 19a
+current_phase_name: Scale & Gateway Design
+status: human_needed
+stopped_at: Phase 19a executed (7/7 plans, 23/23 must-haves verified; human_needed for security review & Linux CI gates)
+last_updated: "2026-12-20T14:02:18.600Z"
+last_activity: 2026-12-20
+last_activity_desc: Phase 19a gap-closure 19a-07 executed and re-verified (23/23 must-haves; human_needed)
+state_head: ad2a0f71b74470ecef59950d228b67ee1bd5d10f
 progress:
-  total_phases: 1
+  total_phases: 4
   completed_phases: 2
-  total_plans: 2
-  completed_plans: 4
-  percent: 100
+  total_plans: 17
+  completed_plans: 17
+  percent: 50
 ---
 
 # Project State
@@ -25,19 +25,19 @@ progress:
 See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 **Core value:** Deliver accurate, deterministic-first topology correlation and root-cause analysis across hybrid agent, agentless, and CMDB/monitoring sources inside the customer's own network — starting from a sub-10 MB Rust host agent and high-throughput Go/ClickHouse ingestion pipeline.
-**Current focus:** Phase 40 (U19: Pitch Kit and Demo Mode) — COMPLETE (next: Phase 41 / U20)
+**Current focus:** Phase 19a — Scale & Gateway Design
 
 ## Current Position
 
-Phase: 40 (U19: Pitch Kit and Demo Mode) — COMPLETE (`passed` 8/8 requirements, 3/3 plans; next: Phase 41 / U20)
-Plan: 3 of 3 complete (`40-01` through `40-03` + `40-VERIFICATION.md`)
-Status: Phase 40 (U19) shipped; ready for `/gsd-plan-phase 41` (U20: SaaS-Grade Completeness)
-Last activity: 2026-12-13 — Completed Phase 40 (U19) Pitch Kit and Demo Mode across opt-in Demo Mode & 6-stage scenario, PresenterOverlay, How-It-Works diagram, RoiValuePanel, Playwright pitch screenshots, and docs/pitch.md
+Phase: 19a (Scale & Gateway Design) — AWAITING HUMAN REVIEW
+Plan: 7 of 7 executed (19a-01..07; uncommitted on main)
+Status: human_needed
+Last activity: 2026-12-20 — Phase 19a gap-closure 19a-07 executed and re-verified (23/23 must-haves; human_needed)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 27
+- Total plans completed: 35
 - Average duration: ~10m
 - Total execution time: 4.4 hours
 
@@ -51,6 +51,8 @@ Last activity: 2026-12-13 — Completed Phase 40 (U19) Pitch Kit and Demo Mode a
 | 4 | 5 | 5 | ~9m |
 | 5 | 5 | 5 | ~6m |
 | 6 | 4 | 4 | ~8m |
+| 17 | 4 | - | - |
+| 18 | 4 | - | - |
 
 **Per-Plan Metrics:**
 
@@ -107,10 +109,10 @@ Last activity: 2026-12-13 — Completed Phase 40 (U19) Pitch Kit and Demo Mode a
 
 ## Session Continuity
 
-Last session: 2026-12-06T06:24:34.281Z
-Stopped at: Phase 9 context gathered
-Resume file: .planning/phases/09-babylon-js-3d-fleet-topology-twins-command-center-noc-wallbo/09-CONTEXT.md
+Last session: 2026-12-20T05:52:03.215Z
+Stopped at: Phase 19a planned and verified (6 plans, 5 waves)
+Resume file: .planning/phases/19a-scale-gateway-design/19a-01-PLAN.md
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Execute Phase 54: `/gsd-execute-phase 54` (runs Waves 1–4 across `54-01`..`54-05`), followed by Phases 55, 56, and 57.

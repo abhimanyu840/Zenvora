@@ -1,15 +1,15 @@
-# Hummingbird Pitch & Guided Demo Script
+# Zenvora Pitch & Guided Demo Script
 
-This guide provides repeatable, audience-tailored walkthroughs of Hummingbird using **Demo Mode**, the **10-minute `"Checkout is slow"` scripted scenario**, and **Presenter Mode**.
+This guide provides repeatable, audience-tailored walkthroughs of Zenvora using **Demo Mode**, the **10-minute `"Checkout is slow"` scripted scenario**, and **Presenter Mode**.
 
 ---
 
 ## 1. Launching Demo Mode & Presenter Mode
 
 ### Option A — Evaluation Workspace from Sign-In (Recommended for Live Pitches)
-1. Open the Hummingbird UI at `/#/login`.
+1. Open the Zenvora UI at `/#/login`.
 2. Click **`Try with sample data`** (`[data-testid="try-sample-data-btn"]`).
-3. Hummingbird enters an isolated evaluation workspace (`dataMode = 'demo'`), navigates to `/#/home`, and displays the permanent top banner: **`DEMO DATA, not your production environment`**.
+3. Zenvora enters an isolated evaluation workspace (`dataMode = 'demo'`), navigates to `/#/home`, and displays the permanent top banner: **`DEMO DATA, not your production environment`**.
 
 ### Option B — Explicit Opt-In from Admin Settings
 1. Navigate to **`Admin` -> `Data & Privacy`** (`/#/admin/privacy`).

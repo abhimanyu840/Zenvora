@@ -1,4 +1,4 @@
-# Hummingbird — Architecture & Progress Summary
+# Zenvora — Architecture & Progress Summary
 
 > **Snapshot date:** 2026-12-13  
 > **Baseline commit:** `22b918f` (`docs(41): add 41-VERIFICATION.md (gaps_found, 9/10 U20 verified)`)  
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-Hummingbird is a lightweight, hybrid, self-hosted enterprise observability and correlation platform designed to sit on top of existing tools (Dynatrace, ManageEngine, ServiceNow CMDB) with AI that stays inside the customer network (`AGENTS.md:3`).
+Zenvora is a lightweight, hybrid, self-hosted enterprise observability and correlation platform designed to sit on top of existing tools (Dynatrace, ManageEngine, ServiceNow CMDB) with AI that stays inside the customer network (`AGENTS.md:3`).
 
 - **Rust host agent (`agent/`):** 5 crates (`agent-core`, `agent-metrics`, `agent-buffer`, `agent-logs`, `agent-transport`), `#![forbid(unsafe_code)]`, release profile `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true` (`agent/Cargo.toml:11-16`). Documented footprint: `2.75 MiB` release binary / `7.36 MiB` idle RSS (`AGENTS.md:13`).
 - **Go ingestion gateway, universal mapper & agentless collectors (`gateway/`, `mapper/`, `collectors/`):** mTLS SPIFFE SAN gRPC (`:9443`), OTLP gRPC (`:4317`), combined OTLP HTTP + Prometheus remote-write + Universal JSON push + Live SSE (`:4318`) (`gateway/cmd/gateway/main.go:38-157`), plus 6 agentless collector modules (`snmp`, `winrm`, `ssh`, `k8s`, `cloud`, `restapi`) with Vault secret lookup and FNV-1a sharding.
@@ -72,7 +72,7 @@ flowchart TB
     end
 
     %% ========== FLOWS ==========
-    HOST -->|"mTLS + Protobuf (proto/hummingbird/ingest/v1)"| GW9443
+    HOST -->|"mTLS + Protobuf (proto/zenvora/ingest/v1)"| GW9443
     OTEL -->|"OTLP gRPC"| GW4317
     OTEL -->|"OTLP HTTP / Prom Snappy"| GW4318
     JSON -->|"JSON Push + Bearer/mTLS"| GW4318
@@ -117,9 +117,9 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    A["Agent (mTLS cert)"] -->|"SPIFFE SAN:<br/>spiffe://hummingbird/tenant/<uuid>/host/<id>"| D["Gateway DualAuthenticator"]
+    A["Agent (mTLS cert)"] -->|"SPIFFE SAN:<br/>spiffe://zenvora/tenant/<uuid>/host/<id>"| D["Gateway DualAuthenticator"]
     B["External Client / UI"] -->|"SHA-256 Bearer Token"| D
-    D -->|"SECURITY DEFINER<br/>resolve_api_token()"| PG[("Postgres 19<br/>hummingbird_app (NOBYPASSRLS)")]
+    D -->|"SECURITY DEFINER<br/>resolve_api_token()"| PG[("Postgres 19<br/>zenvora_app (NOBYPASSRLS)")]
     API["FastAPI Request"] -->|"X-Tenant-ID / JWT / X-Kiosk-Token"| RLS["set_config('app.tenant_id', ..., true)"]
     RLS --> PG
     API -->|"Mandatory tenant_id binding"| CH[("ClickHouse<br/>metrics / logs / events")]
@@ -154,10 +154,10 @@ Measurements exclude `node_modules`, `target`, `.venv`, `.pytest_cache`, `.ruff_
 ## 4. Subsystem Details
 
 ### 4.1 Protobuf Contracts (`proto/`)
-- `proto/hummingbird/ingest/v1/ingest.proto`
-- `proto/hummingbird/ingest/v1/metrics.proto`
-- `proto/hummingbird/ingest/v1/logs.proto`
-- `proto/hummingbird/ingest/v1/events.proto`
+- `proto/zenvora/ingest/v1/ingest.proto`
+- `proto/zenvora/ingest/v1/metrics.proto`
+- `proto/zenvora/ingest/v1/logs.proto`
+- `proto/zenvora/ingest/v1/events.proto`
 
 ### 4.2 FastAPI Control Plane Routers (`api/app/main.py:53-69`)
 1. `metrics.py` — ClickHouse metrics query & live SSE streaming
@@ -211,7 +211,7 @@ Key UI libraries (`ui/package.json:15-31`): React `19.3.1`, Redux Toolkit `2.16.
 
 ### 4.5 Deployment & Air-Gap (`deploy/`)
 - **Local dev (`deploy/compose/compose.yml`):** Kafka `4.3.2` (`standard` profile, `:9092`), ClickHouse `26.8.55-alpine` (`:8123`, `:9000`), Postgres `19` + `pgvector 0.8.7` (`:5432`), Valkey `9.2.1` (`:6379`), SeaweedFS `4.56` (`:8333`).
-- **Kubernetes / OpenShift (`deploy/helm/hummingbird/Chart.yaml`):** Helm v2 chart (`0.1.0`) with `values.yaml` (standard/Strimzi KRaft), `values-lite.yaml` (no Kafka), `values-openshift.yaml` (`restricted-v2`).
+- **Kubernetes / OpenShift (`deploy/helm/zenvora/Chart.yaml`):** Helm v2 chart (`0.1.0`) with `values.yaml` (standard/Strimzi KRaft), `values-lite.yaml` (no Kafka), `values-openshift.yaml` (`restricted-v2`).
 - **Air-Gap (`deploy/airgap/`):** `build-bundle.ps1` / `build-bundle.sh`, `generate-sbom.py`, `install-airgap.sh`, `manifest.yaml`, `gguf-models.yaml`, `backup-restore.md`.
 
 ---
