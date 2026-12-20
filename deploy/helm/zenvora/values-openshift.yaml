@@ -1,0 +1,42 @@
+global:
+  platform: openshift
+
+# OpenShift restricted-v2 SCC: omit runAsUser and fsGroup so the cluster assigns UID/GID from namespace range
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: null
+  fsGroup: null
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Non-privileged ports >= 8080 and OpenShift Routes
+gateway:
+  splitProfiles: true
+  service:
+    grpcPort: 9443
+    otlpGrpcPort: 4317
+    otlpHttpPort: 4318
+    healthPort: 8081
+
+api:
+  service:
+    port: 8080
+  route:
+    enabled: true
+    host: ""
+    tlsTermination: edge
+
+ui:
+  service:
+    port: 8080
+  route:
+    enabled: true
+    host: ""
+    tlsTermination: edge

@@ -49,23 +49,23 @@ trap cleanup EXIT
 "$PYTHON_BIN" -m http.server "$JWKS_PORT" --bind 127.0.0.1 --directory "$REPO_ROOT/ai-workspace/e2e-seed" >"$LOG_DIR/jwks.log" 2>&1 &
 PIDS+=($!)
 
-QUEUE_BACKEND=kafka HUMMINGBIRD_KAFKA_TOPIC="hummingbird.metrics.e2e" HUMMINGBIRD_KAFKA_GROUP="hummingbird-writer-e2e-$$" "$BIN_DIR/writer" >"$LOG_DIR/writer.log" 2>&1 &
+QUEUE_BACKEND=kafka ZENVORA_KAFKA_TOPIC="zenvora.metrics.e2e" ZENVORA_KAFKA_GROUP="zenvora-writer-e2e-$$" "$BIN_DIR/writer" >"$LOG_DIR/writer.log" 2>&1 &
 PIDS+=($!)
 
 QUEUE_BACKEND=kafka \
-  HUMMINGBIRD_KAFKA_TOPIC="hummingbird.metrics.e2e" \
-  HUMMINGBIRD_GATEWAY_LISTEN="127.0.0.1:$GW_GRPC_PORT" \
-  HUMMINGBIRD_OTLP_GRPC_LISTEN="127.0.0.1:$GW_OTLP_PORT" \
-  HUMMINGBIRD_OTLP_HTTP_LISTEN="127.0.0.1:$GW_HTTP_PORT" \
+  ZENVORA_KAFKA_TOPIC="zenvora.metrics.e2e" \
+  ZENVORA_GATEWAY_LISTEN="127.0.0.1:$GW_GRPC_PORT" \
+  ZENVORA_OTLP_GRPC_LISTEN="127.0.0.1:$GW_OTLP_PORT" \
+  ZENVORA_OTLP_HTTP_LISTEN="127.0.0.1:$GW_HTTP_PORT" \
   "$BIN_DIR/gateway" >"$LOG_DIR/gateway.log" 2>&1 &
 PIDS+=($!)
 
 PYTHONPATH="$REPO_ROOT:$REPO_ROOT/api" \
-  HUMMINGBIRD_OIDC_ISSUER="https://e2e-oidc.local" \
-  HUMMINGBIRD_OIDC_AUDIENCE="hummingbird-api" \
-  HUMMINGBIRD_OIDC_JWKS_URL="http://127.0.0.1:$JWKS_PORT/oidc_jwks.json" \
-  HUMMINGBIRD_ALLOW_PRIVATE_SSO_URLS="true" \
-  HUMMINGBIRD_SAML_ENABLED="true" \
+  ZENVORA_OIDC_ISSUER="https://e2e-oidc.local" \
+  ZENVORA_OIDC_AUDIENCE="zenvora-api" \
+  ZENVORA_OIDC_JWKS_URL="http://127.0.0.1:$JWKS_PORT/oidc_jwks.json" \
+  ZENVORA_ALLOW_PRIVATE_SSO_URLS="true" \
+  ZENVORA_SAML_ENABLED="true" \
   "$PYTHON_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" >"$LOG_DIR/api.log" 2>&1 &
 PIDS+=($!)
 
@@ -76,10 +76,10 @@ for i in $(seq 1 40); do
   sleep 0.5
 done
 
-export HUMMINGBIRD_API_URL="http://127.0.0.1:$API_PORT"
-export HUMMINGBIRD_GATEWAY_HTTP_URL="http://127.0.0.1:$GW_HTTP_PORT"
-export BASE_URL="$HUMMINGBIRD_API_URL"
-export GATEWAY_HTTP_URL="$HUMMINGBIRD_GATEWAY_HTTP_URL"
+export ZENVORA_API_URL="http://127.0.0.1:$API_PORT"
+export ZENVORA_GATEWAY_HTTP_URL="http://127.0.0.1:$GW_HTTP_PORT"
+export BASE_URL="$ZENVORA_API_URL"
+export GATEWAY_HTTP_URL="$ZENVORA_GATEWAY_HTTP_URL"
 
 if [[ "$QUICK" == "1" ]]; then
   echo "[api-e2e] 5. Running quick smoke (pytest contract + Newman)..."

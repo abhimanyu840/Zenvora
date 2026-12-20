@@ -1,7 +1,7 @@
 {
   "identities": [
     {
-      "name": "hummingbird-dev",
+      "name": "zenvora-dev",
       "credentials": [
         {
           "accessKey": "hb_dev_access",

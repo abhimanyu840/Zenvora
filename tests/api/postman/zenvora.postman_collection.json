@@ -1,0 +1,3143 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-0000-4000-8000-000000000001",
+    "name": "Zenvora API E2E",
+    "description": "End-to-end API test suite for Zenvora Control Plane (FastAPI) and Ingestion Gateway (Go).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "gateway_http_url",
+      "value": "http://127.0.0.1:4318"
+    },
+    {
+      "key": "tenantA_id",
+      "value": "11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "key": "tenantB_id",
+      "value": "22222222-2222-2222-2222-222222222222"
+    },
+    {
+      "key": "tenantA_token",
+      "value": ""
+    },
+    {
+      "key": "tenantB_token",
+      "value": ""
+    },
+    {
+      "key": "tenantB_operator_token",
+      "value": ""
+    },
+    {
+      "key": "admin_token",
+      "value": ""
+    },
+    {
+      "key": "operator_token",
+      "value": ""
+    },
+    {
+      "key": "auditor_token",
+      "value": ""
+    },
+    {
+      "key": "viewer_token",
+      "value": ""
+    },
+    {
+      "key": "mock_target_url",
+      "value": "https://93.184.216.34/mock-target"
+    },
+    {
+      "key": "run_uid",
+      "value": ""
+    },
+    {
+      "key": "ts_now",
+      "value": ""
+    },
+    {
+      "key": "ts_start_epoch",
+      "value": ""
+    },
+    {
+      "key": "ts_end_epoch",
+      "value": ""
+    },
+    {
+      "key": "ts_unix_ns",
+      "value": ""
+    },
+    {
+      "key": "enroll_token_id",
+      "value": ""
+    },
+    {
+      "key": "enroll_token_raw",
+      "value": ""
+    },
+    {
+      "key": "enrolled_agent_id",
+      "value": ""
+    },
+    {
+      "key": "created_rule_id",
+      "value": ""
+    },
+    {
+      "key": "created_webhook_id",
+      "value": ""
+    },
+    {
+      "key": "created_source_id",
+      "value": ""
+    },
+    {
+      "key": "created_profile_id",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const nowMs = Date.now();",
+          "const endSec = Math.floor(nowMs / 1000);",
+          "const startSec = endSec - 3600;",
+          "pm.collectionVariables.set('ts_now', new Date(nowMs).toISOString());",
+          "pm.collectionVariables.set('ts_end_epoch', String(endSec));",
+          "pm.collectionVariables.set('ts_start_epoch', String(startSec));",
+          "pm.collectionVariables.set('ts_unix_ns', String(nowMs) + '000000');",
+          "if (!pm.collectionVariables.get('run_uid')) {",
+          "    pm.collectionVariables.set('run_uid', pm.variables.replaceIn('{{$guid}}').slice(0, 8));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Setup & Health",
+      "description": "",
+      "item": [
+        {
+          "name": "Control Plane Healthz",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 250ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(250);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"ok\"]}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/healthz",
+            "description": "Verify FastAPI control-plane liveness without auth. Expected: 200 {status: ok}."
+          },
+          "response": []
+        },
+        {
+          "name": "Control Plane Prometheus Metrics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 300ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(300);",
+                  "});",
+                  "pm.test('Content-Type includes text/plain', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain');",
+                  "});",
+                  "pm.test('Body contains prometheus metrics', function () {",
+                  "    pm.expect(pm.response.text()).to.include('# HELP');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/metrics",
+            "description": "Verify /metrics exposition endpoint returns Prometheus text format."
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway HTTP Healthz",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 250ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(250);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"ok\"]}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway_http_url}}/healthz",
+            "description": "Verify Go ingestion gateway HTTP (:4318) liveness."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "01 Auth (token, OIDC, SAML, enrollment)",
+      "description": "",
+      "item": [
+        {
+          "name": "Unauthenticated request rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/hosts",
+            "description": "Negative auth: missing Authorization header must return 401."
+          },
+          "response": []
+        },
+        {
+          "name": "Malformed Bearer token rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid_malformed_token_xyz"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/hosts",
+            "description": "Negative auth: malformed Bearer token must return 401."
+          },
+          "response": []
+        },
+        {
+          "name": "SAML Exchange rejects invalid XML/signature (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sso/saml/exchange",
+            "description": "Negative SAML: unsigned/malformed SAML response must return 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"saml_response_b64\": \"aW52YWxpZC1zYW1sLXhtbA==\",\n  \"provider_name\": \"nonexistent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Enrollment Token (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"token\", \"os_target\", \"expires_at\", \"install_commands\"], \"properties\": {\"id\": {\"type\": \"string\"}, \"token\": {\"type\": \"string\"}, \"os_target\": {\"type\": \"string\"}, \"install_commands\": {\"type\": \"object\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('enroll_token_id', j.id);",
+                  "pm.collectionVariables.set('enroll_token_raw', j.token);",
+                  "pm.test('Has 3 OS install commands', function () {",
+                  "    pm.expect(Object.keys(j.install_commands).length).to.be.at.least(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/agents/enrollment-tokens",
+            "description": "Create a single-use 15m enrollment token for linux_amd64.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"os_target\": \"linux_amd64\",\n  \"ttl_seconds\": 900\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enroll Agent with Single-Use Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"enrolled\", \"tenant_id\", \"host_id\", \"token_id\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.expect(j.enrolled).to.eql(true);",
+                  "pm.collectionVariables.set('enrolled_agent_id', j.token_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/agents/enroll",
+            "description": "Redeem single-use enrollment token to register a test agent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enrollment_token\": \"{{enroll_token_raw}}\",\n  \"host_id\": \"newman-agent-{{run_uid}}\",\n  \"hostname\": \"newman-agent.local\",\n  \"os_target\": \"linux_amd64\",\n  \"agent_version\": \"0.1.0-e2e\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Replay Single-Use Enrollment Token fails (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/agents/enroll",
+            "description": "Negative: reusing an already-redeemed enrollment token must fail with 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enrollment_token\": \"{{enroll_token_raw}}\",\n  \"host_id\": \"newman-agent-replay\",\n  \"os_target\": \"linux_amd64\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 Tenancy & RBAC",
+      "description": "",
+      "item": [
+        {
+          "name": "Overview allowed for current role",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.expect(pm.response.json().tenant_id).to.eql(pm.variables.get('tenantA_id'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/overview",
+            "description": "Verify overview returns tenantA_id for tenantA token."
+          },
+          "response": []
+        },
+        {
+          "name": "Viewer denied Audit Logs (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/audit-logs",
+            "description": "RBAC negative: viewer role cannot read audit logs."
+          },
+          "response": []
+        },
+        {
+          "name": "Operator denied Audit Logs (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/audit-logs",
+            "description": "RBAC negative: operator role cannot read audit logs."
+          },
+          "response": []
+        },
+        {
+          "name": "Auditor allowed Audit Logs (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"items\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.expect(pm.response.json().tenant_id).to.eql(pm.variables.get('tenantA_id'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auditor_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/audit-logs",
+            "description": "RBAC positive: auditor role can read audit logs."
+          },
+          "response": []
+        },
+        {
+          "name": "Viewer denied Telemetry Profile write (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/profiles",
+            "description": "RBAC negative: viewer role cannot create telemetry profiles.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"rbac-denied-profile\",\n  \"vendor_family\": \"custom\",\n  \"mapping_rules\": [\n    {\n      \"metric_name\": \"m\",\n      \"value_expr\": \"1\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Viewer denied Connections Sources write (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/sources",
+            "description": "RBAC negative: viewer role cannot create connections sources.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"clickhouse\",\n  \"name\": \"viewer-denied\",\n  \"endpoint_url\": \"{{mock_target_url}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 Hosts / Agents / Fleet",
+      "description": "",
+      "item": [
+        {
+          "name": "List Hosts (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"window\", \"hosts\"], \"properties\": {\"tenant_id\": {\"type\": \"string\"}, \"window\": {\"type\": \"string\"}, \"hosts\": {\"type\": \"array\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.expect(j.hosts.length).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/hosts?window=1h",
+            "description": "List active hosts for Tenant A."
+          },
+          "response": []
+        },
+        {
+          "name": "List Enrolled Agents (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"agents\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/agents",
+            "description": "List enrolled agents for Tenant A."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 Ingestion (JSON push, OTLP HTTP, Prom remote-write)",
+      "description": "",
+      "item": [
+        {
+          "name": "Gateway Generic JSON Push (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 202', function () {",
+                  "    pm.response.to.have.status(202);",
+                  "});",
+                  "pm.test('Response time is below 250ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(250);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"accepted\", \"batches\"], \"properties\": {\"accepted\": {\"type\": \"integer\"}, \"batches\": {\"type\": \"integer\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.accepted).to.be.at.least(1);",
+                  "pm.expect(j.batches).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantA_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_http_url}}/api/v1/ingest/json",
+            "description": "Push generic JSON metrics to gateway :4318 and verify accepted=true.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"newman-e2e\",\n  \"host_id\": \"newman-host-01\",\n  \"timestamp\": \"{{ts_now}}\",\n  \"metrics\": {\n    \"cpu_temp_c\": 51.5,\n    \"queue_depth\": 12\n  },\n  \"labels\": {\n    \"env\": \"newman\",\n    \"run\": \"{{run_uid}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway JSON Push malformed payload rejected (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes text/plain', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantA_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_http_url}}/api/v1/ingest/json",
+            "description": "Negative: invalid JSON body must return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{not-valid-json"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway JSON Push unknown profile returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes text/plain', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantA_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_http_url}}/api/v1/ingest/json/nonexistent-slug-999",
+            "description": "Negative: unknown profile/slug returns 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway OTLP HTTP Metrics Push (JSON)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 250ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(250);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantA_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_http_url}}/v1/metrics",
+            "description": "Push OTLP HTTP JSON ExportMetricsServiceRequest.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceMetrics\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          {\n            \"key\": \"host.name\",\n            \"value\": {\n              \"stringValue\": \"newman-otlp-01\"\n            }\n          }\n        ]\n      },\n      \"scopeMetrics\": [\n        {\n          \"metrics\": [\n            {\n              \"name\": \"otlp.newman.gauge\",\n              \"unit\": \"1\",\n              \"gauge\": {\n                \"dataPoints\": [\n                  {\n                    \"timeUnixNano\": \"{{ts_unix_ns}}\",\n                    \"asDouble\": 42.25\n                  }\n                ]\n              }\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway OTLP HTTP Logs Push (JSON)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 250ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(250);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantA_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_http_url}}/v1/logs",
+            "description": "Push OTLP HTTP JSON ExportLogsServiceRequest.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceLogs\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          {\n            \"key\": \"host.name\",\n            \"value\": {\n              \"stringValue\": \"newman-otlp-01\"\n            }\n          },\n          {\n            \"key\": \"service.name\",\n            \"value\": {\n              \"stringValue\": \"newman-svc\"\n            }\n          }\n        ]\n      },\n      \"scopeLogs\": [\n        {\n          \"logRecords\": [\n            {\n              \"timeUnixNano\": \"{{ts_unix_ns}}\",\n              \"severityText\": \"INFO\",\n              \"body\": {\n                \"stringValue\": \"Newman OTLP log event {{run_uid}}\"\n              }\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway Ingestion without auth rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes text/plain', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway_http_url}}/api/v1/ingest/json",
+            "description": "Negative: gateway JSON push without Bearer token must return 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metrics\": {\n    \"x\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 Metrics Query & Live Stream (SSE)",
+      "description": "",
+      "item": [
+        {
+          "name": "Query Metrics (Tenant A seeded cpu.usage_pct)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 1000ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(1000);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"metric_name\", \"window\", \"points\"], \"properties\": {\"tenant_id\": {\"type\": \"string\"}, \"points\": {\"type\": \"array\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.expect(j.points.length).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/metrics/query?metric_name=cpu.usage_pct&window=1h",
+            "description": "Query seeded metric series for Tenant A."
+          },
+          "response": []
+        },
+        {
+          "name": "Query Metrics invalid window rejected (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/metrics/query?metric_name=cpu.usage_pct&window=99d",
+            "description": "Negative: invalid window enum returns 422."
+          },
+          "response": []
+        },
+        {
+          "name": "Metrics Live Stream SSE rejects unauthenticated (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/metrics/stream?metric_name=cpu.usage_pct",
+            "description": "Negative: control-plane SSE stream requires auth."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 PromQL (instant, range, labels, series)",
+      "description": "",
+      "item": [
+        {
+          "name": "PromQL Instant Query (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 1000ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(1000);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\", \"data\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"success\"]}, \"data\": {\"type\": \"object\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.data.resultType).to.eql('vector');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/query?query=cpu.usage_pct",
+            "description": "Prometheus-compatible instant query."
+          },
+          "response": []
+        },
+        {
+          "name": "PromQL Range Query (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 1500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(1500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\", \"data\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"success\"]}, \"data\": {\"type\": \"object\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.data.resultType).to.eql('matrix');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/query_range?query=rate(http_requests_total[5m])&start={{ts_start_epoch}}&end={{ts_end_epoch}}&step=60s",
+            "description": "Prometheus-compatible range query with rate()."
+          },
+          "response": []
+        },
+        {
+          "name": "PromQL Labels List",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\", \"data\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"success\"]}, \"data\": {\"type\": \"array\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/labels",
+            "description": "List label names for Tenant A."
+          },
+          "response": []
+        },
+        {
+          "name": "PromQL Label Values (__name__)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\", \"data\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"success\"]}, \"data\": {\"type\": \"array\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.expect(pm.response.json().data).to.include('cpu.usage_pct');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/label/__name__/values",
+            "description": "List metric names via __name__ label values."
+          },
+          "response": []
+        },
+        {
+          "name": "PromQL Series Match",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\", \"data\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"success\"]}, \"data\": {\"type\": \"array\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/series?match[]=cpu.usage_pct",
+            "description": "Match series metadata."
+          },
+          "response": []
+        },
+        {
+          "name": "PromQL Invalid Syntax returns clean Prometheus error (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"status\", \"errorType\", \"error\"], \"properties\": {\"status\": {\"type\": \"string\", \"enum\": [\"error\"]}, \"errorType\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/query?query=sum(((",
+            "description": "Negative: malformed PromQL returns Prometheus-style error JSON."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07 Logs",
+      "description": "",
+      "item": [
+        {
+          "name": "Query Logs (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 1000ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(1000);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"window\", \"logs\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.expect(j.logs.length).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/logs/query?window=1h&limit=50",
+            "description": "Query logs for Tenant A."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08 Alerts & Incidents",
+      "description": "",
+      "item": [
+        {
+          "name": "Create Alert Rule (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"tenant_id\", \"name\", \"metric_name\", \"operator\", \"threshold\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.collectionVariables.set('created_rule_id', j.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/rules",
+            "description": "Create a threshold alert rule for cpu.usage_pct.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Newman High CPU {{run_uid}}\",\n  \"metric_name\": \"cpu.usage_pct\",\n  \"operator\": \">\",\n  \"threshold\": 80.0,\n  \"window_seconds\": 300,\n  \"aggregation\": \"avg\",\n  \"severity\": \"critical\",\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Alert Rules (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"rules\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/rules",
+            "description": "List alert rules for Tenant A."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Alert Rule (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"threshold\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.expect(pm.response.json().threshold).to.eql(85);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/rules/{{created_rule_id}}",
+            "description": "Update alert rule threshold.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threshold\": 85.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tenant B cannot PATCH Tenant A Alert Rule (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantB_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/rules/{{created_rule_id}}",
+            "description": "Isolation: Tenant B must receive 404 for Tenant A's rule.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threshold\": 1.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Webhook Target (Public IP, Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"tenant_id\", \"name\", \"url\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.collectionVariables.set('created_webhook_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/webhooks",
+            "description": "Create a webhook target with safe public IP (requires admin webhooks:write).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"newman-hook-{{run_uid}}\",\n  \"url\": \"{{mock_target_url}}\",\n  \"secret_ref\": \"vault://secret/data/zenvora/webhook\",\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Webhooks (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"webhooks\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/webhooks",
+            "description": "List webhooks for Tenant A."
+          },
+          "response": []
+        },
+        {
+          "name": "List Incidents (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"incidents\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/incidents",
+            "description": "List incidents for Tenant A."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09 Topology & Correlation",
+      "description": "",
+      "item": [
+        {
+          "name": "Get Unified Topology (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"nodes\", \"edges\", \"incidents\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.expect(j.nodes.length).to.be.at.least(2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/topology",
+            "description": "Fetch topology nodes, edges, and correlated incidents."
+          },
+          "response": []
+        },
+        {
+          "name": "Get CMDB Accuracy Diff (Tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"matched_count\", \"monitored_missing_from_cmdb\", \"cmdb_unmonitored\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/topology/cmdb-diff",
+            "description": "Compare discovered entities vs CMDB entities."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10 RCA & AI Evidence",
+      "description": "",
+      "item": [
+        {
+          "name": "RCA on missing incident returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/incidents/00000000-0000-0000-0000-000000009999/rca",
+            "description": "Negative: nonexistent incident RCA returns 404."
+          },
+          "response": []
+        },
+        {
+          "name": "Viewer cannot trigger RCA run (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/incidents/00000000-0000-0000-0000-000000009999/rca",
+            "description": "RBAC negative: viewer cannot trigger RCA run."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11 Connections Hub & Enrollment Tokens",
+      "description": "",
+      "item": [
+        {
+          "name": "Create Data Source (Operator)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"tenant_id\", \"kind\", \"name\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.collectionVariables.set('created_source_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/sources",
+            "description": "Create a data source in Connections Hub using Vault secret_ref.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"clickhouse\",\n  \"name\": \"newman-ch-{{run_uid}}\",\n  \"endpoint_url\": \"{{mock_target_url}}\",\n  \"secret_ref\": \"secret/data/zenvora/ch\",\n  \"allow_private\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Data Sources (Operator)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"sources\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/sources",
+            "description": "List configured data sources."
+          },
+          "response": []
+        },
+        {
+          "name": "Reject URL-like secret_ref in Data Source (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/sources",
+            "description": "Security: URL-formatted secret_ref must be rejected with 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"clickhouse\",\n  \"name\": \"bad-inline-secret\",\n  \"endpoint_url\": \"{{mock_target_url}}\",\n  \"secret_ref\": \"https://user:pass@evil.example/secret\",\n  \"allow_private\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get AI Engine Config (Operator)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"provider\", \"pii_masking_enabled\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/ai-engine",
+            "description": "Get AI engine configuration."
+          },
+          "response": []
+        },
+        {
+          "name": "List Enrollment Tokens (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tokens\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/agents/enrollment-tokens",
+            "description": "List enrollment tokens for Tenant A."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "12 Telemetry Profiles & Dry-Run Sandbox",
+      "description": "",
+      "item": [
+        {
+          "name": "Seed Built-in Vendor Presets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"seeded\", \"profiles\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.expect(pm.response.json().profiles.length).to.be.at.least(5);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/profiles/seed-presets",
+            "description": "Seed built-in vendor telemetry mapping presets (idempotent)."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Custom Mapping Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"name\", \"vendor_family\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.collectionVariables.set('created_profile_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/profiles",
+            "description": "Create a custom JSON mapping profile.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"newman-profile-{{run_uid}}\",\n  \"vendor_family\": \"custom_json\",\n  \"description\": \"Newman E2E profile\",\n  \"mapping_rules\": [\n    {\n      \"array_path\": \"items\",\n      \"metric_name\": \"newman.custom.iops\",\n      \"unit\": \"1/s\",\n      \"kind\": \"gauge\",\n      \"value_expr\": \"item.iops\",\n      \"labels\": {\n        \"vol\": \"item.vol\"\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Dry-Run Telemetry Profile Test (Valid Rule)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"samples\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/profiles/test",
+            "description": "Test mapping rules evaluation in sandbox (requires operator/admin telemetry:test).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mapping_rules\": [\n    {\n      \"array_path\": \"items\",\n      \"metric_name\": \"newman.dryrun.val\",\n      \"value_expr\": \"item.val\",\n      \"labels\": {\n        \"host\": \"item.host\"\n      }\n    }\n  ],\n  \"sample_payload\": {\n    \"items\": [\n      {\n        \"host\": \"h1\",\n        \"val\": 21\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Register JSON Ingest Endpoint Slug",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"id\", \"slug\", \"profile_id\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/json-endpoints",
+            "description": "Bind a slug to the created mapping profile.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"newman-slug-{{run_uid}}\",\n  \"profile_id\": \"{{created_profile_id}}\",\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13 Connectors / Entity Resolution / CMDB",
+      "description": "",
+      "item": [
+        {
+          "name": "List Connectors (Operator)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"connectors\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/connectors",
+            "description": "List configured CMDB/observability connectors."
+          },
+          "response": []
+        },
+        {
+          "name": "List Entity Resolution Candidates",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"candidates\", \"active_links\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/resolution/candidates",
+            "description": "List entity resolution candidates and active merge links."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "14 Admin, Audit Logs, Overview",
+      "description": "",
+      "item": [
+        {
+          "name": "List SSO Providers (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"providers\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "pm.expect(pm.response.json().providers.length).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sso/providers",
+            "description": "Admin lists configured OIDC/SAML SSO providers."
+          },
+          "response": []
+        },
+        {
+          "name": "List Audit Logs (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"items\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j.tenant_id).to.eql(pm.variables.get('tenantA_id'));",
+                  "pm.expect(j.items.length).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/audit-logs?limit=25",
+            "description": "Admin/Auditor lists immutable audit log rows."
+          },
+          "response": []
+        },
+        {
+          "name": "Overview Summary (Viewer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"tenant_id\", \"active_hosts\", \"open_incidents\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{viewer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/overview",
+            "description": "Overview dashboard summary for Tenant A."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "15 Negative & Security",
+      "description": "",
+      "item": [
+        {
+          "name": "SSRF Webhook blocked (loopback / metadata / private)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.iterationData.has('ssrf_url')) {",
+                  "    pm.variables.set('ssrf_url', 'http://127.0.0.1:8080/hook');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/webhooks",
+            "description": "Security: SSRF URLs (driven by negative_inputs.json or default loopback) must be rejected with 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ssrf-test\",\n  \"url\": \"{{ssrf_url}}\",\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "SSRF Data Source blocked (169.254.169.254)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/sources",
+            "description": "Security: cloud metadata IP must be blocked with 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"clickhouse\",\n  \"name\": \"ssrf-meta\",\n  \"endpoint_url\": \"http://169.254.169.254/latest/meta-data/\",\n  \"allow_private\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "SSRF Poll Target blocked (127.0.0.1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/targets",
+            "description": "Security: loopback poll target must be blocked with 422 (FINDING-08).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_id\": \"ssrf-target\",\n  \"profile_id\": \"{{created_profile_id}}\",\n  \"base_url\": \"http://127.0.0.1:9000\",\n  \"allow_private\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tenant Isolation: Tenant B cannot delete Tenant A Profile (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"detail\"], \"properties\": {\"detail\": {}}};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantB_operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/profiles/{{created_profile_id}}",
+            "description": "Isolation: Tenant B operator must receive 404 when deleting Tenant A's profile."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "99 Teardown",
+      "description": "",
+      "item": [
+        {
+          "name": "Delete Created Alert Rule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"deleted\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/rules/{{created_rule_id}}",
+            "description": "Cleanup alert rule created during run."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Created Webhook",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"deleted\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/alerts/webhooks/{{created_webhook_id}}",
+            "description": "Cleanup webhook created during run."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Created Data Source",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"deleted\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/sources/{{created_source_id}}",
+            "description": "Cleanup data source created during run."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Created Telemetry Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"deleted\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operator_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/telemetry/profiles/{{created_profile_id}}",
+            "description": "Cleanup mapping profile created during run."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Created Enrollment Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response time is below 500ms', function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "pm.test('Content-Type includes application/json', function () {",
+                  "    pm.response.to.have.header('Content-Type');",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Response matches JSON schema', function () {",
+                  "    const schema = {\"type\": \"object\", \"required\": [\"deleted\", \"revoked\"]};",
+                  "    pm.response.to.have.jsonSchema(schema);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/connections/agents/enrollment-tokens/{{enroll_token_id}}",
+            "description": "Cleanup enrollment token created during run."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

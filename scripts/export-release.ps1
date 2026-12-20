@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Exports Hummingbird as a complete, industry-grade, self-contained release bundle:
+Exports Zenvora as a complete, industry-grade, self-contained release bundle:
   - Rust host agent binary (release, stripped, LTO)
   - Go service binaries (gateway, pki, collectors, storage-writer, migrate)
   - Production React/Vite frontend bundle (ui/dist)
@@ -23,11 +23,11 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $OutRootAbs = if ([System.IO.Path]::IsPathRooted($OutputRoot)) { $OutputRoot } else { Join-Path $RepoRoot $OutputRoot }
-$ReleaseName = "hummingbird-$Version-windows-amd64"
+$ReleaseName = "zenvora-$Version-windows-amd64"
 $StageDir = Join-Path $OutRootAbs $ReleaseName
 $ZipPath = Join-Path $OutRootAbs "$ReleaseName.zip"
 
-Write-Host "[export] Exporting Hummingbird v$Version -> $StageDir" -ForegroundColor Cyan
+Write-Host "[export] Exporting Zenvora v$Version -> $StageDir" -ForegroundColor Cyan
 
 if (Test-Path $StageDir) {
     Remove-Item -Path $StageDir -Recurse -Force
@@ -84,16 +84,16 @@ if (-not $SkipRustBuild -or -not (Test-Path $AgentBinSrc)) {
 } else {
     Write-Host "[export] [1/8] Reusing existing Rust release binary: $AgentBinSrc" -ForegroundColor DarkGray
 }
-Copy-Item -Path $AgentBinSrc -Destination (Join-Path $StageDir "bin\hummingbird-agent.exe") -Force
+Copy-Item -Path $AgentBinSrc -Destination (Join-Path $StageDir "bin\zenvora-agent.exe") -Force
 
 # 2. Go Binaries (gateway, pki, collectors, storage-writer, migrate)
 Write-Host "[export] [2/8] Building Go release binaries..." -ForegroundColor Yellow
 $GoTargets = @(
-    @{ Dir = "gateway";    Pkg = "./cmd/gateway";    Out = "hummingbird-gateway.exe" },
-    @{ Dir = "gateway";    Pkg = "./cmd/pki";        Out = "hummingbird-pki.exe" },
-    @{ Dir = "collectors"; Pkg = "./cmd/collectors"; Out = "hummingbird-collectors.exe" },
-    @{ Dir = "storage";    Pkg = "./cmd/writer";     Out = "hummingbird-storage-writer.exe" },
-    @{ Dir = "storage";    Pkg = "./cmd/migrate";    Out = "hummingbird-migrate.exe" }
+    @{ Dir = "gateway";    Pkg = "./cmd/gateway";    Out = "zenvora-gateway.exe" },
+    @{ Dir = "gateway";    Pkg = "./cmd/pki";        Out = "zenvora-pki.exe" },
+    @{ Dir = "collectors"; Pkg = "./cmd/collectors"; Out = "zenvora-collectors.exe" },
+    @{ Dir = "storage";    Pkg = "./cmd/writer";     Out = "zenvora-storage-writer.exe" },
+    @{ Dir = "storage";    Pkg = "./cmd/migrate";    Out = "zenvora-migrate.exe" }
 )
 foreach ($t in $GoTargets) {
     $outPath = Join-Path $StageDir ("bin\" + $t.Out)
@@ -135,7 +135,7 @@ Copy-CleanTree -Source (Join-Path $RepoRoot "ai") -Destination (Join-Path $Stage
 
 # 5. Deploy manifests (Helm chart, Compose, Air-gap) - NO certs/ or .env
 Write-Host "[export] [5/8] Exporting deploy manifests (Helm, Compose, Air-gap)..." -ForegroundColor Yellow
-Copy-CleanTree -Source (Join-Path $RepoRoot "deploy\helm\hummingbird") -Destination (Join-Path $StageDir "deploy\helm\hummingbird")
+Copy-CleanTree -Source (Join-Path $RepoRoot "deploy\helm\zenvora") -Destination (Join-Path $StageDir "deploy\helm\zenvora")
 Copy-CleanTree -Source (Join-Path $RepoRoot "deploy\compose") -Destination (Join-Path $StageDir "deploy\compose")
 Copy-CleanTree -Source (Join-Path $RepoRoot "deploy\airgap") -Destination (Join-Path $StageDir "deploy\airgap")
 Copy-CleanTree -Source (Join-Path $RepoRoot "storage\clickhouse\migrations") -Destination (Join-Path $StageDir "storage\clickhouse\migrations")
@@ -168,7 +168,7 @@ $BinStats = Get-ChildItem -Path (Join-Path $StageDir "bin") -File | Sort-Object 
 }
 
 $Manifest = [ordered]@{
-    product     = "Hummingbird Observability & Correlation Platform"
+    product     = "Zenvora Observability & Correlation Platform"
     version     = $Version
     platform    = "windows-amd64"
     gitCommit   = $GitCommit
@@ -189,7 +189,7 @@ $Manifest = [ordered]@{
     deployProfiles = @("standard", "lite", "openshift", "airgap")
     securityNotes  = @(
         "Private keys and dev PKI certs (deploy/certs/) are intentionally excluded.",
-        "Generate fresh tenant/host certs with bin/hummingbird-pki.exe before starting gateway/agent.",
+        "Generate fresh tenant/host certs with bin/zenvora-pki.exe before starting gateway/agent.",
         "Copy deploy/compose/.env.example to .env and configure real secrets before production deployment."
     )
 }
@@ -197,7 +197,7 @@ $ManifestJson = $Manifest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText((Join-Path $StageDir "RELEASE_MANIFEST.json"), $ManifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
 $Readme = @"
-# Hummingbird v$Version Release Bundle (`windows-amd64`)
+# Zenvora v$Version Release Bundle (`windows-amd64`)
 
 Lightweight, hybrid, self-hosted enterprise observability and correlation platform.
 
@@ -209,15 +209,15 @@ Lightweight, hybrid, self-hosted enterprise observability and correlation platfo
 
 | Path | Description |
 |---|---|
-| ``bin/hummingbird-agent.exe`` | Rust host agent (release build, mTLS-only isolation) |
-| ``bin/hummingbird-gateway.exe`` | Go ingestion gateway (``:9443`` mTLS, ``:4317`` OTLP gRPC, ``:4318`` OTLP HTTP/PromRW/JSON) |
-| ``bin/hummingbird-pki.exe`` | PKI certificate generator for dev/pilot mTLS onboarding |
-| ``bin/hummingbird-collectors.exe`` | Go agentless & universal collectors (SNMP, WinRM, SSH, K8s, Cloud, REST/Redfish) |
-| ``bin/hummingbird-storage-writer.exe`` | Go Kafka-to-ClickHouse batch storage writer |
-| ``bin/hummingbird-migrate.exe`` | PostgreSQL + ClickHouse schema migration & seed CLI |
+| ``bin/zenvora-agent.exe`` | Rust host agent (release build, mTLS-only isolation) |
+| ``bin/zenvora-gateway.exe`` | Go ingestion gateway (``:9443`` mTLS, ``:4317`` OTLP gRPC, ``:4318`` OTLP HTTP/PromRW/JSON) |
+| ``bin/zenvora-pki.exe`` | PKI certificate generator for dev/pilot mTLS onboarding |
+| ``bin/zenvora-collectors.exe`` | Go agentless & universal collectors (SNMP, WinRM, SSH, K8s, Cloud, REST/Redfish) |
+| ``bin/zenvora-storage-writer.exe`` | Go Kafka-to-ClickHouse batch storage writer |
+| ``bin/zenvora-migrate.exe`` | PostgreSQL + ClickHouse schema migration & seed CLI |
 | ``ui/`` | Production-built React 19 + TypeScript + Vite static frontend |
 | ``control-plane/`` | FastAPI control plane (``api/``), connectors (``connectors/``), deterministic RCA & RAG (``ai/``) |
-| ``deploy/helm/hummingbird/`` | Helm v2 chart (``standard``, ``lite``, ``openshift`` profiles) |
+| ``deploy/helm/zenvora/`` | Helm v2 chart (``standard``, ``lite``, ``openshift`` profiles) |
 | ``deploy/compose/`` | Podman/Docker Compose backing stores stack + ``.env.example`` |
 | ``deploy/airgap/`` | Air-gap bundle builder, installer script, GGUF model manifest, backup/restore runbook |
 | ``storage/clickhouse/migrations/`` | ClickHouse SQL schema migrations (2 migrations: telemetry + logs/events) |
@@ -236,17 +236,17 @@ Lightweight, hybrid, self-hosted enterprise observability and correlation platfo
    ````
 2. Run migrations and seed initial tenant:
    ````powershell
-   .\bin\hummingbird-migrate.exe up
-   .\bin\hummingbird-migrate.exe seed
+   .\bin\zenvora-migrate.exe up
+   .\bin\zenvora-migrate.exe seed
    ````
 3. Generate mTLS certificates (never reuse dev keys in production):
    ````powershell
-   .\bin\hummingbird-pki.exe --out-dir .\certs --tenant-id 00000000-0000-0000-0000-000000000001 --host-id host-01
+   .\bin\zenvora-pki.exe --out-dir .\certs --tenant-id 00000000-0000-0000-0000-000000000001 --host-id host-01
    ````
 4. Start gateway, storage writer, control-plane API, and static UI server (see ``docs/onboarding.md``).
 5. Install & start host agent:
    ````powershell
-   .\bin\hummingbird-agent.exe --gateway-addr https://127.0.0.1:9443 --tenant-id 00000000-0000-0000-0000-000000000001 --host-id host-01 --interval-secs 5
+   .\bin\zenvora-agent.exe --gateway-addr https://127.0.0.1:9443 --tenant-id 00000000-0000-0000-0000-000000000001 --host-id host-01 --interval-secs 5
    ````
 
 ## Verify Checksums

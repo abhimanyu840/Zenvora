@@ -1,7 +1,7 @@
-apiVersion: hummingbird.io/v1
+apiVersion: zenvora.io/v1
 kind: AirgapModelCatalog
 metadata:
-  name: hummingbird-gguf-models
+  name: zenvora-gguf-models
   runtime:
     primary: vllm-v0.34.0
     cpuFallback: ollama-v0.40.x

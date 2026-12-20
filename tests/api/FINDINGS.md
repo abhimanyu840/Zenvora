@@ -1,4 +1,4 @@
-# Hummingbird API E2E Findings
+# Zenvora API E2E Findings
 
 > Findings discovered during API discovery, E2E testing, tenant isolation, RBAC, security, and contract verification.
 > Security fixes touching auth, RBAC, tenancy, SSRF, secrets, or signing are marked **[HUMAN REVIEW]**.
@@ -9,12 +9,12 @@
 | `FINDING-02` | **High** | Control-Plane RBAC (`api/app/routers/alerts.py`, `topology.py`, `hosts.py`, `logs.py`, `metrics.py`, `promql.py`) | Enforced `require_permission(...)` on all authenticated routes (`webhooks:write` admin-only) + `SYS-01` `__authz__` default-deny test. **[HUMAN REVIEW]** | **Fixed (Pending Human Review)** | `rbac.py`, `alerts.py`, `topology.py`, `test_rbac_matrix_api.py` |
 | `FINDING-06` | **High** | Telemetry Profiles RBAC (`api/app/routers/telemetry_profiles.py`) | Migrated from exact-match `require_role` to `require_permission("telemetry:read" | "telemetry:test" | "telemetry:write")` (`operator`/`admin` for `/test` and writes). **[HUMAN REVIEW]** | **Fixed (Pending Human Review)** | `rbac.py`, `telemetry_profiles.py`, `test_rbac_matrix_api.py` |
 | `FINDING-09` | **High** | Error Handling (`api/app/routers/rca.py`, `api/app/main.py`) | `POST /api/v1/incidents/{id}/rca` returns 404 on missing/cross-tenant incident; added global `Exception` handler with `X-Request-ID`. | **Fixed** | `rca.py`, `main.py` |
-| `FINDING-07` | **Medium** | Secrets Hygiene (`api/app/routers/connections.py`, `alerts.py`, `telemetry_profiles.py`, `main.py`) | Enforced strict allowlist (`vault://<mount>/<path>`, `<mount>/<key>`, `env:HUMMINGBIRD_*`), rejected single-token/inline secrets, and scrubbed validation error `input` for secret fields. **[HUMAN REVIEW]** | **Fixed (Pending Human Review)** | `connections.py`, `alerts.py`, `telemetry_profiles.py`, `main.py`, `test_ssrf_api.py` |
+| `FINDING-07` | **Medium** | Secrets Hygiene (`api/app/routers/connections.py`, `alerts.py`, `telemetry_profiles.py`, `main.py`) | Enforced strict allowlist (`vault://<mount>/<path>`, `<mount>/<key>`, `env:ZENVORA_*`), rejected single-token/inline secrets, and scrubbed validation error `input` for secret fields. **[HUMAN REVIEW]** | **Fixed (Pending Human Review)** | `connections.py`, `alerts.py`, `telemetry_profiles.py`, `main.py`, `test_ssrf_api.py` |
 | `FINDING-10` | **Medium** | ClickHouse Pooling & Backpressure (`api/app/storage.py`) | Shared pooled `clickhouse_connect` client (`autogenerate_session_id=False`), `asyncio.Semaphore(8)` concurrency cap, per-query memory/time limits, and 503 `Retry-After` mapping for codes 241/159/202. | **Fixed** | `api/app/storage.py` |
 | `FINDING-03` | **Medium** | PromQL Route Mismatch (`scripts/verify-v2.2-universal-telemetry.ps1`/`.sh`) | Fixed `/api/v1/promql/query` -> `/api/v1/query` and added `SYS-04` OpenAPI route-reference CI check. | **Fixed** | `scripts/verify-v2.2-universal-telemetry.*`, `test_route_references.py` |
 | `FINDING-05` | **Low** | Token Lifecycle (`api/app/routers/enterprise.py`, `00008_api_token_lifecycle.sql`) | Added `POST/GET/DELETE /api/v1/auth/tokens` with `hb_<prefix>_<secret>`, SHA-256 hash storage, `revoked_at` check in `resolve_api_token`, and audit logging. **[HUMAN REVIEW]** | **Fixed (Pending Human Review)** | `enterprise.py`, `00008_api_token_lifecycle.sql`, `test_ssrf_api.py` |
 | `FINDING-04` | **Low** | Health / Readiness (`api/app/main.py`) | Added `GET /readyz` probing Postgres, ClickHouse, and Valkey in parallel (200 / 503). | **Fixed** | `api/app/main.py`, `test_ssrf_api.py` |
-| `FINDING-08` | **Low** | Contract Consistency (`api/app/routers/telemetry_profiles.py`, `connections.py`) | Standardized `/telemetry/targets` SSRF rejection to `422` and `DELETE .../enrollment-tokens/{id}` to include `deleted: true`. | **Fixed** | `telemetry_profiles.py`, `connections.py`, `hummingbird.postman_collection.json` |
+| `FINDING-08` | **Low** | Contract Consistency (`api/app/routers/telemetry_profiles.py`, `connections.py`) | Standardized `/telemetry/targets` SSRF rejection to `422` and `DELETE .../enrollment-tokens/{id}` to include `deleted: true`. | **Fixed** | `telemetry_profiles.py`, `connections.py`, `zenvora.postman_collection.json` |
 
 ---
 

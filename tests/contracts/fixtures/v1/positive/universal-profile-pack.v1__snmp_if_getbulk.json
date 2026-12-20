@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "apiVersion": "zenvora/universal-profile-pack/v1",
+  "pack_id": "cisco-nxos-if-mib",
+  "version": "1.0.0",
+  "vendor": "cisco",
+  "product": "nexus-nxos",
+  "description": "Signed SNMP GetBulk interface walk pack with Counter64 wrap handling.",
+  "domain": "network",
+  "source_level": "device",
+  "status": "supported",
+  "protocols": ["snmp_table", "snmp_trap"],
+  "match_rules": [
+    {
+      "kind": "snmp_sys_object_id_prefix",
+      "pattern": "1.3.6.1.4.1.9.12.3.1.3",
+      "priority": 100
+    }
+  ],
+  "auth": {
+    "type": "snmpv3_usm_ref",
+    "secret_ref": "collectors/dc-eu-1/snmpv3"
+  },
+  "allowlist": [
+    {
+      "protocol": "snmp_table",
+      "oid_prefix": "1.3.6.1.2.1.31.1.1",
+      "reads": true
+    }
+  ],
+  "budgets": {
+    "max_calls": 1000,
+    "max_seconds": 60,
+    "max_fanout": 32,
+    "max_pages": 50,
+    "max_bytes": 4194304,
+    "cel_cost_limit": 10000,
+    "max_labels": 16,
+    "max_label_value_bytes": 128
+  },
+  "pagination": {
+    "type": "snmp_getbulk",
+    "max_repetitions": 25,
+    "max_pages": 50
+  },
+  "pipeline": [
+    {
+      "id": "walk_ifx",
+      "type": "snmp_table",
+      "snmp": {
+        "operation": "getbulk",
+        "oids": ["1.3.6.1.2.1.31.1.1.1.6", "1.3.6.1.2.1.31.1.1.1.10"],
+        "max_repetitions": 25,
+        "counter_wrap": "counter64_delta",
+        "interval_seconds": 15
+      }
+    },
+    {
+      "id": "emit_if_metrics",
+      "type": "emit",
+      "from": "walk_ifx",
+      "emit": {
+        "kind": "metric"
+      }
+    }
+  ],
+  "trap_mappings": [
+    {
+      "trap_oid": "1.3.6.1.6.3.1.1.5.3",
+      "event_type": "network.link.down",
+      "severity": "critical",
+      "clear_oid": "1.3.6.1.6.3.1.1.5.4"
+    }
+  ],
+  "signature": {
+    "algorithm": "ed25519",
+    "key_id": "zenvora-pack-signer-2026-01",
+    "signer": "release-bot@zenvora.io",
+    "content_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "signature_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    "signed_at": "2026-12-16T08:00:00Z"
+  }
+}

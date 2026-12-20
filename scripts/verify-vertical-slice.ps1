@@ -95,7 +95,7 @@ try {
         -PassThru -WindowStyle Hidden
 
     $env:QUEUE_BACKEND = "kafka"
-    $env:HUMMINGBIRD_GATEWAY_LISTEN = "127.0.0.1:9443"
+    $env:ZENVORA_GATEWAY_LISTEN = "127.0.0.1:9443"
     $GatewayProc = Start-Process -FilePath $GatewayExe `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput (Join-Path $LogDir "gateway.out.log") `
@@ -164,7 +164,7 @@ try {
 
     Write-Host "[e2e] 7. Verifying ClickHouse metrics_samples row count..."
     $ChQuery = [uri]::EscapeDataString("SELECT count() FROM metrics_samples WHERE tenant_id = '$TenantId'")
-    $ChUrl = "http://127.0.0.1:8123/?user=default&password=dev_ch_pw&database=hummingbird&query=$ChQuery"
+    $ChUrl = "http://127.0.0.1:8123/?user=default&password=dev_ch_pw&database=zenvora&query=$ChQuery"
     $ChCount = 0
     for ($i = 0; $i -lt 15; $i++) {
         $rawCount = (Invoke-WebRequest -Uri $ChUrl -UseBasicParsing -TimeoutSec 5).Content.Trim()

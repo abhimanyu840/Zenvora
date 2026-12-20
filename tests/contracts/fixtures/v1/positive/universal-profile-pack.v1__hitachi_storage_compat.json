@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "apiVersion": "zenvora/universal-profile-pack/v1",
+  "pack_id": "hitachi-configuration-manager",
+  "version": "1.0.0",
+  "vendor": "hitachi",
+  "product": "vsp-block",
+  "description": "Hitachi VSP block arrays via Configuration Manager REST API (storage-profile.v1 compat).",
+  "domain": "storage",
+  "source_level": "array",
+  "status": "experimental",
+  "min_version": "1.0",
+  "protocols": ["rest_pipeline"],
+  "auth": {
+    "type": "session_login",
+    "login": {
+      "method": "POST",
+      "path": "/ConfigurationManager/v1/objects/storages/{storage_device_id}/sessions",
+      "credentials": "basic"
+    },
+    "extract": {
+      "token": { "from": "body", "path": "token" }
+    },
+    "apply": {
+      "header": "Authorization",
+      "scheme": "Session",
+      "cookie_jar": false
+    },
+    "relogin_on": [401],
+    "logout": {
+      "method": "DELETE",
+      "path": "/ConfigurationManager/v1/objects/storages/{storage_device_id}/sessions/{session_id}"
+    }
+  },
+  "allowlist": [
+    {
+      "protocol": "rest_pipeline",
+      "method": "GET",
+      "path": "/ConfigurationManager/v1/objects/storages/{storage_device_id}/pools",
+      "reads": true
+    }
+  ],
+  "budgets": {
+    "max_calls": 2000,
+    "max_seconds": 120,
+    "max_fanout": 64,
+    "max_pages": 50,
+    "max_bytes": 8388608,
+    "cel_cost_limit": 10000,
+    "max_labels": 16,
+    "max_label_value_bytes": 128
+  },
+  "pagination": {
+    "type": "none"
+  },
+  "pipeline": [
+    {
+      "id": "pools",
+      "type": "request",
+      "request": {
+        "method": "GET",
+        "path": "/ConfigurationManager/v1/objects/storages/{storage_device_id}/pools"
+      }
+    },
+    {
+      "id": "emit_pools",
+      "type": "emit",
+      "from": "pools",
+      "emit": {
+        "kind": "pool",
+        "map": "pools.map.cel"
+      }
+    }
+  ],
+  "legacy_compat": {
+    "source_api_version": "zenvora/storage-profile/v1",
+    "adapter": "storage-profile-v1-to-universal-v1",
+    "lossless": true,
+    "original_id": "hitachi-configuration-manager"
+  },
+  "signature": {
+    "algorithm": "ed25519",
+    "key_id": "zenvora-pack-signer-2026-01",
+    "content_sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    "signature_base64": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==",
+    "signed_at": "2026-12-16T08:00:00Z"
+  }
+}

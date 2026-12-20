@@ -1,0 +1,24 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "hostname": "sanitized-host-1.example.invalid",
+    "mgmt_ip": "198.51.100.10",
+    "interfaces": [
+      {
+        "name": "Ethernet1/1",
+        "adminState": "up",
+        "operState": "up",
+        "rxBitRate": 125000000.0,
+        "txBitRate": 64000000.0
+      },
+      {
+        "name": "Ethernet1/2",
+        "adminState": "up",
+        "operState": "up",
+        "rxBitRate": 48500000.0,
+        "txBitRate": 19200000.0
+      }
+    ]
+  }
+}

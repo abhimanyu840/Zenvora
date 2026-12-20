@@ -1,0 +1,175 @@
+groups:
+  - name: zenvora-platform-self-monitoring
+    interval: 30s
+    rules:
+      # 1. Ingestion Gateway
+      - alert: GatewayRateLimitSpike
+        expr: rate(zenvora_pipeline_gateway_rate_limited_total[5m]) > 5
+        for: 3m
+        labels:
+          severity: warning
+          subsystem: gateway
+        annotations:
+          summary: "Zenvora gateway rate-limiting spike"
+          description: "Gateway is rejecting more than 5 req/s with HTTP 429 over 5m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#1-ingestion-gateway"
+
+      - alert: GatewaySinkErrors
+        expr: increase(zenvora_pipeline_gateway_sink_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+          subsystem: gateway
+        annotations:
+          summary: "Zenvora gateway downstream sink errors"
+          description: "Gateway encountered downstream sink write errors in the last 5m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#1-ingestion-gateway"
+
+      # 2. Kafka KRaft
+      - alert: KafkaFetchErrors
+        expr: increase(zenvora_pipeline_writer_kafka_fetch_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+          subsystem: kafka
+        annotations:
+          summary: "Zenvora storage-writer Kafka fetch errors"
+          description: "Storage-writer is failing to poll records from Kafka KRaft."
+          runbook: "docs/runbooks/platform-self-monitoring.md#2-kafka-kraft"
+
+      - alert: KafkaConsumerLagHigh
+        expr: sum(kafka_consumergroup_lag{group="zenvora-writer-v1"}) > 50000
+        for: 5m
+        labels:
+          severity: warning
+          subsystem: kafka
+        annotations:
+          summary: "Zenvora Kafka consumer lag high"
+          description: "Consumer group zenvora-writer-v1 lag exceeds 50,000 messages for 5m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#2-kafka-kraft"
+
+      # 3. Storage Writer
+      - alert: WriterInsertErrors
+        expr: increase(zenvora_pipeline_writer_insert_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+          subsystem: storage-writer
+        annotations:
+          summary: "Zenvora storage-writer ClickHouse insert errors"
+          description: "Storage-writer encountered ClickHouse insert errors in the last 5m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#3-storage-writer"
+
+      - alert: WriterBatchStalled
+        expr: (time() - zenvora_pipeline_writer_last_batch_timestamp_seconds) > 120 and zenvora_pipeline_writer_last_batch_timestamp_seconds > 0
+        for: 2m
+        labels:
+          severity: warning
+          subsystem: storage-writer
+        annotations:
+          summary: "Zenvora storage-writer batch flush stalled"
+          description: "No successful ClickHouse batch flush recorded for more than 120s."
+          runbook: "docs/runbooks/platform-self-monitoring.md#3-storage-writer"
+
+      # 4. ClickHouse
+      - alert: ClickHouseTooManyParts
+        expr: max(ClickHouseMetrics_PartsActive) > 250
+        for: 5m
+        labels:
+          severity: warning
+          subsystem: clickhouse
+        annotations:
+          summary: "ClickHouse active parts count high"
+          description: "Active parts per partition/table exceeds 250; inspect system.parts and system.merges."
+          runbook: "docs/runbooks/platform-self-monitoring.md#4-clickhouse"
+
+      - alert: ClickHouseMergesStalled
+        expr: ClickHouseMetrics_Merge == 0 and max(ClickHouseMetrics_PartsActive) > 100
+        for: 10m
+        labels:
+          severity: critical
+          subsystem: clickhouse
+        annotations:
+          summary: "ClickHouse background merges stalled"
+          description: "ClickHouse has >100 active parts with zero running merges for 10m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#4-clickhouse"
+
+      # 5. PostgreSQL
+      - alert: PostgresReadyzDown
+        expr: up{job="zenvora-postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          subsystem: postgres
+        annotations:
+          summary: "Zenvora PostgreSQL unreachable"
+          description: "PostgreSQL readiness/exporter check is down for 1m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#5-postgresql"
+
+      - alert: PostgresConnectionsHigh
+        expr: sum(pg_stat_activity_count) > 180
+        for: 5m
+        labels:
+          severity: warning
+          subsystem: postgres
+        annotations:
+          summary: "Zenvora PostgreSQL connection count high"
+          description: "Active PostgreSQL connections exceed 180."
+          runbook: "docs/runbooks/platform-self-monitoring.md#5-postgresql"
+
+      # 6. Valkey
+      - alert: ValkeyReadyzDown
+        expr: up{job="zenvora-valkey"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          subsystem: valkey
+        annotations:
+          summary: "Zenvora Valkey unreachable"
+          description: "Valkey readiness/exporter check is down for 1m."
+          runbook: "docs/runbooks/platform-self-monitoring.md#6-valkey"
+
+      - alert: ValkeyMemoryHigh
+        expr: (redis_memory_used_bytes / redis_memory_max_bytes) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          subsystem: valkey
+        annotations:
+          summary: "Zenvora Valkey memory usage > 85%"
+          description: "Valkey memory utilization exceeds 85% of configured maxmemory."
+          runbook: "docs/runbooks/platform-self-monitoring.md#6-valkey"
+
+      # 7. Agentless Collectors
+      - alert: CollectorSitebufHigh
+        expr: zenvora_pipeline_collector_sitebuf_bytes_used > 50331648
+        for: 5m
+        labels:
+          severity: warning
+          subsystem: collectors
+        annotations:
+          summary: "Collector sitebuf disk buffer > 75% (48 MiB of 64 MiB cap)"
+          description: "Collector on-disk FIFO buffer is filling up; check gateway connectivity."
+          runbook: "docs/runbooks/platform-self-monitoring.md#7-agentless-collectors"
+
+      - alert: CollectorSitebufDropped
+        expr: increase(zenvora_pipeline_collector_sitebuf_dropped_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          subsystem: collectors
+        annotations:
+          summary: "Collector sitebuf evicted buffered batches"
+          description: "Collector sitebuf exceeded 64 MiB cap and evicted oldest batches."
+          runbook: "docs/runbooks/platform-self-monitoring.md#7-agentless-collectors"
+
+      - alert: CollectorPollFailures
+        expr: zenvora_pipeline_collector_target_consecutive_failures >= 3
+        for: 3m
+        labels:
+          severity: warning
+          subsystem: collectors
+        annotations:
+          summary: "Collector consecutive target poll failures >= 3"
+          description: "Agentless collector target polls are failing consecutively."
+          runbook: "docs/runbooks/platform-self-monitoring.md#7-agentless-collectors"

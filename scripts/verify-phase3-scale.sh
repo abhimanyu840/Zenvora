@@ -56,7 +56,7 @@ start_writer() {
 }
 
 start_gateway() {
-  (cd "$ROOT_DIR" && QUEUE_BACKEND=kafka HUMMINGBIRD_GATEWAY_LISTEN=127.0.0.1:9443 "$GATEWAY_BIN" >"$LOG_DIR/gateway.out.log" 2>"$LOG_DIR/gateway.err.log") &
+  (cd "$ROOT_DIR" && QUEUE_BACKEND=kafka ZENVORA_GATEWAY_LISTEN=127.0.0.1:9443 "$GATEWAY_BIN" >"$LOG_DIR/gateway.out.log" 2>"$LOG_DIR/gateway.err.log") &
   GATEWAY_PID=$!
 }
 
@@ -122,7 +122,7 @@ done
 wait "$LOAD_PID"
 cat "$LOG_DIR/load.out.log" "$LOG_DIR/load.err.log"
 
-echo "[scale] 7. Running live cross-tenant isolation suite (HUMMINGBIRD_INTEGRATION=1)..."
-(cd "$ROOT_DIR/tests" && HUMMINGBIRD_INTEGRATION=1 go test -race -v ./isolation/...)
+echo "[scale] 7. Running live cross-tenant isolation suite (ZENVORA_INTEGRATION=1)..."
+(cd "$ROOT_DIR/tests" && ZENVORA_INTEGRATION=1 go test -race -v ./isolation/...)
 
 echo "[scale] PHASE 3 SCALE & ISOLATION GATE PASSED"

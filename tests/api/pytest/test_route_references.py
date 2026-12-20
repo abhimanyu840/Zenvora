@@ -38,7 +38,7 @@ def test_referenced_api_routes_exist_in_openapi() -> None:
     scan_files = list((REPO_ROOT / "scripts").glob("*.ps1")) + list(
         (REPO_ROOT / "scripts").glob("*.sh")
     )
-    scan_files.append(REPO_ROOT / "tests" / "api" / "postman" / "hummingbird.postman_collection.json")
+    scan_files.append(REPO_ROOT / "tests" / "api" / "postman" / "zenvora.postman_collection.json")
 
     unknown: list[tuple[str, str]] = []
     for f in scan_files:

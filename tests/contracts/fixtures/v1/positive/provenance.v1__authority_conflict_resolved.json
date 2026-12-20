@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333305",
+  "source_type": "servicenow",
+  "external_id": "cmdb-ci-9001",
+  "ingestion_mode": "pull",
+  "timestamps": {
+    "source_event_time": "2026-12-16T09:50:00Z",
+    "observed_time": "2026-12-16T09:55:00Z",
+    "collected_time": "2026-12-16T09:55:05Z",
+    "ingested_time": "2026-12-16T09:55:06Z"
+  },
+  "idempotency_key": "idem-snow-eu-ci-9001-20261216T095500Z",
+  "resolution": {
+    "authority_rule_id": "auth-rule-owner-team-cmdb-first",
+    "resolution_reason": "authority_fresh",
+    "confidence": 0.99
+  }
+}

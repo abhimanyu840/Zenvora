@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "not-a-uuid",
+  "source_id": "agent-web-prod-01",
+  "source_instance_id": "33333333-3333-4333-8333-333333333301",
+  "collection_method": "agent",
+  "idempotency_key": "idem-bad-tenant-uuid",
+  "sent_at": "2026-12-16T10:00:01Z",
+  "payload_type": "heartbeat",
+  "payload": {
+    "agent_version": "2.1.0",
+    "uptime_seconds": 3600,
+    "sqlite_buffer_bytes": 4096
+  }
+}

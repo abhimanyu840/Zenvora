@@ -1,0 +1,16 @@
+apiVersion: v2
+name: zenvora
+description: Multi-platform Helm chart for Zenvora observability & correlation platform (Kubernetes, OpenShift, RKE2, k3s)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - observability
+  - metrics
+  - logs
+  - topology
+  - rca
+  - strimzi
+  - clickhouse
+maintainers:
+  - name: Zenvora Engineering

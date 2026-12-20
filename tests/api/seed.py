@@ -1,4 +1,4 @@
-"""Deterministic, idempotent API E2E seed script for Hummingbird.
+"""Deterministic, idempotent API E2E seed script for Zenvora.
 
 Provisions:
 - Tenant A (11111111-1111-1111-1111-111111111111) and Tenant B (22222222-2222-2222-2222-222222222222)
@@ -31,18 +31,18 @@ TENANT_B_ID = UUID("22222222-2222-2222-2222-222222222222")
 ROLES = ("admin", "operator", "auditor", "viewer")
 
 DEFAULT_PG_MIGRATOR_DSN = os.getenv(
-    "HUMMINGBIRD_PG_MIGRATOR_DSN",
-    "postgresql://hummingbird_migrator:dev_migrator_pw@127.0.0.1:5432/hummingbird",
+    "ZENVORA_PG_MIGRATOR_DSN",
+    "postgresql://zenvora_migrator:dev_migrator_pw@127.0.0.1:5432/zenvora",
 )
-DEFAULT_CH_HOST = os.getenv("HUMMINGBIRD_CH_HOST", "127.0.0.1")
-DEFAULT_CH_PORT = int(os.getenv("HUMMINGBIRD_CH_PORT", "8123"))
-DEFAULT_CH_USER = os.getenv("HUMMINGBIRD_CH_USER", "default")
-DEFAULT_CH_PASSWORD = os.getenv("HUMMINGBIRD_CH_PASSWORD", "dev_ch_pw")
-DEFAULT_CH_DB = os.getenv("HUMMINGBIRD_CH_DB", "hummingbird")
+DEFAULT_CH_HOST = os.getenv("ZENVORA_CH_HOST", "127.0.0.1")
+DEFAULT_CH_PORT = int(os.getenv("ZENVORA_CH_PORT", "8123"))
+DEFAULT_CH_USER = os.getenv("ZENVORA_CH_USER", "default")
+DEFAULT_CH_PASSWORD = os.getenv("ZENVORA_CH_PASSWORD", "dev_ch_pw")
+DEFAULT_CH_DB = os.getenv("ZENVORA_CH_DB", "zenvora")
 
 
 def _det_uuid(key: str) -> UUID:
-    return uuid5(NAMESPACE_URL, f"hummingbird-e2e:{key}")
+    return uuid5(NAMESPACE_URL, f"zenvora-e2e:{key}")
 
 
 def _b64url_uint(val: int) -> str:
@@ -141,7 +141,7 @@ def seed_postgres(pg_dsn: str, jwks: dict, run_salt: str) -> dict:
                         str(tid),
                         f"e2e-local-oidc-{tkey}",
                         "https://e2e-oidc.local",
-                        "hummingbird-api",
+                        "zenvora-api",
                         json.dumps(jwks),
                     ),
                 )
@@ -229,9 +229,9 @@ def seed_clickhouse(host: str, port: int, user: str, password: str, database: st
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Seed Hummingbird E2E test data")
+    parser = argparse.ArgumentParser(description="Seed Zenvora E2E test data")
     parser.add_argument("--pg-dsn", default=DEFAULT_PG_MIGRATOR_DSN)
-    parser.add_argument("--salt", default=os.getenv("HUMMINGBIRD_E2E_SALT", "localdev"))
+    parser.add_argument("--salt", default=os.getenv("ZENVORA_E2E_SALT", "localdev"))
     parser.add_argument(
         "--out-dir",
         default="ai-workspace/e2e-seed",
@@ -253,7 +253,7 @@ def main() -> None:
         "tokens": tokens,
         "oidc_private_key_path": key_path,
         "oidc_issuer": "https://e2e-oidc.local",
-        "oidc_audience": "hummingbird-api",
+        "oidc_audience": "zenvora-api",
     }
     (out_dir / "seed_output.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))

@@ -56,8 +56,8 @@ from connectors.servicenow.mock_server import MockServiceNowServer
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 DEV_TOKEN = "hb_dev_token_local_only_00000001"
 PG_APP_DSN = os.environ.get(
-    "HUMMINGBIRD_PG_APP_DSN",
-    "postgresql://hummingbird_app:dev_app_pw@127.0.0.1:5432/hummingbird",
+    "ZENVORA_PG_APP_DSN",
+    "postgresql://zenvora_app:dev_app_pw@127.0.0.1:5432/zenvora",
 )
 API_BASE = "http://127.0.0.1:8000"
 OTLP_HTTP = "http://127.0.0.1:4318"
@@ -139,7 +139,7 @@ def snappy_uncompressed_block(raw: bytes) -> bytes:
 
 def ch_query(sql: str) -> str:
     client = clickhouse_connect.get_client(
-        host="127.0.0.1", port=8123, username="default", password="dev_ch_pw", database="hummingbird"
+        host="127.0.0.1", port=8123, username="default", password="dev_ch_pw", database="zenvora"
     )
     try:
         res = client.query(sql)
@@ -219,8 +219,8 @@ def main() -> None:
             otlp_count = prom_count = 0
             deadline = time.time() + 30
             while time.time() < deadline:
-                otlp_count = int(ch_query(f"SELECT count() FROM hummingbird.metrics_samples WHERE tenant_id = '{TENANT_ID}' AND series_id IN (SELECT series_id FROM hummingbird.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{otlp_metric}')"))
-                prom_count = int(ch_query(f"SELECT count() FROM hummingbird.metrics_samples WHERE tenant_id = '{TENANT_ID}' AND series_id IN (SELECT series_id FROM hummingbird.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{prom_metric}')"))
+                otlp_count = int(ch_query(f"SELECT count() FROM zenvora.metrics_samples WHERE tenant_id = '{TENANT_ID}' AND series_id IN (SELECT series_id FROM zenvora.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{otlp_metric}')"))
+                prom_count = int(ch_query(f"SELECT count() FROM zenvora.metrics_samples WHERE tenant_id = '{TENANT_ID}' AND series_id IN (SELECT series_id FROM zenvora.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{prom_metric}')"))
                 if otlp_count >= 1 and prom_count >= 1:
                     break
                 time.sleep(1.0)
@@ -309,7 +309,7 @@ echo "[phase4] 5. Starting storage/writer, gateway (:9443, :4317, :4318), and ap
 (cd "$ROOT_DIR" && "$WRITER_BIN" >"$LOG_DIR/writer.out.log" 2>"$LOG_DIR/writer.err.log") &
 WRITER_PID=$!
 
-(cd "$ROOT_DIR" && QUEUE_BACKEND=kafka HUMMINGBIRD_GATEWAY_LISTEN=127.0.0.1:9443 HUMMINGBIRD_OTLP_GRPC_LISTEN=127.0.0.1:4317 HUMMINGBIRD_OTLP_HTTP_LISTEN=127.0.0.1:4318 "$GATEWAY_BIN" >"$LOG_DIR/gateway.out.log" 2>"$LOG_DIR/gateway.err.log") &
+(cd "$ROOT_DIR" && QUEUE_BACKEND=kafka ZENVORA_GATEWAY_LISTEN=127.0.0.1:9443 ZENVORA_OTLP_GRPC_LISTEN=127.0.0.1:4317 ZENVORA_OTLP_HTTP_LISTEN=127.0.0.1:4318 "$GATEWAY_BIN" >"$LOG_DIR/gateway.out.log" 2>"$LOG_DIR/gateway.err.log") &
 GATEWAY_PID=$!
 
 (cd "$ROOT_DIR/api" && PYTHONPATH="$ROOT_DIR:$ROOT_DIR/api" "$PY_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >"$LOG_DIR/api.out.log" 2>"$LOG_DIR/api.err.log") &

@@ -1,0 +1,19 @@
+{
+  "devices": [
+    {
+      "name": "sanitized-host-1.example.invalid",
+      "displayName": "sanitized-host-1.example.invalid",
+      "type": "Linux",
+      "ipAddress": "198.51.100.51",
+      "osType": "Linux",
+      "sysDescr": "Linux sanitized-host-1 6.8.0"
+    },
+    {
+      "name": "sanitized-host-2.example.invalid",
+      "displayName": "core-switch-01",
+      "type": "Switch",
+      "ipAddress": "198.51.100.52",
+      "sysDescr": "Sanitized Network Switch OS"
+    }
+  ]
+}

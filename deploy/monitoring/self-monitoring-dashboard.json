@@ -1,0 +1,174 @@
+{
+  "title": "Zenvora Platform Self-Monitoring",
+  "uid": "zenvora-platform-self-monitoring",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["zenvora", "self-monitoring", "plat-10"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Gateway Ingest RPS & Rate-Limited / Sink Errors",
+      "type": "timeseries",
+      "subsystem": "gateway",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (rate(zenvora_pipeline_gateway_ingest_requests_total[1m]))",
+          "legendFormat": "ingest {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(zenvora_pipeline_gateway_rate_limited_total[1m])",
+          "legendFormat": "rate_limited"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(zenvora_pipeline_gateway_sink_errors_total[1m])",
+          "legendFormat": "sink_errors"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Gateway Inflight Requests & Auth Rejections",
+      "type": "timeseries",
+      "subsystem": "gateway",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zenvora_pipeline_gateway_inflight_requests",
+          "legendFormat": "inflight"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(zenvora_pipeline_gateway_auth_reject_total[5m])",
+          "legendFormat": "auth_reject_rps"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Kafka Consumer Lag & Fetch Errors",
+      "type": "timeseries",
+      "subsystem": "kafka",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(kafka_consumergroup_lag{group=\"zenvora-writer-v1\"})",
+          "legendFormat": "consumer_lag"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(zenvora_pipeline_writer_kafka_fetch_errors_total[5m])",
+          "legendFormat": "kafka_fetch_errors"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Storage Writer Batch Rows & Insert Errors",
+      "type": "timeseries",
+      "subsystem": "storage-writer",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(zenvora_pipeline_writer_batch_rows_total[1m])",
+          "legendFormat": "rows_per_sec"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(zenvora_pipeline_writer_insert_errors_total[5m])",
+          "legendFormat": "insert_errors"
+        },
+        {
+          "refId": "C",
+          "expr": "time() - zenvora_pipeline_writer_last_batch_timestamp_seconds",
+          "legendFormat": "seconds_since_last_batch"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "ClickHouse Active Parts & Running Merges",
+      "type": "timeseries",
+      "subsystem": "clickhouse",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(ClickHouseMetrics_PartsActive)",
+          "legendFormat": "active_parts"
+        },
+        {
+          "refId": "B",
+          "expr": "ClickHouseMetrics_Merge",
+          "legendFormat": "active_merges"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "PostgreSQL Readiness & Active Connections",
+      "type": "timeseries",
+      "subsystem": "postgres",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"zenvora-postgres\"}",
+          "legendFormat": "postgres_up"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(pg_stat_activity_count)",
+          "legendFormat": "connections"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Valkey Readiness & Memory Usage",
+      "type": "timeseries",
+      "subsystem": "valkey",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"zenvora-valkey\"}",
+          "legendFormat": "valkey_up"
+        },
+        {
+          "refId": "B",
+          "expr": "redis_memory_used_bytes / redis_memory_max_bytes",
+          "legendFormat": "memory_ratio"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Collectors Sitebuf & Target Poll Health",
+      "type": "timeseries",
+      "subsystem": "collectors",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zenvora_pipeline_collector_sitebuf_bytes_used",
+          "legendFormat": "sitebuf_bytes"
+        },
+        {
+          "refId": "B",
+          "expr": "zenvora_pipeline_collector_sitebuf_items_queued",
+          "legendFormat": "sitebuf_items"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(zenvora_pipeline_collector_sitebuf_dropped_total[5m])",
+          "legendFormat": "sitebuf_dropped"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (result) (rate(zenvora_pipeline_collector_target_poll_total[5m]))",
+          "legendFormat": "poll {{result}}"
+        }
+      ]
+    }
+  ]
+}

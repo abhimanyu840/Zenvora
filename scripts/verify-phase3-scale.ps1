@@ -118,7 +118,7 @@ function Start-Writer {
 
 function Start-Gateway {
     $env:QUEUE_BACKEND = "kafka"
-    $env:HUMMINGBIRD_GATEWAY_LISTEN = "127.0.0.1:9443"
+    $env:ZENVORA_GATEWAY_LISTEN = "127.0.0.1:9443"
     return Start-Process -FilePath $GatewayExe `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput (Join-Path $LogDir "gateway.out.log") `
@@ -211,8 +211,8 @@ try {
         throw "load.exe failed with exit code $($LoadProc.ExitCode)"
     }
 
-    Write-Host "[scale] 7. Running live cross-tenant isolation suite (HUMMINGBIRD_INTEGRATION=1)..."
-    $env:HUMMINGBIRD_INTEGRATION = "1"
+    Write-Host "[scale] 7. Running live cross-tenant isolation suite (ZENVORA_INTEGRATION=1)..."
+    $env:ZENVORA_INTEGRATION = "1"
     Push-Location (Join-Path $RepoRoot "tests")
     try {
         & go test -v ./isolation/...
@@ -221,7 +221,7 @@ try {
         }
     }
     finally {
-        Remove-Item Env:HUMMINGBIRD_INTEGRATION -ErrorAction SilentlyContinue
+        Remove-Item Env:ZENVORA_INTEGRATION -ErrorAction SilentlyContinue
         Pop-Location
     }
 

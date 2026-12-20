@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Unified local test entry point for Hummingbird on Windows PowerShell.
+Unified local test entry point for Zenvora on Windows PowerShell.
 Runs Rust (cargo test), Go (go test), Python (pytest), and UI (vitest).
 Note: Go -race requires 64-bit CGO gcc and runs in Linux CI (.github/workflows/ci.yml).
 #>

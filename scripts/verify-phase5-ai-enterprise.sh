@@ -55,13 +55,13 @@ from connectors.dynatrace.mock_server import MockDynatraceServer
 from connectors.manageengine.mock_server import MockOpManagerServer
 
 TENANT_A = "00000000-0000-0000-0000-000000000001"
-PG_APP_DSN = os.environ.get("HUMMINGBIRD_PG_APP_DSN", "postgresql://hummingbird_app:dev_app_pw@127.0.0.1:5432/hummingbird")
-PG_MIGRATE_DSN = os.environ.get("HUMMINGBIRD_PG_MIGRATE_DSN", "postgres://hummingbird_migrator:dev_migrator_pw@127.0.0.1:5432/hummingbird")
+PG_APP_DSN = os.environ.get("ZENVORA_PG_APP_DSN", "postgresql://zenvora_app:dev_app_pw@127.0.0.1:5432/zenvora")
+PG_MIGRATE_DSN = os.environ.get("ZENVORA_PG_MIGRATE_DSN", "postgres://zenvora_migrator:dev_migrator_pw@127.0.0.1:5432/zenvora")
 API_BASE = "http://127.0.0.1:8000"
-OIDC_ISSUER = "https://idp.hummingbird.local"
-OIDC_AUDIENCE = "hummingbird-api"
-REPO_ROOT = Path(os.environ["HUMMINGBIRD_REPO_ROOT"])
-LOG_DIR = Path(os.environ["HUMMINGBIRD_PHASE5_LOG_DIR"])
+OIDC_ISSUER = "https://idp.zenvora.local"
+OIDC_AUDIENCE = "zenvora-api"
+REPO_ROOT = Path(os.environ["ZENVORA_REPO_ROOT"])
+LOG_DIR = Path(os.environ["ZENVORA_PHASE5_LOG_DIR"])
 
 
 class MockJwksServer:
@@ -112,7 +112,7 @@ class MockJwksServer:
 
 def generate_rsa_and_jwks() -> tuple[rsa.RSAPrivateKey, str, dict[str, Any]]:
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.hummingbird.local")])
+    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.zenvora.local")])
     now = datetime.now(UTC)
     cert = (
         x509.CertificateBuilder()
@@ -141,7 +141,7 @@ def mint_oidc_jwt(private_key: rsa.RSAPrivateKey, *, tenant_id: str, role: str, 
 
 def build_signed_saml_b64(
     private_key: rsa.RSAPrivateKey, *, tenant_id: str, role: str = "operator",
-    audience: str = "https://hummingbird.local/sso", tamper_after_sign: bool = False,
+    audience: str = "https://zenvora.local/sso", tamper_after_sign: bool = False,
 ) -> str:
     now = datetime.now(UTC)
     nb = (now - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -214,11 +214,11 @@ def main() -> None:
     with MockJwksServer(jwks) as jwks_srv, MockDynatraceServer(entities=dt_entities) as mock_dt, MockOpManagerServer() as mock_op:
         api_env = os.environ.copy()
         api_env["PYTHONPATH"] = f"{REPO_ROOT}{os.pathsep}{REPO_ROOT / 'api'}"
-        api_env["HUMMINGBIRD_AI_PROVIDER"] = "disabled"
-        api_env["HUMMINGBIRD_OIDC_ISSUER"] = OIDC_ISSUER
-        api_env["HUMMINGBIRD_OIDC_AUDIENCE"] = OIDC_AUDIENCE
-        api_env["HUMMINGBIRD_OIDC_JWKS_URL"] = jwks_srv.url
-        api_env["HUMMINGBIRD_ALLOW_PRIVATE_SSO_URLS"] = "true"
+        api_env["ZENVORA_AI_PROVIDER"] = "disabled"
+        api_env["ZENVORA_OIDC_ISSUER"] = OIDC_ISSUER
+        api_env["ZENVORA_OIDC_AUDIENCE"] = OIDC_AUDIENCE
+        api_env["ZENVORA_OIDC_JWKS_URL"] = jwks_srv.url
+        api_env["ZENVORA_ALLOW_PRIVATE_SSO_URLS"] = "true"
 
         out_log = open(LOG_DIR / "api.out.log", "w", encoding="utf-8")
         err_log = open(LOG_DIR / "api.err.log", "w", encoding="utf-8")
@@ -266,7 +266,7 @@ def main() -> None:
                     cur.execute("INSERT INTO incident_alerts (id, tenant_id, incident_id, rule_id, entity_id, host_id, metric_name, value, threshold, severity, fired_at) VALUES (%s, %s, %s, %s, %s, %s, 'http.latency_ms', 950.0, 200.0, 'critical', %s)", (str(uuid4()), TENANT_A, incident_id, rule_id, web_id, web_ext, now))
                 conn.commit()
 
-            ch = clickhouse_connect.get_client(host="127.0.0.1", port=8123, username="default", password="dev_ch_pw", database="hummingbird")
+            ch = clickhouse_connect.get_client(host="127.0.0.1", port=8123, username="default", password="dev_ch_pw", database="zenvora")
             try:
                 series_id = abs(hash(f"{TENANT_A}:{db_ext}:cpu.usage")) % (2**63)
                 ch.insert("metrics_series", [[TENANT_A, series_id, "cpu.usage", db_ext, {"host.name": db_ext}]], column_names=["tenant_id", "series_id", "metric_name", "host_id", "labels"])
@@ -310,14 +310,14 @@ def main() -> None:
                 assert http_json(method, f"{API_BASE}{path}", payload=body, headers=vw_headers)[0] == 403
 
             adm_headers = {"Authorization": f"Bearer {admin_jwt}"}
-            assert http_json("POST", f"{API_BASE}/api/v1/sso/providers", payload={"protocol": "saml", "name": f"saml-e2e-{run_id}", "issuer": OIDC_ISSUER, "audience": "https://hummingbird.local/sso", "saml_cert_pem": cert_pem}, headers=adm_headers)[0] == 200
+            assert http_json("POST", f"{API_BASE}/api/v1/sso/providers", payload={"protocol": "saml", "name": f"saml-e2e-{run_id}", "issuer": OIDC_ISSUER, "audience": "https://zenvora.local/sso", "saml_cert_pem": cert_pem}, headers=adm_headers)[0] == 200
 
             valid_saml = build_signed_saml_b64(private_key, tenant_id=TENANT_A, role="operator")
-            saml_ctx = verify_saml_assertion(valid_saml, cert_pem=cert_pem, expected_audience="https://hummingbird.local/sso")
+            saml_ctx = verify_saml_assertion(valid_saml, cert_pem=cert_pem, expected_audience="https://zenvora.local/sso")
             assert str(saml_ctx.tenant_id) == TENANT_A and saml_ctx.role == "operator"
             tampered_saml = build_signed_saml_b64(private_key, tenant_id=TENANT_A, role="operator", tamper_after_sign=True)
             try:
-                verify_saml_assertion(tampered_saml, cert_pem=cert_pem, expected_audience="https://hummingbird.local/sso")
+                verify_saml_assertion(tampered_saml, cert_pem=cert_pem, expected_audience="https://zenvora.local/sso")
                 raise AssertionError("Tampered SAML accepted")
             except SamlValidationError:
                 pass
@@ -366,5 +366,5 @@ EOF
 
 trap 'rm -f "$E2E_SCRIPT"' EXIT
 echo "[phase5] 3. Running Phase 5 offline E2E verification suite..."
-PYTHONPATH="$ROOT_DIR:$ROOT_DIR/api" HUMMINGBIRD_REPO_ROOT="$ROOT_DIR" HUMMINGBIRD_PHASE5_LOG_DIR="$LOG_DIR" "$PY_BIN" "$E2E_SCRIPT"
+PYTHONPATH="$ROOT_DIR:$ROOT_DIR/api" ZENVORA_REPO_ROOT="$ROOT_DIR" ZENVORA_PHASE5_LOG_DIR="$LOG_DIR" "$PY_BIN" "$E2E_SCRIPT"
 echo "[phase5] PHASE 5 AI, CONNECTORS, ENTITY RESOLUTION & ENTERPRISE SECURITY GATE PASSED"

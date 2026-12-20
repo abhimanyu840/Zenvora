@@ -1,6 +1,6 @@
-# Hummingbird
+# Zenvora
 
-Hummingbird is a lightweight, hybrid, self-hosted enterprise observability and correlation platform that sits on top of existing tools (Dynatrace, ManageEngine, ServiceNow CMDB) with AI that never leaves the customer network. It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with unified multi-source topology, deterministic-first RCA, and air-gapped LLM explanations — targeting 10,000 hosts (~500k metrics/sec) on-prem/air-gapped first, plus a single-node `lite` profile.
+Zenvora is a lightweight, hybrid, self-hosted enterprise observability and correlation platform that sits on top of existing tools (Dynatrace, ManageEngine, ServiceNow CMDB) with AI that never leaves the customer network. It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with unified multi-source topology, deterministic-first RCA, and air-gapped LLM explanations — targeting 10,000 hosts (~500k metrics/sec) on-prem/air-gapped first, plus a single-node `lite` profile.
 
 **Status:**
 - ✅ **v1.0 MVP** (Phases 1–6) & **v2.1 Agent Power & Optimization** shipped (`main` at `85e4df2`).
@@ -15,7 +15,7 @@ Hummingbird is a lightweight, hybrid, self-hosted enterprise observability and c
 - **Storage (`storage/`):** ClickHouse `26.8 LTS` (`Gorilla`+`ZSTD` gauges, `Delta`+`ZSTD` counters/timestamps, 1m/5m/1h rollups) + PostgreSQL `19` + `pgvector 0.8.7` (`FORCE ROW LEVEL SECURITY`, `00001..00006` Goose migrations) + Valkey `9.2.1` + SeaweedFS `4.x` + Kafka `4.3.x` KRaft (via `franz-go`).
 - **Control plane, connectors & AI (`api/`, `connectors/`, `ai/`):** Python `3.11.9` + FastAPI + Pydantic v2 — PromQL compiler, alerts, topology, ServiceNow/Dynatrace/ManageEngine + weighted entity resolution, deterministic BFS/z-score RCA, PII-masked vLLM/Ollama/template RAG, OIDC/SAML, RBAC, and `/api/v1/telemetry/*`.
 - **Frontend (`ui/`):** React `19.3.1` + TypeScript + Vite `8.3.8` + StyleX + Redux Toolkit `combineSlices` (`npm` workspaces: `design-system`, `shell`, `mfe-metrics`, `mfe-hosts`, `mfe-logs`, `mfe-alerts`, `mfe-incidents`, `mfe-topology`, `mfe-admin`).
-- **Deployment (`deploy/`):** Podman Compose (`deploy/compose/compose.yml`), single Helm v2 chart (`deploy/helm/hummingbird/` for `standard`, `lite`, `openshift`), and air-gap bundle + CycloneDX 1.5 SBOM (`deploy/airgap/`).
+- **Deployment (`deploy/`):** Podman Compose (`deploy/compose/compose.yml`), single Helm v2 chart (`deploy/helm/zenvora/` for `standard`, `lite`, `openshift`), and air-gap bundle + CycloneDX 1.5 SBOM (`deploy/airgap/`).
 
 ## Commands
 

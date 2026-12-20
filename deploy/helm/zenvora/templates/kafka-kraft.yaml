@@ -1,0 +1,55 @@
+{{- if and .Values.kafka.enabled (ne .Values.global.profile "lite") }}
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: {{ include "zenvora.fullname" . }}-kafka-pool
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    strimzi.io/cluster: {{ include "zenvora.fullname" . }}-kafka
+spec:
+  replicas: {{ .Values.kafka.replicas }}
+  roles:
+    - controller
+    - broker
+  storage:
+    type: persistent-claim
+    size: {{ .Values.kafka.storageSize }}
+    {{- if .Values.kafka.storageClass }}
+    class: {{ .Values.kafka.storageClass | quote }}
+    {{- end }}
+    deleteClaim: false
+  resources:
+    {{- toYaml .Values.kafka.resources | nindent 4 }}
+  template:
+    pod:
+      securityContext:
+        {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: {{ include "zenvora.fullname" . }}-kafka
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: {{ .Values.kafka.version | quote }}
+    metadataVersion: {{ .Values.kafka.version | quote }}
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: {{ min (int .Values.kafka.replicas) 3 }}
+      transaction.state.log.replication.factor: {{ min (int .Values.kafka.replicas) 3 }}
+      transaction.state.log.min.isr: {{ if gt (int .Values.kafka.replicas) 1 }}2{{ else }}1{{ end }}
+      default.replication.factor: {{ min (int .Values.kafka.replicas) 3 }}
+      min.insync.replicas: {{ if gt (int .Values.kafka.replicas) 1 }}2{{ else }}1{{ end }}
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+{{- end }}

@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-COLLECTION="$REPO_ROOT/tests/api/postman/hummingbird.postman_collection.json"
+COLLECTION="$REPO_ROOT/tests/api/postman/zenvora.postman_collection.json"
 ENV_FILE="${NEWMAN_ENV:-$REPO_ROOT/tests/api/postman/env.ci.postman_environment.json}"
 REPORTS_DIR="$SCRIPT_DIR/reports"
 SEED_JSON="${SEED_JSON:-$REPO_ROOT/ai-workspace/e2e-seed/seed_output.json}"

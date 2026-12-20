@@ -138,7 +138,7 @@ def test_oidc_jwt_lifecycle_and_negatives(
                 {
                     "sub": "attacker",
                     "iss": "https://e2e-oidc.local",
-                    "aud": "hummingbird-api",
+                    "aud": "zenvora-api",
                     "tenant_id": tenant_a_id,
                     "roles": ["admin"],
                     "exp": int(time.time()) + 300,
@@ -162,7 +162,7 @@ def test_oidc_jwt_lifecycle_and_negatives(
         {
             "sub": "attacker",
             "iss": "https://e2e-oidc.local",
-            "aud": "hummingbird-api",
+            "aud": "zenvora-api",
             "tenant_id": tenant_a_id,
             "roles": ["admin"],
             "exp": int(time.time()) + 300,

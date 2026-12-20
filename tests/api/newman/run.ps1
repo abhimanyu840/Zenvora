@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
-$Collection = Join-Path $RepoRoot "tests\api\postman\hummingbird.postman_collection.json"
+$Collection = Join-Path $RepoRoot "tests\api\postman\zenvora.postman_collection.json"
 if (-not $EnvFile) { $EnvFile = Join-Path $RepoRoot "tests\api\postman\env.local.postman_environment.json" }
 if (-not $SeedJson) { $SeedJson = Join-Path $RepoRoot "ai-workspace\e2e-seed\seed_output.json" }
 $ReportsDir = Join-Path $PSScriptRoot "reports"
@@ -36,7 +36,7 @@ if (Test-Path $SeedJson) {
 $junitOut = Join-Path $ReportsDir "newman.xml"
 $jsonOut = Join-Path $ReportsDir "newman.json"
 
-Write-Host "[newman] Running Hummingbird Postman collection..."
+Write-Host "[newman] Running Zenvora Postman collection..."
 & npx --yes newman run $Collection `
     -e $EnvFile `
     --env-var "base_url=$BaseUrl" `

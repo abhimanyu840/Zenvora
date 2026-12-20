@@ -1,0 +1,391 @@
+{{- if .Values.gateway.enabled }}
+{{- $fullname := include "zenvora.fullname" . -}}
+{{- $queueBackend := include "zenvora.queueBackend" . -}}
+{{- $healthPort := int .Values.gateway.service.healthPort -}}
+{{- $otlpHttpPort := int .Values.gateway.service.otlpHttpPort -}}
+{{- $otlpGrpcPort := int .Values.gateway.service.otlpGrpcPort -}}
+{{- $grpcPort := int .Values.gateway.service.grpcPort -}}
+{{- if not .Values.gateway.splitProfiles }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-gateway
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "gateway") | nindent 4 }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" . "component" "gateway") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zenvora.labels" . | nindent 8 }}
+        {{- include "zenvora.componentLabels" (dict "root" . "component" "gateway") | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: gateway
+          image: {{ include "zenvora.image" (dict "root" . "image" .Values.gateway.image) }}
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          securityContext:
+            {{- include "zenvora.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: grpc-mtls
+              containerPort: {{ $grpcPort }}
+              protocol: TCP
+            - name: otlp-grpc
+              containerPort: {{ $otlpGrpcPort }}
+              protocol: TCP
+            - name: otlp-http
+              containerPort: {{ $otlpHttpPort }}
+              protocol: TCP
+            - name: health
+              containerPort: {{ $healthPort }}
+              protocol: TCP
+          env:
+            - name: ZENVORA_GATEWAY_PROFILE
+              value: "all"
+            - name: ZENVORA_GATEWAY_LISTEN
+              value: {{ printf "0.0.0.0:%d" $grpcPort | quote }}
+            - name: ZENVORA_OTLP_GRPC_LISTEN
+              value: {{ printf "0.0.0.0:%d" $otlpGrpcPort | quote }}
+            - name: ZENVORA_OTLP_HTTP_LISTEN
+              value: {{ printf "0.0.0.0:%d" $otlpHttpPort | quote }}
+            - name: ZENVORA_HEALTH_LISTEN
+              value: {{ printf ":%d" $healthPort | quote }}
+            - name: ZENVORA_OTLP_TLS_ENABLED
+              value: {{ .Values.gateway.otlpTlsEnabled | quote }}
+            - name: ZENVORA_TLS_CA
+              value: /etc/zenvora/tls/ca.crt
+            - name: ZENVORA_TLS_CERT
+              value: /etc/zenvora/tls/tls.crt
+            - name: ZENVORA_TLS_KEY
+              value: /etc/zenvora/tls/tls.key
+            - name: QUEUE_BACKEND
+              value: {{ $queueBackend | quote }}
+            {{- if eq $queueBackend "kafka" }}
+            - name: ZENVORA_KAFKA_BROKERS
+              value: {{ printf "%s-kafka-kafka-bootstrap:9092" $fullname | quote }}
+            - name: ZENVORA_KAFKA_TOPIC
+              value: {{ .Values.kafka.topicName | quote }}
+            {{- end }}
+            - name: ZENVORA_CH_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenvora.clickhouseSecretName" . }}
+                  key: dsn
+            - name: ZENVORA_PG_APP_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenvora.postgresSecretName" . }}
+                  key: dsn
+            {{- if .Values.gateway.liveInternalKeySecret }}
+            - name: ZENVORA_LIVE_INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.gateway.liveInternalKeySecret }}
+                  key: key
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: tls-certs
+              mountPath: /etc/zenvora/tls
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: tls-certs
+          secret:
+            secretName: {{ include "zenvora.gatewayTlsSecretName" . }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-gateway
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "gateway") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "gateway") | nindent 4 }}
+  ports:
+    - name: grpc-mtls
+      port: {{ $grpcPort }}
+      targetPort: grpc-mtls
+      protocol: TCP
+    - name: otlp-grpc
+      port: {{ $otlpGrpcPort }}
+      targetPort: otlp-grpc
+      protocol: TCP
+    - name: otlp-http
+      port: {{ $otlpHttpPort }}
+      targetPort: otlp-http
+      protocol: TCP
+    - name: health
+      port: {{ $healthPort }}
+      targetPort: health
+      protocol: TCP
+{{- else }}
+{{- $profiles := list "agent" "otlp" "promwrite" "json" "live" }}
+{{- range $idx, $profile := $profiles }}
+{{- $p := index $.Values.gateway.profiles $profile }}
+{{- if $p.enabled }}
+{{- $mountTLS := or (eq $profile "agent") $.Values.gateway.otlpTlsEnabled }}
+{{- $needSink := ne $profile "live" }}
+{{- $needPG := ne $profile "agent" }}
+{{- if gt $idx 0 }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-gateway-{{ $profile }}
+  labels:
+    {{- include "zenvora.labels" $ | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 4 }}
+    app.kubernetes.io/profile: {{ $profile }}
+spec:
+  replicas: {{ $p.replicas }}
+  selector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 6 }}
+      app.kubernetes.io/profile: {{ $profile }}
+  template:
+    metadata:
+      labels:
+        {{- include "zenvora.labels" $ | nindent 8 }}
+        {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 8 }}
+        app.kubernetes.io/profile: {{ $profile }}
+    spec:
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "zenvora.podSecurityContext" $ | nindent 8 }}
+      containers:
+        - name: gateway
+          image: {{ include "zenvora.image" (dict "root" $ "image" $.Values.gateway.image) }}
+          imagePullPolicy: {{ $.Values.gateway.image.pullPolicy }}
+          securityContext:
+            {{- include "zenvora.containerSecurityContext" $ | nindent 12 }}
+          ports:
+            {{- if eq $profile "agent" }}
+            - name: grpc-mtls
+              containerPort: {{ $grpcPort }}
+              protocol: TCP
+            {{- else if eq $profile "otlp" }}
+            - name: otlp-grpc
+              containerPort: {{ $otlpGrpcPort }}
+              protocol: TCP
+            - name: otlp-http
+              containerPort: {{ $otlpHttpPort }}
+              protocol: TCP
+            {{- else }}
+            - name: otlp-http
+              containerPort: {{ $otlpHttpPort }}
+              protocol: TCP
+            {{- end }}
+            - name: health
+              containerPort: {{ $healthPort }}
+              protocol: TCP
+          env:
+            - name: ZENVORA_GATEWAY_PROFILE
+              value: {{ $profile | quote }}
+            - name: ZENVORA_HEALTH_LISTEN
+              value: {{ printf ":%d" $healthPort | quote }}
+            {{- if eq $profile "agent" }}
+            - name: ZENVORA_GATEWAY_LISTEN
+              value: {{ printf "0.0.0.0:%d" $grpcPort | quote }}
+            {{- else if eq $profile "otlp" }}
+            - name: ZENVORA_OTLP_GRPC_LISTEN
+              value: {{ printf "0.0.0.0:%d" $otlpGrpcPort | quote }}
+            - name: ZENVORA_OTLP_HTTP_LISTEN
+              value: {{ printf "0.0.0.0:%d" $otlpHttpPort | quote }}
+            - name: ZENVORA_OTLP_TLS_ENABLED
+              value: {{ $.Values.gateway.otlpTlsEnabled | quote }}
+            {{- else }}
+            - name: ZENVORA_OTLP_HTTP_LISTEN
+              value: {{ printf "0.0.0.0:%d" $otlpHttpPort | quote }}
+            - name: ZENVORA_OTLP_TLS_ENABLED
+              value: {{ $.Values.gateway.otlpTlsEnabled | quote }}
+            {{- end }}
+            {{- if $mountTLS }}
+            - name: ZENVORA_TLS_CA
+              value: /etc/zenvora/tls/ca.crt
+            - name: ZENVORA_TLS_CERT
+              value: /etc/zenvora/tls/tls.crt
+            - name: ZENVORA_TLS_KEY
+              value: /etc/zenvora/tls/tls.key
+            {{- end }}
+            {{- if $needSink }}
+            - name: QUEUE_BACKEND
+              value: {{ $queueBackend | quote }}
+            {{- if eq $queueBackend "kafka" }}
+            - name: ZENVORA_KAFKA_BROKERS
+              value: {{ printf "%s-kafka-kafka-bootstrap:9092" $fullname | quote }}
+            - name: ZENVORA_KAFKA_TOPIC
+              value: {{ $.Values.kafka.topicName | quote }}
+            {{- end }}
+            - name: ZENVORA_CH_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenvora.clickhouseSecretName" $ }}
+                  key: dsn
+            {{- end }}
+            {{- if $needPG }}
+            - name: ZENVORA_PG_APP_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenvora.postgresSecretName" $ }}
+                  key: dsn
+            {{- end }}
+            {{- if $.Values.valkey.enabled }}
+            - name: ZENVORA_VALKEY_ADDR
+              value: {{ printf "%s-valkey:%d" $fullname (int $.Values.valkey.service.port) | quote }}
+            {{- end }}
+            {{- if and (eq $profile "live") $.Values.gateway.liveInternalKeySecret }}
+            - name: ZENVORA_LIVE_INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.gateway.liveInternalKeySecret }}
+                  key: key
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml ($p.resources | default $.Values.gateway.resources) | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $mountTLS }}
+            - name: tls-certs
+              mountPath: /etc/zenvora/tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if $mountTLS }}
+        - name: tls-certs
+          secret:
+            secretName: {{ include "zenvora.gatewayTlsSecretName" $ }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-gateway-{{ $profile }}
+  labels:
+    {{- include "zenvora.labels" $ | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 4 }}
+    app.kubernetes.io/profile: {{ $profile }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 4 }}
+    app.kubernetes.io/profile: {{ $profile }}
+  ports:
+    {{- if eq $profile "agent" }}
+    - name: grpc-mtls
+      port: {{ $grpcPort }}
+      targetPort: grpc-mtls
+      protocol: TCP
+    {{- else if eq $profile "otlp" }}
+    - name: otlp-grpc
+      port: {{ $otlpGrpcPort }}
+      targetPort: otlp-grpc
+      protocol: TCP
+    - name: otlp-http
+      port: {{ $otlpHttpPort }}
+      targetPort: otlp-http
+      protocol: TCP
+    {{- else }}
+    - name: otlp-http
+      port: {{ $otlpHttpPort }}
+      targetPort: otlp-http
+      protocol: TCP
+    {{- end }}
+    - name: health
+      port: {{ $healthPort }}
+      targetPort: health
+      protocol: TCP
+{{- if and $p.hpa $p.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $fullname }}-gateway-{{ $profile }}
+  labels:
+    {{- include "zenvora.labels" $ | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 4 }}
+    app.kubernetes.io/profile: {{ $profile }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $fullname }}-gateway-{{ $profile }}
+  minReplicas: {{ $p.hpa.minReplicas }}
+  maxReplicas: {{ $p.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $p.hpa.targetCPUUtilizationPercentage }}
+{{- end }}
+{{- if and $p.pdb $p.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fullname }}-gateway-{{ $profile }}
+  labels:
+    {{- include "zenvora.labels" $ | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 4 }}
+    app.kubernetes.io/profile: {{ $profile }}
+spec:
+  minAvailable: {{ $p.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" $ "component" "gateway") | nindent 6 }}
+      app.kubernetes.io/profile: {{ $profile }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

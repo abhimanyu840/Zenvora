@@ -1,4 +1,4 @@
-"""Shared fixtures for Hummingbird end-to-end API pytest suites."""
+"""Shared fixtures for Zenvora end-to-end API pytest suites."""
 
 from __future__ import annotations
 
@@ -17,27 +17,27 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SEED_OUTPUT_PATH = Path(
-    os.getenv("HUMMINGBIRD_SEED_JSON", REPO_ROOT / "ai-workspace" / "e2e-seed" / "seed_output.json")
+    os.getenv("ZENVORA_SEED_JSON", REPO_ROOT / "ai-workspace" / "e2e-seed" / "seed_output.json")
 )
 PG_DSN = os.getenv(
-    "HUMMINGBIRD_PG_MIGRATOR_DSN",
-    "postgresql://hummingbird_migrator:dev_migrator_pw@127.0.0.1:5432/hummingbird",
+    "ZENVORA_PG_MIGRATOR_DSN",
+    "postgresql://zenvora_migrator:dev_migrator_pw@127.0.0.1:5432/zenvora",
 )
-CH_HOST = os.getenv("HUMMINGBIRD_CH_HOST", "127.0.0.1")
-CH_PORT = int(os.getenv("HUMMINGBIRD_CH_PORT", "8123"))
-CH_USER = os.getenv("HUMMINGBIRD_CH_USER", "default")
-CH_PASSWORD = os.getenv("HUMMINGBIRD_CH_PASSWORD", "dev_ch_pw")
-CH_DB = os.getenv("HUMMINGBIRD_CH_DB", "hummingbird")
+CH_HOST = os.getenv("ZENVORA_CH_HOST", "127.0.0.1")
+CH_PORT = int(os.getenv("ZENVORA_CH_PORT", "8123"))
+CH_USER = os.getenv("ZENVORA_CH_USER", "default")
+CH_PASSWORD = os.getenv("ZENVORA_CH_PASSWORD", "dev_ch_pw")
+CH_DB = os.getenv("ZENVORA_CH_DB", "zenvora")
 
 
 @pytest.fixture(scope="session")
 def api_base_url() -> str:
-    return os.getenv("HUMMINGBIRD_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    return os.getenv("ZENVORA_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 @pytest.fixture(scope="session")
 def gateway_http_url() -> str:
-    return os.getenv("HUMMINGBIRD_GATEWAY_HTTP_URL", "http://127.0.0.1:4318").rstrip("/")
+    return os.getenv("ZENVORA_GATEWAY_HTTP_URL", "http://127.0.0.1:4318").rstrip("/")
 
 
 @pytest.fixture(scope="session")
@@ -83,7 +83,7 @@ def mint_oidc_jwt(
     tenant_id: str,
     role: str = "admin",
     issuer: str = "https://e2e-oidc.local",
-    audience: str = "hummingbird-api",
+    audience: str = "zenvora-api",
     kid: str = "hb-e2e-rsa-1",
     alg: str = "RS256",
     exp_delta_seconds: int = 300,

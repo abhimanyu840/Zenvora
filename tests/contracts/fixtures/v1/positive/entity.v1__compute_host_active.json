@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "entity_id": "44444444-4444-4444-8444-444444444401",
+  "source_instance_id": "33333333-3333-4333-8333-333333333301",
+  "site_id": "dc-eu-1",
+  "entity_family": "compute",
+  "entity_type": "host",
+  "name": "web-prod-01.corp.local",
+  "lifecycle_state": "active",
+  "external_ids": [
+    {
+      "source_instance_id": "33333333-3333-4333-8333-333333333301",
+      "source_type": "agent",
+      "external_id": "agent-web-prod-01",
+      "primary": true,
+      "last_seen_at": "2026-12-16T10:00:00Z"
+    },
+    {
+      "source_instance_id": "33333333-3333-4333-8333-333333333305",
+      "source_type": "servicenow",
+      "external_id": "cmdb-ci-9001",
+      "primary": false,
+      "last_seen_at": "2026-12-16T09:55:00Z"
+    }
+  ],
+  "identity_signals": {
+    "fqdn": "web-prod-01.corp.local",
+    "short_hostname": "web-prod-01",
+    "ip_addresses": ["10.20.1.15"],
+    "serial_number": "SN-SRV-001"
+  },
+  "labels": {
+    "env": "prod",
+    "tier": "web"
+  },
+  "extension": {
+    "kind": "compute",
+    "os_name": "Linux",
+    "os_version": "6.8",
+    "architecture": "x86_64",
+    "cpu_cores": 16,
+    "memory_bytes": 68719476736
+  },
+  "cmdb_ref": {
+    "source_instance_id": "33333333-3333-4333-8333-333333333305",
+    "external_id": "cmdb-ci-9001",
+    "ci_class": "cmdb_ci_linux_server",
+    "owner_team": "platform-web",
+    "business_service": "checkout"
+  },
+  "timestamps": {
+    "source_event_time": "2026-12-16T09:59:58Z",
+    "observed_time": "2026-12-16T10:00:00Z",
+    "collected_time": "2026-12-16T10:00:01Z",
+    "ingested_time": "2026-12-16T10:00:01.100Z"
+  },
+  "first_seen_at": "2026-11-01T00:00:00Z",
+  "last_seen_at": "2026-12-16T10:00:00Z"
+}

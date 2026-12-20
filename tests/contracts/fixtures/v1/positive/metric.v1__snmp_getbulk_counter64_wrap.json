@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333302",
+  "entity_id": "44444444-4444-4444-8444-444444444405",
+  "metric_name": "network.if.in_octets",
+  "unit": "bytes",
+  "kind": "cumulative_counter",
+  "labels": {
+    "if_name": "Ethernet1/1",
+    "if_index": "101",
+    "device": "core-sw-01"
+  },
+  "timestamp": "2026-12-16T10:00:10Z",
+  "value": 1048576.0,
+  "counter_value": 1048576,
+  "counter_width_bits": 64,
+  "delta_value": 262144.0,
+  "sample_interval_ms": 10000,
+  "counter_wrap_detected": true,
+  "counter_reset_detected": false,
+  "snmp_discontinuity_time": 0,
+  "quality": "wrap_corrected"
+}

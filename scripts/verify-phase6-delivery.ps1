@@ -37,7 +37,7 @@ try {
 
     # 3. DELIV-01: Helm lint & template across standard, lite, openshift
     Write-Host "[3/5] Running Helm lint & template (standard, lite, openshift)..."
-    $ChartDir = Join-Path $RepoRoot "deploy\helm\hummingbird"
+    $ChartDir = Join-Path $RepoRoot "deploy\helm\zenvora"
     $HelmCmd = Get-Command helm -ErrorAction SilentlyContinue
     if ($null -ne $HelmCmd) {
         & helm lint $ChartDir
@@ -46,11 +46,11 @@ try {
         if ($LASTEXITCODE -ne 0) { exit 1 }
         & helm lint $ChartDir -f (Join-Path $ChartDir "values-openshift.yaml")
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        & helm template hummingbird $ChartDir | Out-Null
+        & helm template zenvora $ChartDir | Out-Null
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        & helm template hummingbird $ChartDir -f (Join-Path $ChartDir "values-lite.yaml") | Out-Null
+        & helm template zenvora $ChartDir -f (Join-Path $ChartDir "values-lite.yaml") | Out-Null
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        & helm template hummingbird $ChartDir -f (Join-Path $ChartDir "values-openshift.yaml") | Out-Null
+        & helm template zenvora $ChartDir -f (Join-Path $ChartDir "values-openshift.yaml") | Out-Null
         if ($LASTEXITCODE -ne 0) { exit 1 }
     } else {
         $PodmanCmd = Get-Command podman -ErrorAction SilentlyContinue
@@ -75,7 +75,7 @@ try {
             }
         }
         $MountSpec = "${ChartDir}:/chart:ro,Z"
-        $HelmScript = "set -e; helm lint /chart; helm lint /chart -f /chart/values-lite.yaml; helm lint /chart -f /chart/values-openshift.yaml; helm template hummingbird /chart >/dev/null; helm template hummingbird /chart -f /chart/values-lite.yaml >/dev/null; helm template hummingbird /chart -f /chart/values-openshift.yaml >/dev/null"
+        $HelmScript = "set -e; helm lint /chart; helm lint /chart -f /chart/values-lite.yaml; helm lint /chart -f /chart/values-openshift.yaml; helm template zenvora /chart >/dev/null; helm template zenvora /chart -f /chart/values-lite.yaml >/dev/null; helm template zenvora /chart -f /chart/values-openshift.yaml >/dev/null"
         & podman run --rm --entrypoint sh -v $MountSpec docker.io/alpine/helm:latest -c $HelmScript
         if ($LASTEXITCODE -ne 0) { exit 1 }
     }

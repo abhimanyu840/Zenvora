@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333301",
+  "metric_name": "system.cpu.utilization",
+  "kind": "gauge",
+  "timestamp": "2026-12-16T10:00:00Z",
+  "value": 50.0,
+  "labels": {
+    "k01": "v", "k02": "v", "k03": "v", "k04": "v", "k05": "v", "k06": "v",
+    "k07": "v", "k08": "v", "k09": "v", "k10": "v", "k11": "v", "k12": "v",
+    "k13": "v", "k14": "v", "k15": "v", "k16": "v", "k17": "overflow"
+  }
+}

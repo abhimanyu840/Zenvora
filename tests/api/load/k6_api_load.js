@@ -1,9 +1,9 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const BASE_URL = __ENV.HUMMINGBIRD_API_URL || 'http://127.0.0.1:8000';
-const GATEWAY_URL = __ENV.HUMMINGBIRD_GATEWAY_HTTP_URL || 'http://127.0.0.1:4318';
-const TOKEN = __ENV.HUMMINGBIRD_API_TOKEN || '';
+const BASE_URL = __ENV.ZENVORA_API_URL || 'http://127.0.0.1:8000';
+const GATEWAY_URL = __ENV.ZENVORA_GATEWAY_HTTP_URL || 'http://127.0.0.1:4318';
+const TOKEN = __ENV.ZENVORA_API_TOKEN || '';
 
 const MODE = __ENV.K6_MODE || 'smoke';
 

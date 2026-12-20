@@ -55,7 +55,7 @@ echo "[e2e] 5. Starting storage/writer, gateway (QUEUE_BACKEND=kafka), and api..
 (cd "$ROOT_DIR" && "$WRITER_BIN" >"$LOG_DIR/writer.out.log" 2>"$LOG_DIR/writer.err.log") &
 WRITER_PID=$!
 
-(cd "$ROOT_DIR" && QUEUE_BACKEND=kafka HUMMINGBIRD_GATEWAY_LISTEN=127.0.0.1:9443 "$GATEWAY_BIN" >"$LOG_DIR/gateway.out.log" 2>"$LOG_DIR/gateway.err.log") &
+(cd "$ROOT_DIR" && QUEUE_BACKEND=kafka ZENVORA_GATEWAY_LISTEN=127.0.0.1:9443 "$GATEWAY_BIN" >"$LOG_DIR/gateway.out.log" 2>"$LOG_DIR/gateway.err.log") &
 GATEWAY_PID=$!
 
 (cd "$ROOT_DIR/api" && PYTHONPATH="$ROOT_DIR:$ROOT_DIR/api" "$PY_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >"$LOG_DIR/api.out.log" 2>"$LOG_DIR/api.err.log") &
@@ -87,7 +87,7 @@ for i in $(seq 1 15); do
   CH_COUNT=$(curl -fsSG "http://127.0.0.1:8123/" \
     --data-urlencode "user=default" \
     --data-urlencode "password=dev_ch_pw" \
-    --data-urlencode "database=hummingbird" \
+    --data-urlencode "database=zenvora" \
     --data-urlencode "query=SELECT count() FROM metrics_samples WHERE tenant_id = '$TENANT_ID'" | tr -d '[:space:]')
   if [[ -n "$CH_COUNT" ]] && (( CH_COUNT > 0 )); then
     break

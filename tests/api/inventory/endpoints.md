@@ -1,4 +1,4 @@
-# Hummingbird API Endpoint Inventory
+# Zenvora API Endpoint Inventory
 
 - **Control-plane (FastAPI) operations:** 69
 - **Gateway HTTP & gRPC operations:** 12

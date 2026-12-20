@@ -1,0 +1,88 @@
+services:
+  zenvora-agent:
+    image: alpine:3.20
+    container_name: zenvora-bench-agent
+    pid: host
+    volumes:
+      - ${ZENVORA_AGENT_BIN:-../../agent/target/release/agent-core}:/usr/local/bin/zenvora-agent:ro
+    entrypoint:
+      - /usr/local/bin/zenvora-agent
+      - --interval-secs
+      - "10"
+      - --buffer-path
+      - /tmp/zenvora-bench.db
+      - --gateway-addr
+      - https://127.0.0.1:19443
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: zenvora-bench-otel
+    pid: host
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat <<'EOF' > /tmp/otel.yaml
+        receivers:
+          hostmetrics:
+            collection_interval: 10s
+            scrapers:
+              cpu: {}
+              memory: {}
+              disk: {}
+              network: {}
+        exporters:
+          nop: {}
+        service:
+          pipelines:
+            metrics:
+              receivers: [hostmetrics]
+              exporters: [nop]
+        EOF
+        exec /otelcol-contrib --config=/tmp/otel.yaml
+
+  vector:
+    image: timberio/vector:0.43.1-alpine
+    container_name: zenvora-bench-vector
+    pid: host
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat <<'EOF' > /tmp/vector.toml
+        [sources.host]
+        type = "host_metrics"
+        scrape_interval_secs = 10
+
+        [sinks.discard]
+        type = "blackhole"
+        inputs = ["host"]
+        print_interval_secs = 0
+        EOF
+        exec vector --config /tmp/vector.toml
+
+  telegraf:
+    image: telegraf:1.33-alpine
+    container_name: zenvora-bench-telegraf
+    pid: host
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat <<'EOF' > /tmp/telegraf.conf
+        [agent]
+          interval = "10s"
+          flush_interval = "10s"
+        [[inputs.cpu]]
+          percpu = false
+        [[inputs.mem]]
+        [[inputs.disk]]
+        [[inputs.net]]
+        [[outputs.discard]]
+        EOF
+        exec telegraf --config /tmp/telegraf.conf
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: zenvora-bench-node-exporter
+    pid: host
+    command:
+      - --path.procfs=/proc
+      - --path.sysfs=/sys

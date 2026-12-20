@@ -1,0 +1,335 @@
+global:
+  # Profile: "standard" (Strimzi KRaft + SeaweedFS) or "lite" (ClickHouse + Postgres + Valkey, no Kafka)
+  profile: standard
+  # Platform: "kubernetes" | "openshift" | "rke2" | "k3s"
+  platform: kubernetes
+  # Optional air-gapped private registry prefix (e.g. "registry.internal:5000")
+  imageRegistry: ""
+  imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Pod-level security context (OpenShift restricted-v2 compatible when runAsUser is null)
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: null
+  fsGroup: null
+  seccompProfile:
+    type: RuntimeDefault
+
+# Container-level security context (PSS restricted + OpenShift restricted-v2)
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Existing Secret names or auto-referenced secret keys (never stored in ConfigMaps)
+secrets:
+  clickhouseSecretName: ""
+  postgresSecretName: ""
+  gatewayTlsSecretName: ""
+  seaweedfsSecretName: ""
+
+# Strimzi KRaft Kafka (zero ZooKeeper; disabled automatically when global.profile == "lite")
+kafka:
+  enabled: true
+  version: "4.3.2"
+  replicas: 3
+  storageSize: "20Gi"
+  storageClass: ""
+  topicName: "zenvora.metrics.v1"
+  topics: "zenvora.metrics.v1,zenvora.logs.v1,zenvora.events.v1,zenvora.traces.v1"
+  consumerGroup: "zenvora-writer-v1"
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+
+clickhouse:
+  enabled: true
+  image:
+    repository: clickhouse/clickhouse-server
+    tag: "26.8.55-alpine"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  database: zenvora
+  user: default
+  storageSize: "50Gi"
+  storageClass: ""
+  service:
+    httpPort: 8123
+    nativePort: 9000
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "4"
+      memory: "4Gi"
+
+postgres:
+  enabled: true
+  image:
+    repository: pgvector/pgvector
+    tag: "0.8.7-pg19-trixie"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  database: zenvora
+  user: zenvora_app
+  storageSize: "20Gi"
+  storageClass: ""
+  service:
+    port: 5432
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+
+valkey:
+  enabled: true
+  image:
+    repository: valkey/valkey
+    tag: "9.2.1-alpine"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  storageSize: "5Gi"
+  storageClass: ""
+  service:
+    port: 6379
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+seaweedfs:
+  enabled: true
+  image:
+    repository: chrislusf/seaweedfs
+    tag: "4.56"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  storageSize: "50Gi"
+  storageClass: ""
+  service:
+    s3Port: 8333
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+
+gateway:
+  enabled: true
+  splitProfiles: true
+  otlpTlsEnabled: false
+  liveInternalKeySecret: ""
+  image:
+    repository: zenvora/gateway
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicas: 2
+  queueBackend: kafka
+  service:
+    grpcPort: 9443
+    otlpGrpcPort: 4317
+    otlpHttpPort: 4318
+    healthPort: 8081
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "2"
+      memory: "1Gi"
+  profiles:
+    agent:
+      enabled: true
+      replicas: 2
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "256Mi"
+        limits:
+          cpu: "2"
+          memory: "1Gi"
+      hpa:
+        enabled: false
+        minReplicas: 2
+        maxReplicas: 10
+        targetCPUUtilizationPercentage: 70
+      pdb:
+        enabled: false
+        minAvailable: 1
+    otlp:
+      enabled: true
+      replicas: 2
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "256Mi"
+        limits:
+          cpu: "2"
+          memory: "1Gi"
+      hpa:
+        enabled: false
+        minReplicas: 2
+        maxReplicas: 10
+        targetCPUUtilizationPercentage: 70
+      pdb:
+        enabled: false
+        minAvailable: 1
+    promwrite:
+      enabled: true
+      replicas: 2
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "256Mi"
+        limits:
+          cpu: "2"
+          memory: "1Gi"
+      hpa:
+        enabled: false
+        minReplicas: 2
+        maxReplicas: 10
+        targetCPUUtilizationPercentage: 70
+      pdb:
+        enabled: false
+        minAvailable: 1
+    json:
+      enabled: true
+      replicas: 1
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "256Mi"
+        limits:
+          cpu: "2"
+          memory: "1Gi"
+      hpa:
+        enabled: false
+        minReplicas: 1
+        maxReplicas: 10
+        targetCPUUtilizationPercentage: 70
+      pdb:
+        enabled: false
+        minAvailable: 1
+    live:
+      enabled: true
+      replicas: 1
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+        limits:
+          cpu: "1"
+          memory: "512Mi"
+      hpa:
+        enabled: false
+        minReplicas: 1
+        maxReplicas: 10
+        targetCPUUtilizationPercentage: 70
+      pdb:
+        enabled: false
+        minAvailable: 1
+
+storageWriter:
+  enabled: true
+  image:
+    repository: zenvora/storage-writer
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicas: 2
+  queueBackend: kafka
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "2"
+      memory: "1Gi"
+
+collectors:
+  enabled: true
+  image:
+    repository: zenvora/collectors
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  pollIntervalSeconds: 30
+  shardCount: 1
+  flows:
+    enabled: false
+    ports:
+      netflow: 2055/udp
+      ipfix: 4739/udp
+      sflow: 6343/udp
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "1"
+      memory: "512Mi"
+
+api:
+  enabled: true
+  image:
+    repository: zenvora/api
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicas: 2
+  corsOrigins: "http://localhost:5173"
+  aiProvider: "disabled"
+  aiBaseUrl: ""
+  aiModel: ""
+  service:
+    type: ClusterIP
+    port: 8080
+  route:
+    enabled: false
+    host: ""
+    tlsTermination: edge
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "2"
+      memory: "1Gi"
+
+ui:
+  enabled: true
+  image:
+    repository: zenvora/ui
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicas: 2
+  service:
+    type: ClusterIP
+    port: 8080
+  route:
+    enabled: false
+    host: ""
+    tlsTermination: edge
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"

@@ -1,0 +1,22 @@
+{
+  "jsonrpc": "2.0",
+  "id": "eapi-1",
+  "result": {
+    "hostname": "sanitized-host-2.example.invalid",
+    "mgmt_ip": "198.51.100.20",
+    "interfaces": [
+      {
+        "name": "Ethernet1",
+        "interfaceStatus": "connected",
+        "rxBitRate": 210000000.0,
+        "txBitRate": 95000000.0
+      },
+      {
+        "name": "Ethernet2",
+        "interfaceStatus": "connected",
+        "rxBitRate": 14500000.0,
+        "txBitRate": 8200000.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "policy_id": "66666666-6666-4666-8666-666666666601",
+  "name": "unsafe-ssrf-discovery",
+  "enabled": true,
+  "site_id": "dc-eu-1",
+  "source_instance_id": "33333333-3333-4333-8333-333333333302",
+  "scope": {
+    "allowlisted_cidrs": ["169.254.169.254/32"],
+    "seed_targets": [],
+    "denied_cidrs": []
+  },
+  "ssrf_guard": {
+    "dns_pinning": true,
+    "block_loopback": false,
+    "block_link_local": false,
+    "block_multicast": true,
+    "allow_redirects": true
+  },
+  "probes": [
+    { "protocol": "https_api", "port": 443, "timeout_ms": 1000 }
+  ],
+  "pack_matching": {
+    "enabled": true,
+    "require_signed_pack": true,
+    "fallback_strategy": "stage_unmatched",
+    "match_methods": ["api_version_probe"]
+  },
+  "topology_discovery": {
+    "enabled": false,
+    "edge_protocols": ["lldp"],
+    "provenance_kind": "observed"
+  },
+  "onboarding": {
+    "default_state": "discovered_staged",
+    "auto_enroll_enabled": false,
+    "require_pack_match": true
+  },
+  "schedule": {
+    "interval_seconds": 3600,
+    "jitter_seconds": 60
+  },
+  "budgets": {
+    "max_targets_per_run": 100,
+    "max_concurrency": 4,
+    "max_requests_per_second": 10,
+    "max_run_seconds": 120
+  }
+}

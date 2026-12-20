@@ -1,0 +1,26 @@
+{
+  "@odata.id": "/redfish/v1/Storage/1/Volumes?$expand=.($levels=1)",
+  "@odata.type": "#VolumeCollection.VolumeCollection",
+  "Name": "Storage Volume Collection",
+  "Members@odata.count": 2,
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Storage/1/Volumes/1",
+      "Id": "1",
+      "Name": "sanitized-vol-1",
+      "CapacityBytes": 1099511627776,
+      "ReadIOPS": 1420.5,
+      "WriteIOPS": 680.25,
+      "AverageLatencyRead": "PT0.0025S"
+    },
+    {
+      "@odata.id": "/redfish/v1/Storage/1/Volumes/2",
+      "Id": "2",
+      "Name": "sanitized-vol-2",
+      "CapacityBytes": 2199023255552,
+      "ReadIOPS": 3100.0,
+      "WriteIOPS": 950.75,
+      "AverageLatencyRead": "PT0.0012S"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333305",
+  "connector_id": "servicenow-cmdb",
+  "source_type": "servicenow",
+  "runtime": "python_connector",
+  "version": "1.2.0",
+  "display_name": "ServiceNow CMDB Connector",
+  "vendor": "servicenow",
+  "operating_modes": ["aggregation", "coexist_day1"],
+  "auth_requirements": {
+    "supported_auth_types": ["oauth2_client_credentials", "basic"],
+    "secret_ref_required": true,
+    "required_permissions": ["cmdb_read", "itil"],
+    "validation_probe": {
+      "supported": true,
+      "checks_permissions": true,
+      "probe_description": "GET /api/now/table/cmdb_ci?sysparm_limit=1"
+    }
+  },
+  "capabilities": [
+    { "capability": "inventory_sync", "support_level": "supported" },
+    { "capability": "relationship_sync", "support_level": "supported" },
+    { "capability": "incremental_checkpoint", "support_level": "supported" },
+    {
+      "capability": "delete_tombstone_feed",
+      "support_level": "conditional",
+      "condition": "Requires sys_audit_delete read ACL on target instance"
+    },
+    { "capability": "flow_ingest", "support_level": "unsupported" }
+  ],
+  "error_classification": {
+    "taxonomy": ["auth_failed", "permission_denied", "rate_limited", "unsupported_op", "transient"],
+    "retry_policy": {
+      "retry_on": ["rate_limited", "transient"],
+      "never_retry_on": ["auth_failed", "permission_denied", "unsupported_op"],
+      "max_retries": 4,
+      "backoff_base_ms": 500,
+      "backoff_max_ms": 30000
+    }
+  },
+  "limits": {
+    "max_concurrent_requests": 4,
+    "max_payload_bytes": 16777216,
+    "min_poll_interval_seconds": 60,
+    "supports_backfill": true,
+    "supports_tombstone_delete_feed": true
+  }
+}

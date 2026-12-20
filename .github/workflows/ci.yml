@@ -102,20 +102,20 @@ jobs:
       postgres:
         image: pgvector/pgvector:0.8.7-pg19-trixie
         env:
-          POSTGRES_USER: hummingbird_migrator
+          POSTGRES_USER: zenvora_migrator
           POSTGRES_PASSWORD: dev_migrator_pw
-          POSTGRES_DB: hummingbird
+          POSTGRES_DB: zenvora
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U hummingbird_migrator -d hummingbird"
+          --health-cmd "pg_isready -U zenvora_migrator -d zenvora"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
       clickhouse:
         image: clickhouse/clickhouse-server:26.8.55-alpine
         env:
-          CLICKHOUSE_DB: hummingbird
+          CLICKHOUSE_DB: zenvora
           CLICKHOUSE_USER: default
           CLICKHOUSE_PASSWORD: dev_ch_pw
           CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
@@ -161,22 +161,124 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Check formatting, clippy, tests, and <=7MB release binary budget
+      - name: Check formatting, clippy, and workspace + local-json tests
         working-directory: agent
         shell: bash
         run: |
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test --workspace
+          cargo test -p agent-metrics --features local-json
+
+      - name: Enforce <=7 MiB binary and <=10 MiB idle RSS footprint gate (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/check-agent-footprint.sh
+
+      - name: Enforce <=7 MiB binary and <=10 MiB idle RSS footprint gate (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/check-agent-footprint.ps1
+
+  rust-linux-packaging:
+    name: Rust Linux Packaging (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install musl-tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Setup Rust toolchain with musl target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install cargo-deb and cargo-generate-rpm
+        run: |
+          cargo install cargo-deb --locked
+          cargo install cargo-generate-rpm --locked
+
+      - name: Build static musl + glibc binaries and check <=7 MiB budget
+        working-directory: agent
+        run: |
+          cargo build --release --target ${{ matrix.target }}
           cargo build --release
-          BIN="target/release/agent-core"
-          if [[ -f "target/release/agent-core.exe" ]]; then BIN="target/release/agent-core.exe"; fi
+          BIN="target/${{ matrix.target }}/release/agent-core"
           SIZE=$(wc -c < "$BIN")
-          echo "Release binary $BIN size: $SIZE bytes"
+          echo "Static musl binary $BIN size: $SIZE bytes"
           if (( SIZE > 7340032 )); then
             echo "ERROR: release binary exceeds 7 MiB ($SIZE bytes)"
             exit 1
           fi
+
+      - name: Build .deb, .rpm, and .tar.gz packages
+        run: |
+          mkdir -p dist
+          cargo deb --manifest-path agent/crates/agent-core/Cargo.toml --target ${{ matrix.target }} --no-build -o dist/
+          cargo generate-rpm --manifest-path agent/crates/agent-core/Cargo.toml --target ${{ matrix.target }} -o dist/
+          tar -czf "dist/zenvora-agent-${{ matrix.arch }}-linux-musl.tar.gz" -C "agent/target/${{ matrix.target }}/release" agent-core
+
+      - name: Verify Linux packages in multi-distro containers
+        run: bash scripts/verify-linux-packages.sh dist
+
+  rust-windows-msi:
+    name: Rust Windows WiX v4 MSI
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup .NET SDK for WiX v4
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install WiX v4 and cargo-wix
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          cargo install cargo-wix --locked
+
+      - name: Build release binary and WiX v4 MSI
+        working-directory: agent
+        shell: pwsh
+        run: |
+          cargo build --release
+          cargo wix --manifest-path crates/agent-core/Cargo.toml --nocapture
+
+      - name: Check optional Authenticode certificate secret
+        shell: pwsh
+        env:
+          HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX != '' }}
+        run: echo "HAS_SIGN_CERT=$env:HAS_CERT" >> $env:GITHUB_ENV
+
+      - name: Sign MSI with Authenticode (when WINDOWS_CERT_PFX is set)
+        if: ${{ env.HAS_SIGN_CERT == 'true' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "zenvora-release.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
+          $msi = Get-ChildItem -Path "agent\target\wix\*.msi" | Select-Object -First 1
+          if (-not $msi) { throw "MSI not found under agent\target\wix" }
+          & signtool.exe sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $msi.FullName
+          Remove-Item $pfxPath -Force
 
   python:
     name: Python Control Plane & AI (ruff, pytest)
@@ -193,10 +295,14 @@ jobs:
       - name: Install dependencies and run ruff + pytest
         run: |
           python -m pip install --upgrade pip
-          pip install ruff pytest
+          pip install ruff pytest jsonschema referencing PyYAML
           if [ -f api/requirements.txt ]; then pip install -r api/requirements.txt; fi
           ruff check api connectors ai
           PYTHONPATH=.:api pytest api/tests connectors/tests ai/tests
+          PYTHONPATH=.:api pytest tests/api/pytest/test_rbac_matrix_api.py -k test_no_endpoint_missing_auth_dependency
+          PYTHONPATH=.:api pytest tests/contracts/test_phase48_conformance.py
+          python3 scripts/sanitize_fixture.py --check tests/contracts/fixtures/v1/vendors
+          PYTHONPATH=.:api pytest tests/contracts/test_vendor_contracts.py
 
   ui:
     name: Frontend UI (npm ci, lint, test, build)
@@ -239,20 +345,24 @@ jobs:
 
       - name: Helm lint and template (standard, lite, openshift)
         run: |
-          helm lint deploy/helm/hummingbird
-          helm lint deploy/helm/hummingbird -f deploy/helm/hummingbird/values-lite.yaml
-          helm lint deploy/helm/hummingbird -f deploy/helm/hummingbird/values-openshift.yaml
-          helm template hummingbird deploy/helm/hummingbird >/dev/null
-          helm template hummingbird deploy/helm/hummingbird -f deploy/helm/hummingbird/values-lite.yaml >/dev/null
-          helm template hummingbird deploy/helm/hummingbird -f deploy/helm/hummingbird/values-openshift.yaml >/dev/null
+          helm lint deploy/helm/zenvora
+          helm lint deploy/helm/zenvora -f deploy/helm/zenvora/values-lite.yaml
+          helm lint deploy/helm/zenvora -f deploy/helm/zenvora/values-openshift.yaml
+          helm template zenvora deploy/helm/zenvora >/dev/null
+          helm template zenvora deploy/helm/zenvora -f deploy/helm/zenvora/values-lite.yaml >/dev/null
+          helm template zenvora deploy/helm/zenvora -f deploy/helm/zenvora/values-openshift.yaml >/dev/null
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Air-gap SBOM and bundle dry-run
+      - name: Air-gap SBOM, script syntax, 10-image manifest parity, and bundle dry-run
         run: |
+          bash -n scripts/verify-helm-smoke.sh scripts/verify-airgap-timed.sh deploy/airgap/build-bundle.sh deploy/airgap/install-airgap.sh
+          for tar in kafka-4.3.2.tar clickhouse-server-26.8.55-alpine.tar pgvector-0.8.7-pg19-trixie.tar valkey-9.2.1-alpine.tar seaweedfs-4.56.tar zenvora-gateway-0.1.0.tar zenvora-storage-writer-0.1.0.tar zenvora-collectors-0.1.0.tar zenvora-api-0.1.0.tar zenvora-ui-0.1.0.tar; do
+            grep -q "images/${tar}" deploy/airgap/manifest.yaml
+          done
           python3 deploy/airgap/generate-sbom.py --dry-run
           bash deploy/airgap/build-bundle.sh --dry-run
 

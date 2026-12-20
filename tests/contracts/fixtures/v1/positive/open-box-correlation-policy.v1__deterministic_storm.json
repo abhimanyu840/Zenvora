@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "policy_id": "66666666-6666-4666-8666-666666666602",
+  "version": "1.0.0",
+  "name": "default-deterministic-storm-correlation",
+  "enabled": true,
+  "deduplication": {
+    "fingerprint_fields": ["source_instance_id", "external_alert_id", "entity_id"],
+    "reopen_window_seconds": 300
+  },
+  "enrichment": {
+    "enabled": true,
+    "attach_entity_labels": true,
+    "attach_optional_cmdb_tags": true,
+    "max_labels": 16,
+    "copied_tag_keys": ["env", "site", "business_service"]
+  },
+  "suppression": {
+    "flapping": {
+      "enabled": true,
+      "window_seconds": 600,
+      "enter_transition_count": 5,
+      "exit_stable_seconds": 300
+    },
+    "maintenance_window_check": {
+      "enabled": true,
+      "suppress_severity_max": "major"
+    },
+    "parent_down": {
+      "enabled": true,
+      "max_parent_hops": 2,
+      "min_edge_confidence": 0.8,
+      "relationship_types": ["CONNECTED_TO", "RUNS_ON", "HOSTED_BY", "LLDP_NEIGHBOR"]
+    }
+  },
+  "correlation_rules": [
+    {
+      "rule_id": "tag_and_2hop_5m",
+      "description": "Group alerts sharing site/env within 2 topology hops and 5-minute window.",
+      "priority": 100,
+      "enabled": true,
+      "window_seconds": 300,
+      "max_hops": 2,
+      "equality_tags": ["site", "env"],
+      "match_mode": "tags_and_topology",
+      "min_edge_confidence": 0.75,
+      "preferred_provenance_kinds": ["observed", "manual"],
+      "max_alerts_per_incident": 500
+    }
+  ],
+  "audit": {
+    "require_explanation": true,
+    "llm_enabled": false,
+    "updated_by": "ops-admin@zenvora.io",
+    "updated_at": "2026-12-16T08:00:00Z"
+  }
+}

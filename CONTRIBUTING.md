@@ -1,6 +1,6 @@
-# Contributing to Hummingbird
+# Contributing to Zenvora
 
-Thank you for contributing to **Hummingbird** — a lightweight, hybrid, self-hosted enterprise observability and correlation platform with a sub-10 MB Rust host agent, Go ingestion gateway and universal collectors, FastAPI control plane + air-gapped AI, and a React/TypeScript micro-frontend console.
+Thank you for contributing to **Zenvora** — a lightweight, hybrid, self-hosted enterprise observability and correlation platform with a sub-10 MB Rust host agent, Go ingestion gateway and universal collectors, FastAPI control plane + air-gapped AI, and a React/TypeScript micro-frontend console.
 
 This guide covers repository layout, local environment setup, running tests and linters, coding and security conventions, CI/CD checks, and pull request workflow.
 
@@ -20,7 +20,7 @@ This guide covers repository layout, local environment setup, running tests and 
 | `connectors/` | Python (`3.11+`) | ServiceNow CMDB, Dynatrace, ManageEngine connectors & weighted entity resolution |
 | `ai/` | Python (`3.11+`) | Deterministic BFS/z-score RCA and PII-masked RAG (vLLM / Ollama / template fallback) |
 | `ui/` | React `19.3.1`, TypeScript, Vite, StyleX, RTK | Micro-frontend console (`design-system`, `shell`, `mfe-*` workspaces) |
-| `deploy/` | Podman Compose, Helm v2, Bash/PS1 | Local dev Compose (`deploy/compose/`), Helm chart (`deploy/helm/hummingbird/`), air-gap bundle & CycloneDX SBOM (`deploy/airgap/`) |
+| `deploy/` | Podman Compose, Helm v2, Bash/PS1 | Local dev Compose (`deploy/compose/`), Helm chart (`deploy/helm/zenvora/`), air-gap bundle & CycloneDX SBOM (`deploy/airgap/`) |
 | `tests/` | Go (`1.26`) | Cross-tenant isolation & load test suites |
 | `scripts/` | PowerShell & Bash | Unified test runners (`test-all.ps1`, `test-all.sh`), footprint checks, E2E verification scripts |
 
@@ -115,7 +115,7 @@ Run the unified test suite before opening a PR:
 | **Python (`api/`, `connectors/`, `ai/`)** | `ruff check api connectors ai` | `PYTHONPATH=.:api pytest api/tests connectors/tests ai/tests` |
 | **Frontend (`ui/`)** | `npm --prefix ui run lint` (`tsc --noEmit`) | `npm --prefix ui test` (`vitest run`) & `npm --prefix ui run build` |
 | **Protobuf (`proto/`)** | `buf lint` | `buf generate` (verify `git diff --exit-code proto/gen/go/`) |
-| **Helm & Airgap** | `helm lint deploy/helm/hummingbird` (all values files) | `python3 deploy/airgap/generate-sbom.py --dry-run` & `bash deploy/airgap/build-bundle.sh --dry-run` |
+| **Helm & Airgap** | `helm lint deploy/helm/zenvora` (all values files) | `python3 deploy/airgap/generate-sbom.py --dry-run` & `bash deploy/airgap/build-bundle.sh --dry-run` |
 
 ### Storage Integration Tests (ClickHouse + PostgreSQL RLS)
 
@@ -130,7 +130,7 @@ go test -v ./...
 
 ## 5. Engineering & Security Conventions
 
-All contributions must respect Hummingbird's hard architectural and security invariants:
+All contributions must respect Zenvora's hard architectural and security invariants:
 
 1. **Multi-Tenancy Everywhere:**
    Every table, Kafka topic, query, Valkey key, and API endpoint must enforce `tenant_id`. PostgreSQL tables use `FORCE ROW LEVEL SECURITY`. Cross-tenant isolation tests are mandatory for new data paths.

@@ -1,14 +1,14 @@
-apiVersion: hummingbird.io/v1
+apiVersion: zenvora.io/v1
 kind: AirgapBundleManifest
 metadata:
-  name: hummingbird-airgap-bundle
+  name: zenvora-airgap-bundle
   version: "0.1.0"
   appVersion: "0.1.0"
   targetInstallMinutes: 30
 
 helmChart:
-  path: deploy/helm/hummingbird
-  name: hummingbird
+  path: deploy/helm/zenvora
+  name: zenvora
   version: "0.1.0"
   profiles:
     - standard
@@ -37,27 +37,27 @@ ociImages:
       image: docker.io/chrislusf/seaweedfs:4.56
       profile: standard
       tarball: images/seaweedfs-4.56.tar
-  hummingbird:
-    - name: hummingbird/gateway
-      image: hummingbird/gateway:0.1.0
+  zenvora:
+    - name: zenvora/gateway
+      image: zenvora/gateway:0.1.0
       profile: all
-      tarball: images/hummingbird-gateway-0.1.0.tar
-    - name: hummingbird/storage-writer
-      image: hummingbird/storage-writer:0.1.0
+      tarball: images/zenvora-gateway-0.1.0.tar
+    - name: zenvora/storage-writer
+      image: zenvora/storage-writer:0.1.0
       profile: all
-      tarball: images/hummingbird-storage-writer-0.1.0.tar
-    - name: hummingbird/collectors
-      image: hummingbird/collectors:0.1.0
+      tarball: images/zenvora-storage-writer-0.1.0.tar
+    - name: zenvora/collectors
+      image: zenvora/collectors:0.1.0
       profile: all
-      tarball: images/hummingbird-collectors-0.1.0.tar
-    - name: hummingbird/api
-      image: hummingbird/api:0.1.0
+      tarball: images/zenvora-collectors-0.1.0.tar
+    - name: zenvora/api
+      image: zenvora/api:0.1.0
       profile: all
-      tarball: images/hummingbird-api-0.1.0.tar
-    - name: hummingbird/ui
-      image: hummingbird/ui:0.1.0
+      tarball: images/zenvora-api-0.1.0.tar
+    - name: zenvora/ui
+      image: zenvora/ui:0.1.0
       profile: all
-      tarball: images/hummingbird-ui-0.1.0.tar
+      tarball: images/zenvora-ui-0.1.0.tar
 
 languageCaches:
   pythonWheels:

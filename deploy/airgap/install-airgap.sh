@@ -2,8 +2,8 @@
 set -euo pipefail
 
 BUNDLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-NAMESPACE="hummingbird"
-RELEASE_NAME="hummingbird"
+NAMESPACE="zenvora"
+RELEASE_NAME="zenvora"
 PROFILE="standard"
 REGISTRY=""
 TIMEOUT="25m"
@@ -77,9 +77,9 @@ else
 fi
 
 echo "[install-airgap] Step 3/3: Installing Helm chart (profile=${PROFILE}, timeout=${TIMEOUT})..."
-CHART_REF=$(ls "${BUNDLE_DIR}/charts/hummingbird-"*.tgz 2>/dev/null | head -n1 || true)
+CHART_REF=$(ls "${BUNDLE_DIR}/charts/zenvora-"*.tgz 2>/dev/null | head -n1 || true)
 if [[ -z "${CHART_REF}" ]]; then
-  CHART_REF="${BUNDLE_DIR}/charts/hummingbird"
+  CHART_REF="${BUNDLE_DIR}/charts/zenvora"
 fi
 
 HELM_ARGS=(
@@ -94,10 +94,10 @@ case "${PROFILE}" in
   standard)
     ;;
   lite)
-    HELM_ARGS+=(-f "${BUNDLE_DIR}/charts/hummingbird/values-lite.yaml")
+    HELM_ARGS+=(-f "${BUNDLE_DIR}/charts/zenvora/values-lite.yaml")
     ;;
   openshift)
-    HELM_ARGS+=(-f "${BUNDLE_DIR}/charts/hummingbird/values-openshift.yaml")
+    HELM_ARGS+=(-f "${BUNDLE_DIR}/charts/zenvora/values-openshift.yaml")
     ;;
   *)
     echo "Unsupported profile: ${PROFILE} (expected standard|lite|openshift)" >&2

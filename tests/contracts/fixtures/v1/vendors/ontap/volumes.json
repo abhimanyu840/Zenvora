@@ -1,0 +1,28 @@
+{
+  "records": [
+    {
+      "uuid": "11111111-1111-4111-8111-111111111111",
+      "name": "sanitized_ontap_vol_01",
+      "timestamp": "2026-12-20T00:00:00Z",
+      "iops": {
+        "read": 1200,
+        "write": 450,
+        "total": 1650
+      },
+      "latency": {
+        "read": 320,
+        "write": 510,
+        "total": 415
+      }
+    }
+  ],
+  "num_records": 1,
+  "_links": {
+    "self": {
+      "href": "/api/storage/volumes?fields=statistics.*"
+    },
+    "next": {
+      "href": "/api/storage/volumes?fields=statistics.*&page=2"
+    }
+  }
+}

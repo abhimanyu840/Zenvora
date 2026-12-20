@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333305",
+  "adapter_id": "snow-cmdb-readonly-eu",
+  "adapter_kind": "readonly_db_allowlisted",
+  "mode": "cmdb_enrichment",
+  "read_only": true,
+  "arbitrary_sql_forbidden": true,
+  "secret_ref": "connectors/servicenow-prod-eu/ro_db",
+  "allowlisted_queries": [
+    {
+      "query_id": "list_servers_incremental",
+      "engine": "postgres",
+      "template_ref": "inventory/cmdb_servers_v1",
+      "signal_type": "entities",
+      "allowed_parameters": [
+        { "name": "updated_since", "param_type": "timestamp", "required": true }
+      ],
+      "max_rows": 5000,
+      "timeout_seconds": 30
+    }
+  ],
+  "field_mappings": [
+    { "source_field": "fqdn", "target_attribute": "identity_signals.fqdn", "transform": "fqdn_normalize", "required": true }
+  ],
+  "reconciliation_policy": {
+    "strategy": "attribute_authority_matrix",
+    "auto_create_entities": false,
+    "default_onboarding_state": "discovered_staged",
+    "allow_tombstone": false,
+    "max_tombstone_ratio": 0.2,
+    "conflict_queue_enabled": true,
+    "conflict_ttl_days": 30
+  },
+  "cadence_seconds": 3600,
+  "max_batch_size": 500,
+  "enabled": true,
+  "created_at": "2026-11-01T00:00:00Z",
+  "updated_at": "2026-12-16T09:00:00Z"
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333303",
+  "exporter_entity_id": "44444444-4444-4444-8444-444444444403",
+  "exporter_ip": "10.10.0.2",
+  "flow_protocol": "sflow_v5",
+  "timestamp": "2026-12-16T10:01:00Z",
+  "window_start": "2026-12-16T10:00:00Z",
+  "window_end": "2026-12-16T10:01:00Z",
+  "aggregation_mode": "edge_1m",
+  "src_ip": "10.50.0.10",
+  "dst_ip": "10.60.0.20",
+  "dst_port": 5432,
+  "ip_protocol": 6,
+  "bytes": 104857600,
+  "packets": 81920,
+  "flow_count": 16,
+  "sample_rate": 1024,
+  "sampling_applied": true
+}

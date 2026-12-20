@@ -1,0 +1,52 @@
+[Unit]
+Description=Zenvora Host Agent
+Documentation=https://github.com/abhimanyu840/Zenvora
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zenvora-agent
+Group=zenvora-agent
+EnvironmentFile=-/etc/zenvora/agent.env
+ExecStart=/usr/bin/zenvora-agent --config /etc/zenvora/agent.yaml
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Filesystem layout
+WorkingDirectory=/var/lib/zenvora
+StateDirectory=zenvora
+StateDirectoryMode=0750
+ConfigurationDirectory=zenvora
+ConfigurationDirectoryMode=0750
+ReadOnlyPaths=/etc/zenvora
+ReadWritePaths=/var/lib/zenvora
+
+# Hardening (ProcSubset=all keeps /proc/* readable for agent-metrics)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+ProcSubset=all
+UMask=0027
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=zenvora-agent
+
+[Install]
+WantedBy=multi-user.target

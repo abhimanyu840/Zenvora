@@ -30,17 +30,17 @@ fi
 PYTHONPATH="$ROOT_DIR:$ROOT_DIR/api" "$PY_BIN" -m pytest api/tests/test_promql.py -q
 
 echo "[3/5] Running Helm lint & template (standard, lite, openshift)..."
-CHART_DIR="$ROOT_DIR/deploy/helm/hummingbird"
+CHART_DIR="$ROOT_DIR/deploy/helm/zenvora"
 if command -v helm >/dev/null 2>&1; then
   helm lint "$CHART_DIR"
   helm lint "$CHART_DIR" -f "$CHART_DIR/values-lite.yaml"
   helm lint "$CHART_DIR" -f "$CHART_DIR/values-openshift.yaml"
-  helm template hummingbird "$CHART_DIR" >/dev/null
-  helm template hummingbird "$CHART_DIR" -f "$CHART_DIR/values-lite.yaml" >/dev/null
-  helm template hummingbird "$CHART_DIR" -f "$CHART_DIR/values-openshift.yaml" >/dev/null
+  helm template zenvora "$CHART_DIR" >/dev/null
+  helm template zenvora "$CHART_DIR" -f "$CHART_DIR/values-lite.yaml" >/dev/null
+  helm template zenvora "$CHART_DIR" -f "$CHART_DIR/values-openshift.yaml" >/dev/null
 else
   podman run --rm --entrypoint sh -v "${CHART_DIR}:/chart:ro,Z" docker.io/alpine/helm:latest -c \
-    "set -e; helm lint /chart; helm lint /chart -f /chart/values-lite.yaml; helm lint /chart -f /chart/values-openshift.yaml; helm template hummingbird /chart >/dev/null; helm template hummingbird /chart -f /chart/values-lite.yaml >/dev/null; helm template hummingbird /chart -f /chart/values-openshift.yaml >/dev/null"
+    "set -e; helm lint /chart; helm lint /chart -f /chart/values-lite.yaml; helm lint /chart -f /chart/values-openshift.yaml; helm template zenvora /chart >/dev/null; helm template zenvora /chart -f /chart/values-lite.yaml >/dev/null; helm template zenvora /chart -f /chart/values-openshift.yaml >/dev/null"
 fi
 
 echo "[4/5] Running air-gap bundle dry-run and load harness tests..."

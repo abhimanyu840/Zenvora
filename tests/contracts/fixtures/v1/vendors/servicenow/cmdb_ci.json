@@ -1,0 +1,26 @@
+{
+  "result": [
+    {
+      "sys_id": "a1b2c3d4e5f600010002000300040001",
+      "name": "sanitized-host-1.example.invalid",
+      "host_name": "sanitized-host-1",
+      "fqdn": "sanitized-host-1.example.invalid",
+      "ip_address": "198.51.100.31",
+      "sys_class_name": "cmdb_ci_linux_server",
+      "operational_status": "1",
+      "sys_updated_on": "2026-12-20 01:15:00",
+      "serial_number": "REDACTED"
+    },
+    {
+      "sys_id": "a1b2c3d4e5f600010002000300040002",
+      "name": "sanitized-host-2.example.invalid",
+      "host_name": "sanitized-host-2",
+      "fqdn": "sanitized-host-2.example.invalid",
+      "ip_address": "2001:db8::32",
+      "sys_class_name": "cmdb_ci_db_instance",
+      "operational_status": "1",
+      "sys_updated_on": "2026-12-20 01:16:00",
+      "serial_number": "REDACTED"
+    }
+  ]
+}

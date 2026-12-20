@@ -41,19 +41,19 @@ Write-Host "[api-e2e] 3. Seeding E2E tenants, roles, OIDC JWKS, and telemetry...
 if ($LASTEXITCODE -ne 0) { throw "seed.py failed" }
 
 $env:QUEUE_BACKEND = "kafka"
-$env:HUMMINGBIRD_KAFKA_TOPIC = "hummingbird.metrics.e2e"
-$env:HUMMINGBIRD_KAFKA_GROUP = "hummingbird-writer-e2e-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+$env:ZENVORA_KAFKA_TOPIC = "zenvora.metrics.e2e"
+$env:ZENVORA_KAFKA_GROUP = "zenvora-writer-e2e-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
 $env:PYTHONPATH = "$RepoRoot;$RepoRoot\api"
-$env:HUMMINGBIRD_GATEWAY_LISTEN = "127.0.0.1:$GatewayGrpcPort"
-$env:HUMMINGBIRD_OTLP_GRPC_LISTEN = "127.0.0.1:$GatewayOtlpPort"
-$env:HUMMINGBIRD_OTLP_HTTP_LISTEN = "127.0.0.1:$GatewayHttpPort"
-$env:HUMMINGBIRD_OIDC_ISSUER = "https://e2e-oidc.local"
-$env:HUMMINGBIRD_OIDC_AUDIENCE = "hummingbird-api"
-$env:HUMMINGBIRD_OIDC_JWKS_URL = "http://127.0.0.1:$JwksPort/oidc_jwks.json"
-$env:HUMMINGBIRD_ALLOW_PRIVATE_SSO_URLS = "true"
-$env:HUMMINGBIRD_SAML_ENABLED = "true"
-$env:HUMMINGBIRD_API_URL = "http://127.0.0.1:$ApiPort"
-$env:HUMMINGBIRD_GATEWAY_HTTP_URL = "http://127.0.0.1:$GatewayHttpPort"
+$env:ZENVORA_GATEWAY_LISTEN = "127.0.0.1:$GatewayGrpcPort"
+$env:ZENVORA_OTLP_GRPC_LISTEN = "127.0.0.1:$GatewayOtlpPort"
+$env:ZENVORA_OTLP_HTTP_LISTEN = "127.0.0.1:$GatewayHttpPort"
+$env:ZENVORA_OIDC_ISSUER = "https://e2e-oidc.local"
+$env:ZENVORA_OIDC_AUDIENCE = "zenvora-api"
+$env:ZENVORA_OIDC_JWKS_URL = "http://127.0.0.1:$JwksPort/oidc_jwks.json"
+$env:ZENVORA_ALLOW_PRIVATE_SSO_URLS = "true"
+$env:ZENVORA_SAML_ENABLED = "true"
+$env:ZENVORA_API_URL = "http://127.0.0.1:$ApiPort"
+$env:ZENVORA_GATEWAY_HTTP_URL = "http://127.0.0.1:$GatewayHttpPort"
 
 $jwksProc = Start-Process -FilePath $ApiPy -ArgumentList @("-m","http.server","$JwksPort","--bind","127.0.0.1","--directory",(Join-Path $RepoRoot "ai-workspace\e2e-seed")) -PassThru -WindowStyle Hidden
 $writerProc = Start-Process -FilePath (Join-Path $BinDir "writer.exe") -WorkingDirectory $RepoRoot -RedirectStandardOutput (Join-Path $LogDir "writer.out.log") -RedirectStandardError (Join-Path $LogDir "writer.err.log") -PassThru -WindowStyle Hidden

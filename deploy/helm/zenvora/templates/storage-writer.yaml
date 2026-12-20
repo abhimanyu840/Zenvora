@@ -1,0 +1,61 @@
+{{- $queueBackend := include "zenvora.queueBackend" . -}}
+{{- if and (ne .Values.global.profile "lite") .Values.storageWriter.queueBackend -}}
+{{- $queueBackend = .Values.storageWriter.queueBackend -}}
+{{- end -}}
+{{- if and .Values.storageWriter.enabled (eq $queueBackend "kafka") }}
+{{- $fullname := include "zenvora.fullname" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-storage-writer
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "storage-writer") | nindent 4 }}
+spec:
+  replicas: {{ .Values.storageWriter.replicas }}
+  selector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" . "component" "storage-writer") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zenvora.labels" . | nindent 8 }}
+        {{- include "zenvora.componentLabels" (dict "root" . "component" "storage-writer") | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: storage-writer
+          image: {{ include "zenvora.image" (dict "root" . "image" .Values.storageWriter.image) }}
+          imagePullPolicy: {{ .Values.storageWriter.image.pullPolicy }}
+          securityContext:
+            {{- include "zenvora.containerSecurityContext" . | nindent 12 }}
+          env:
+            - name: QUEUE_BACKEND
+              value: {{ $queueBackend | quote }}
+            {{- if eq $queueBackend "kafka" }}
+            - name: ZENVORA_KAFKA_BROKERS
+              value: {{ printf "%s-kafka-kafka-bootstrap:9092" $fullname | quote }}
+            - name: ZENVORA_KAFKA_TOPICS
+              value: {{ .Values.kafka.topics | quote }}
+            - name: ZENVORA_KAFKA_GROUP
+              value: {{ .Values.kafka.consumerGroup | quote }}
+            {{- end }}
+            - name: ZENVORA_CH_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenvora.clickhouseSecretName" . }}
+                  key: dsn
+          resources:
+            {{- toYaml .Values.storageWriter.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

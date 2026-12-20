@@ -1,6 +1,6 @@
-# Hummingbird Local Dev Stack (Podman Compose)
+# Zenvora Local Dev Stack (Podman Compose)
 
-This Compose stack provisions the backing stores for Hummingbird local development using pinned rootless OCI images and `:Z` volume labels.
+This Compose stack provisions the backing stores for Zenvora local development using pinned rootless OCI images and `:Z` volume labels.
 
 ## Profiles
 

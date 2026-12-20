@@ -1,12 +1,12 @@
-module github.com/abhimanyu840/HummingBird/tests
+module github.com/abhimanyu840/Zenvora/tests
 
 go 1.26.0
 
-replace github.com/abhimanyu840/HummingBird/proto/gen/go => ../proto/gen/go
+replace github.com/abhimanyu840/Zenvora/proto/gen/go => ../proto/gen/go
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.52.0
-	github.com/abhimanyu840/HummingBird/proto/gen/go v0.0.0
+	github.com/abhimanyu840/Zenvora/proto/gen/go v0.0.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/grpc v1.85.0

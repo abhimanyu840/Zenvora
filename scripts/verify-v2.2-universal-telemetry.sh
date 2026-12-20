@@ -3,10 +3,10 @@ set -euo pipefail
 
 API_BASE="${1:-http://127.0.0.1:8000}"
 GATEWAY_HTTP="${2:-http://127.0.0.1:4318}"
-BEARER_TOKEN="${HUMMINGBIRD_API_TOKEN:-${3:-}}"
+BEARER_TOKEN="${ZENVORA_API_TOKEN:-${3:-}}"
 
 if [[ -z "$BEARER_TOKEN" ]]; then
-  echo "ERROR: HUMMINGBIRD_API_TOKEN is required (env or 3rd arg)." >&2
+  echo "ERROR: ZENVORA_API_TOKEN is required (env or 3rd arg)." >&2
   exit 1
 fi
 

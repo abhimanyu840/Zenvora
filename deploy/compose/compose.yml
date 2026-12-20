@@ -36,7 +36,7 @@ services:
       - "9000:9000"
     mem_limit: 1024m
     environment:
-      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-hummingbird}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-zenvora}
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-dev_ch_pw}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
@@ -55,13 +55,13 @@ services:
       - "5432:5432"
     mem_limit: 384m
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-hummingbird_migrator}
+      POSTGRES_USER: ${POSTGRES_USER:-zenvora_migrator}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_migrator_pw}
-      POSTGRES_DB: ${POSTGRES_DB:-hummingbird}
+      POSTGRES_DB: ${POSTGRES_DB:-zenvora}
     volumes:
       - pgdata:/var/lib/postgresql:Z
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hummingbird_migrator} -d ${POSTGRES_DB:-hummingbird}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zenvora_migrator} -d ${POSTGRES_DB:-zenvora}"]
       interval: 5s
       timeout: 5s
       retries: 10

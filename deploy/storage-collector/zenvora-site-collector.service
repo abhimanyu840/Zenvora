@@ -1,0 +1,50 @@
+[Unit]
+Description=Zenvora Storage Site Collector
+Documentation=https://github.com/abhimanyu840/Zenvora
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zenvora
+Group=zenvora
+ExecStart=/usr/local/bin/zenvora-site-collector --config /etc/zenvora/site-collector.yaml
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Filesystem layout
+WorkingDirectory=/var/lib/zenvora
+StateDirectory=zenvora
+StateDirectoryMode=0750
+ConfigurationDirectory=zenvora
+ConfigurationDirectoryMode=0750
+ReadOnlyPaths=/etc/zenvora
+ReadWritePaths=/var/lib/zenvora/site-buffer
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+UMask=0027
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=zenvora-site-collector
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Starts the full Hummingbird local dev stack in one go:
+Starts the full Zenvora local dev stack in one go:
   1. Podman Compose (Kafka, ClickHouse, Postgres+pgvector, Valkey, SeaweedFS)
   2. Storage migrations & dev seed
   3. Dev PKI certs (if missing)
@@ -14,9 +14,31 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $LogDir = Join-Path $RepoRoot "ai-workspace\logs\start-all"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
+$ports = @(5173, 8000, 9443, 4317, 4318)
+
+function Stop-AppTree {
+    param([int]$ProcessId)
+    if ($ProcessId -le 0) { return }
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
+    try {
+        & taskkill /F /T /PID $ProcessId 2>&1 | Out-Null
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
+function Clear-AppPorts {
+    $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue
+    foreach ($c in $conns) {
+        Stop-AppTree -ProcessId $c.OwningProcess
+    }
+}
+
 $procs = @()
 
 try {
+    Clear-AppPorts
     Write-Host "[1/6] Starting Podman Compose (standard profile)..." -ForegroundColor Cyan
     & podman compose -f (Join-Path $RepoRoot "deploy\compose\compose.yml") --profile standard up -d --wait
     if ($LASTEXITCODE -ne 0) { throw "podman compose up failed ($LASTEXITCODE)" }
@@ -47,9 +69,9 @@ try {
     }
 
     Write-Host "[4/6] Starting Go ingestion gateway..." -ForegroundColor Cyan
-    $env:HUMMINGBIRD_TLS_CA = Join-Path $CertDir "ca.crt"
-    $env:HUMMINGBIRD_TLS_CERT = Join-Path $CertDir "gateway.crt"
-    $env:HUMMINGBIRD_TLS_KEY = Join-Path $CertDir "gateway.key"
+    $env:ZENVORA_TLS_CA = Join-Path $CertDir "ca.crt"
+    $env:ZENVORA_TLS_CERT = Join-Path $CertDir "gateway.crt"
+    $env:ZENVORA_TLS_KEY = Join-Path $CertDir "gateway.key"
     $gwProc = Start-Process -FilePath "go" -ArgumentList @("run", "./cmd/gateway") `
         -WorkingDirectory (Join-Path $RepoRoot "gateway") `
         -RedirectStandardOutput (Join-Path $LogDir "gateway.out.log") `
@@ -77,7 +99,7 @@ try {
     $procs += $uiProc
 
     Write-Host ""
-    Write-Host "Hummingbird stack is running!" -ForegroundColor Green
+    Write-Host "Zenvora stack is running!" -ForegroundColor Green
     Write-Host "  Frontend : http://localhost:5173"
     Write-Host "  API      : http://127.0.0.1:8000 (docs: http://127.0.0.1:8000/docs)"
     Write-Host "  Gateway  : mTLS :9443 | OTLP gRPC :4317 | OTLP HTTP :4318"
@@ -95,10 +117,11 @@ try {
         }
     }
 } finally {
-    Write-Host "`nStopping Hummingbird app processes..." -ForegroundColor Yellow
+    Write-Host "`nStopping Zenvora app processes and freeing ports..." -ForegroundColor Yellow
     foreach ($p in $procs) {
         if ($p -and -not $p.HasExited) {
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Stop-AppTree -ProcessId $p.Id
         }
     }
+    Clear-AppPorts
 }

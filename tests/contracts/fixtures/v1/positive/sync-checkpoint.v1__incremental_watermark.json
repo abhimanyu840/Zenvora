@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333305",
+  "signal_type": "entities",
+  "stream_name": "cmdb_ci_server",
+  "sync_mode": "incremental_watermark",
+  "sync_status": "idle",
+  "run_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+  "committed_watermark": "2026-12-16T09:55:00Z",
+  "committed_cursor": "offset=1500",
+  "pending_cursor": null,
+  "overlap_seconds": 300,
+  "last_successful_sync_at": "2026-12-16T09:55:10Z",
+  "last_full_sync_completed_at": "2026-12-16T02:00:00Z",
+  "records_upserted": 124,
+  "records_skipped_unchanged": 1376,
+  "records_failed": 0,
+  "tombstone_policy": {
+    "enabled": true,
+    "missed_full_sync_threshold": 2,
+    "grace_period_seconds": 86400,
+    "max_tombstone_ratio": 0.2,
+    "tombstone_retention_days": 30
+  },
+  "tombstone_stats": {
+    "active_entity_count": 1500,
+    "missing_grace_count": 2,
+    "proposed_tombstone_count": 0,
+    "tombstoned_count": 12
+  },
+  "updated_at": "2026-12-16T09:55:10Z"
+}

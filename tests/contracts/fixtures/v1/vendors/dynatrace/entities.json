@@ -1,0 +1,30 @@
+{
+  "totalCount": 2,
+  "pageSize": 500,
+  "entities": [
+    {
+      "entityId": "HOST-0000000000000001",
+      "type": "HOST",
+      "displayName": "sanitized-host-1.example.invalid",
+      "lastSeenTms": 1766193300000,
+      "properties": {
+        "fqdn": "sanitized-host-1.example.invalid",
+        "ipAddress": [
+          "198.51.100.41"
+        ],
+        "osType": "LINUX"
+      }
+    },
+    {
+      "entityId": "SERVICE-0000000000000002",
+      "type": "SERVICE",
+      "displayName": "orders-api",
+      "lastSeenTms": 1766193360000,
+      "properties": {
+        "serviceName": "orders-api",
+        "cloudType": "AWS",
+        "awsInstanceId": "i-00000000000000001"
+      }
+    }
+  ]
+}

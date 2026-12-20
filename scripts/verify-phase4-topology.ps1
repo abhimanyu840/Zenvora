@@ -145,8 +145,8 @@ from connectors.servicenow.mock_server import MockServiceNowServer
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 DEV_TOKEN = "hb_dev_token_local_only_00000001"
 PG_APP_DSN = os.environ.get(
-    "HUMMINGBIRD_PG_APP_DSN",
-    "postgresql://hummingbird_app:dev_app_pw@127.0.0.1:5432/hummingbird",
+    "ZENVORA_PG_APP_DSN",
+    "postgresql://zenvora_app:dev_app_pw@127.0.0.1:5432/zenvora",
 )
 CH_HTTP = "http://127.0.0.1:8123/"
 API_BASE = "http://127.0.0.1:8000"
@@ -234,7 +234,7 @@ def ch_query(sql: str) -> str:
         port=8123,
         username="default",
         password="dev_ch_pw",
-        database="hummingbird",
+        database="zenvora",
     )
     try:
         res = client.query(sql)
@@ -382,16 +382,16 @@ def main() -> None:
             while time.time() < deadline:
                 otlp_count = int(
                     ch_query(
-                        f"SELECT count() FROM hummingbird.metrics_samples "
+                        f"SELECT count() FROM zenvora.metrics_samples "
                         f"WHERE tenant_id = '{TENANT_ID}' AND series_id IN ("
-                        f"SELECT series_id FROM hummingbird.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{otlp_metric}')"
+                        f"SELECT series_id FROM zenvora.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{otlp_metric}')"
                     )
                 )
                 prom_count = int(
                     ch_query(
-                        f"SELECT count() FROM hummingbird.metrics_samples "
+                        f"SELECT count() FROM zenvora.metrics_samples "
                         f"WHERE tenant_id = '{TENANT_ID}' AND series_id IN ("
-                        f"SELECT series_id FROM hummingbird.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{prom_metric}')"
+                        f"SELECT series_id FROM zenvora.metrics_series WHERE tenant_id = '{TENANT_ID}' AND metric_name = '{prom_metric}')"
                     )
                 )
                 if otlp_count >= 1 and prom_count >= 1:
@@ -507,9 +507,9 @@ try {
         -PassThru -WindowStyle Hidden
 
     $env:QUEUE_BACKEND = "kafka"
-    $env:HUMMINGBIRD_GATEWAY_LISTEN = "127.0.0.1:9443"
-    $env:HUMMINGBIRD_OTLP_GRPC_LISTEN = "127.0.0.1:4317"
-    $env:HUMMINGBIRD_OTLP_HTTP_LISTEN = "127.0.0.1:4318"
+    $env:ZENVORA_GATEWAY_LISTEN = "127.0.0.1:9443"
+    $env:ZENVORA_OTLP_GRPC_LISTEN = "127.0.0.1:4317"
+    $env:ZENVORA_OTLP_HTTP_LISTEN = "127.0.0.1:4318"
     $GatewayProc = Start-Process -FilePath $GatewayExe `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput (Join-Path $LogDir "gateway.out.log") `

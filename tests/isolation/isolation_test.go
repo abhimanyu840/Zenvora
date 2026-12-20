@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
@@ -38,9 +38,9 @@ import (
 
 const (
 	defaultGatewayAddr  = "127.0.0.1:9443"
-	defaultPGMigrateDSN = "postgres://hummingbird_migrator:dev_migrator_pw@127.0.0.1:5432/hummingbird?sslmode=disable"
-	defaultPGAppDSN     = "postgres://hummingbird_app:dev_app_pw@127.0.0.1:5432/hummingbird?sslmode=disable"
-	defaultCHDSN        = "clickhouse://default:dev_ch_pw@127.0.0.1:9000/hummingbird"
+	defaultPGMigrateDSN = "postgres://zenvora_migrator:dev_migrator_pw@127.0.0.1:5432/zenvora?sslmode=disable"
+	defaultPGAppDSN     = "postgres://zenvora_app:dev_app_pw@127.0.0.1:5432/zenvora?sslmode=disable"
+	defaultCHDSN        = "clickhouse://default:dev_ch_pw@127.0.0.1:9000/zenvora"
 	defaultAPIURL       = "http://127.0.0.1:8000"
 )
 
@@ -53,8 +53,8 @@ func envOrDefault(key, fallback string) string {
 
 func requireIntegration(t *testing.T) {
 	t.Helper()
-	if testing.Short() || os.Getenv("HUMMINGBIRD_INTEGRATION") != "1" {
-		t.Skip("skipping live cross-tenant integration test (set HUMMINGBIRD_INTEGRATION=1 and omit -short)")
+	if testing.Short() || os.Getenv("ZENVORA_INTEGRATION") != "1" {
+		t.Skip("skipping live cross-tenant integration test (set ZENVORA_INTEGRATION=1 and omit -short)")
 	}
 }
 
@@ -65,7 +65,7 @@ func repoPath(rel string) string {
 func TestSpiffeSANMismatchContract(t *testing.T) {
 	tenantA := uuid.NewString()
 	tenantB := uuid.NewString()
-	spiffeURI, err := url.Parse(fmt.Sprintf("spiffe://hummingbird/tenant/%s/host/iso-host-01", tenantA))
+	spiffeURI, err := url.Parse(fmt.Sprintf("spiffe://zenvora/tenant/%s/host/iso-host-01", tenantA))
 	if err != nil {
 		t.Fatalf("parse SPIFFE URI: %v", err)
 	}
@@ -93,8 +93,8 @@ func TestTenantScopedSQLContracts(t *testing.T) {
 
 func issueEphemeralMTLS(t *testing.T, tenantID, hostID string) *tls.Config {
 	t.Helper()
-	caCertPath := envOrDefault("HUMMINGBIRD_TLS_CA", repoPath("deploy/certs/ca.crt"))
-	caKeyPath := envOrDefault("HUMMINGBIRD_TLS_CA_KEY", repoPath("deploy/certs/ca.key"))
+	caCertPath := envOrDefault("ZENVORA_TLS_CA", repoPath("deploy/certs/ca.crt"))
+	caKeyPath := envOrDefault("ZENVORA_TLS_CA_KEY", repoPath("deploy/certs/ca.key"))
 
 	caCertPEM, err := os.ReadFile(caCertPath)
 	if err != nil {
@@ -120,7 +120,7 @@ func issueEphemeralMTLS(t *testing.T, tenantID, hostID string) *tls.Config {
 		t.Fatalf("generate client key: %v", err)
 	}
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 62))
-	spiffeURI, _ := url.Parse(fmt.Sprintf("spiffe://hummingbird/tenant/%s/host/%s", tenantID, hostID))
+	spiffeURI, _ := url.Parse(fmt.Sprintf("spiffe://zenvora/tenant/%s/host/%s", tenantID, hostID))
 	now := time.Now().UTC()
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
@@ -154,7 +154,7 @@ func TestGatewayRejectsTenantSANMismatch(t *testing.T) {
 	tlsCfg := issueEphemeralMTLS(t, tenantA, hostID)
 
 	conn, err := grpc.NewClient(
-		envOrDefault("HUMMINGBIRD_GATEWAY_ADDR", defaultGatewayAddr),
+		envOrDefault("ZENVORA_GATEWAY_ADDR", defaultGatewayAddr),
 		grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)),
 	)
 	if err != nil {
@@ -188,13 +188,13 @@ func TestGatewayRejectsTenantSANMismatch(t *testing.T) {
 func TestPostgresRLSCrossTenantIsolation(t *testing.T) {
 	requireIntegration(t)
 
-	migratorDB, err := sql.Open("pgx", envOrDefault("HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN))
+	migratorDB, err := sql.Open("pgx", envOrDefault("ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN))
 	if err != nil {
 		t.Fatalf("open migrator DB: %v", err)
 	}
 	defer migratorDB.Close()
 
-	appDB, err := sql.Open("pgx", envOrDefault("HUMMINGBIRD_PG_APP_DSN", defaultPGAppDSN))
+	appDB, err := sql.Open("pgx", envOrDefault("ZENVORA_PG_APP_DSN", defaultPGAppDSN))
 	if err != nil {
 		t.Fatalf("open app DB: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestPostgresRLSCrossTenantIsolation(t *testing.T) {
 func TestClickHouseCrossTenantIsolation(t *testing.T) {
 	requireIntegration(t)
 
-	opts, err := clickhouse.ParseDSN(envOrDefault("HUMMINGBIRD_CH_DSN", defaultCHDSN))
+	opts, err := clickhouse.ParseDSN(envOrDefault("ZENVORA_CH_DSN", defaultCHDSN))
 	if err != nil {
 		t.Fatalf("parse ClickHouse DSN: %v", err)
 	}
@@ -329,13 +329,13 @@ func TestClickHouseCrossTenantIsolation(t *testing.T) {
 func TestFastAPICrossTenantIsolation(t *testing.T) {
 	requireIntegration(t)
 
-	migratorDB, err := sql.Open("pgx", envOrDefault("HUMMINGBIRD_PG_MIGRATE_DSN", defaultPGMigrateDSN))
+	migratorDB, err := sql.Open("pgx", envOrDefault("ZENVORA_PG_MIGRATE_DSN", defaultPGMigrateDSN))
 	if err != nil {
 		t.Fatalf("open migrator DB: %v", err)
 	}
 	defer migratorDB.Close()
 
-	chOpts, err := clickhouse.ParseDSN(envOrDefault("HUMMINGBIRD_CH_DSN", defaultCHDSN))
+	chOpts, err := clickhouse.ParseDSN(envOrDefault("ZENVORA_CH_DSN", defaultCHDSN))
 	if err != nil {
 		t.Fatalf("parse ClickHouse DSN: %v", err)
 	}
@@ -419,7 +419,7 @@ func TestFastAPICrossTenantIsolation(t *testing.T) {
 		t.Fatalf("insert logs: %v", err)
 	}
 
-	apiBase := strings.TrimRight(envOrDefault("HUMMINGBIRD_API_URL", defaultAPIURL), "/")
+	apiBase := strings.TrimRight(envOrDefault("ZENVORA_API_URL", defaultAPIURL), "/")
 	httpClient := &http.Client{Timeout: 20 * time.Second}
 
 	doReq := func(method, path string, body []byte) (int, []byte) {

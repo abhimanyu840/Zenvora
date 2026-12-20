@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a CycloneDX 1.5 JSON SBOM from Hummingbird lockfiles using Python 3.11+ stdlib."""
+"""Generate a CycloneDX 1.5 JSON SBOM from Zenvora lockfiles using Python 3.11+ stdlib."""
 
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ def parse_go_mod(path: Path) -> list[dict[str, Any]]:
 
 
 def build_sbom(repo_root: Path) -> dict[str, Any]:
-    """Build CycloneDX 1.5 JSON SBOM for Hummingbird."""
+    """Build CycloneDX 1.5 JSON SBOM for Zenvora."""
     components: list[dict[str, Any]] = []
     components.extend(parse_cargo_lock(repo_root / "agent" / "Cargo.lock"))
     components.extend(parse_requirements_txt(repo_root / "api" / "requirements.txt"))
@@ -159,7 +159,7 @@ def build_sbom(repo_root: Path) -> dict[str, Any]:
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "component": {
                 "type": "application",
-                "name": "hummingbird",
+                "name": "zenvora",
                 "version": "0.1.0",
             },
         },

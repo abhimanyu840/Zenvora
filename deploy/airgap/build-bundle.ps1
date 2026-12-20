@@ -1,5 +1,6 @@
 param(
     [switch]$DryRun,
+    [switch]$BuildZenvora,
     [string]$OutputDir = "ai-workspace/scratch/airgap-bundle"
 )
 
@@ -38,7 +39,7 @@ foreach ($f in $StaticFiles) {
 }
 
 # 2. Stage Helm chart
-$HelmChartSrc = Join-Path $RepoRoot "deploy\helm\hummingbird"
+$HelmChartSrc = Join-Path $RepoRoot "deploy\helm\zenvora"
 if (-not (Test-Path (Join-Path $HelmChartSrc "Chart.yaml"))) {
     Write-Error "Missing Helm chart at $HelmChartSrc"
     exit 1
@@ -51,7 +52,7 @@ if (-not $DryRun -and $null -ne $HelmCmd) {
         exit 1
     }
 } else {
-    Copy-Item -Path $HelmChartSrc -Destination (Join-Path $BundleDir "charts\hummingbird") -Recurse -Force
+    Copy-Item -Path $HelmChartSrc -Destination (Join-Path $BundleDir "charts\zenvora") -Recurse -Force
 }
 
 # 3. Generate CycloneDX 1.5 JSON SBOM
@@ -63,22 +64,59 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-# 4. In full mode, export OCI tarballs and language dependency caches
+# 4. In full mode, export all 10 OCI tarballs (5 infra + 5 zenvora) and language dependency caches
+$InfraImages = @(
+    @{ Ref = "docker.io/apache/kafka:4.3.2"; Tar = "kafka-4.3.2.tar" },
+    @{ Ref = "docker.io/clickhouse/clickhouse-server:26.8.55-alpine"; Tar = "clickhouse-server-26.8.55-alpine.tar" },
+    @{ Ref = "docker.io/pgvector/pgvector:0.8.7-pg19-trixie"; Tar = "pgvector-0.8.7-pg19-trixie.tar" },
+    @{ Ref = "docker.io/valkey/valkey:9.2.1-alpine"; Tar = "valkey-9.2.1-alpine.tar" },
+    @{ Ref = "docker.io/chrislusf/seaweedfs:4.56"; Tar = "seaweedfs-4.56.tar" }
+)
+$ZenvoraImages = @(
+    @{ Ref = "zenvora/gateway:0.1.0"; Tar = "zenvora-gateway-0.1.0.tar"; Context = "gateway" },
+    @{ Ref = "zenvora/storage-writer:0.1.0"; Tar = "zenvora-storage-writer-0.1.0.tar"; Context = "storage" },
+    @{ Ref = "zenvora/collectors:0.1.0"; Tar = "zenvora-collectors-0.1.0.tar"; Context = "collectors" },
+    @{ Ref = "zenvora/api:0.1.0"; Tar = "zenvora-api-0.1.0.tar"; Context = "api" },
+    @{ Ref = "zenvora/ui:0.1.0"; Tar = "zenvora-ui-0.1.0.tar"; Context = "ui" }
+)
 if (-not $DryRun) {
-    $Images = @(
-        @{ Ref = "docker.io/apache/kafka:4.3.2"; Tar = "kafka-4.3.2.tar" },
-        @{ Ref = "docker.io/clickhouse/clickhouse-server:26.8.55-alpine"; Tar = "clickhouse-server-26.8.55-alpine.tar" },
-        @{ Ref = "docker.io/pgvector/pgvector:0.8.7-pg19-trixie"; Tar = "pgvector-0.8.7-pg19-trixie.tar" },
-        @{ Ref = "docker.io/valkey/valkey:9.2.1-alpine"; Tar = "valkey-9.2.1-alpine.tar" },
-        @{ Ref = "docker.io/chrislusf/seaweedfs:4.56"; Tar = "seaweedfs-4.56.tar" }
-    )
-    foreach ($img in $Images) {
+    $OciTool = if (Get-Command podman -ErrorAction SilentlyContinue) { "podman" } else { "docker" }
+    foreach ($img in $InfraImages) {
         $TarPath = Join-Path $BundleDir ("images\" + $img.Tar)
-        Write-Host "[airgap] Saving OCI image $($img.Ref) -> $TarPath"
-        & podman pull $img.Ref
-        if ($LASTEXITCODE -ne 0) { Write-Error "podman pull $($img.Ref) failed"; exit 1 }
-        & podman save -o $TarPath $img.Ref
-        if ($LASTEXITCODE -ne 0) { Write-Error "podman save $($img.Ref) failed"; exit 1 }
+        Write-Host "[airgap] Saving infra OCI image $($img.Ref) -> $TarPath"
+        & $OciTool pull $img.Ref
+        if ($LASTEXITCODE -ne 0) { Write-Error "$OciTool pull $($img.Ref) failed"; exit 1 }
+        & $OciTool save -o $TarPath $img.Ref
+        if ($LASTEXITCODE -ne 0) { Write-Error "$OciTool save $($img.Ref) failed"; exit 1 }
+    }
+    foreach ($img in $ZenvoraImages) {
+        $TarPath = Join-Path $BundleDir ("images\" + $img.Tar)
+        $CtxDir = Join-Path $RepoRoot $img.Context
+        $HasImage = $false
+        if ($OciTool -eq "podman") {
+            & $OciTool image exists $img.Ref 2>$null
+            $HasImage = ($LASTEXITCODE -eq 0)
+        } else {
+            & $OciTool image inspect $img.Ref *> $null
+            $HasImage = ($LASTEXITCODE -eq 0)
+        }
+        if ($BuildZenvora -or -not $HasImage) {
+            $Containerfile = @("Containerfile", "Dockerfile") |
+                ForEach-Object { Join-Path $CtxDir $_ } |
+                Where-Object { Test-Path $_ } |
+                Select-Object -First 1
+            if ($Containerfile) {
+                Write-Host "[airgap] Building $($img.Ref) from $Containerfile..."
+                & $OciTool build -t $img.Ref -f $Containerfile $CtxDir
+                if ($LASTEXITCODE -ne 0) { Write-Error "$OciTool build $($img.Ref) failed"; exit 1 }
+            } elseif (-not $HasImage) {
+                Write-Error "Local OCI image $($img.Ref) not found and no Dockerfile/Containerfile in $CtxDir"
+                exit 1
+            }
+        }
+        Write-Host "[airgap] Saving Zenvora OCI image $($img.Ref) -> $TarPath"
+        & $OciTool save -o $TarPath $img.Ref
+        if ($LASTEXITCODE -ne 0) { Write-Error "$OciTool save $($img.Ref) failed"; exit 1 }
     }
 
     $WheelsDir = Join-Path $BundleDir "caches\python-wheels"
@@ -90,7 +128,14 @@ if (-not $DryRun) {
     & cargo vendor --manifest-path (Join-Path $RepoRoot "agent\Cargo.toml") $CargoVendorDir
     if ($LASTEXITCODE -ne 0) { Write-Error "cargo vendor failed"; exit 1 }
 } else {
-    Write-Host "[airgap] -DryRun active: skipping OCI podman save, pip download, and cargo vendor"
+    $ManifestText = Get-Content -Path (Join-Path $BundleDir "manifest.yaml") -Raw
+    foreach ($img in ($InfraImages + $ZenvoraImages)) {
+        if ($ManifestText -notmatch [regex]::Escape("images/$($img.Tar)")) {
+            Write-Error "manifest.yaml missing expected tarball images/$($img.Tar)"
+            exit 1
+        }
+    }
+    Write-Host "[airgap] -DryRun active: validated all 10 manifest images; skipping OCI save, pip download, and cargo vendor"
 }
 
 # 5. Generate SHA-256 checksums for all bundled artifacts

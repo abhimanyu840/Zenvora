@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "tenant_id": "11111111-1111-4111-8111-111111111111",
+  "source_instance_id": "33333333-3333-4333-8333-333333333302",
+  "signal_type": "metrics",
+  "freshness_state": "broken",
+  "source_health_status": "healthy",
+  "delayed_after_seconds": 90,
+  "stale_after_seconds": 180,
+  "evaluated_at": "2026-12-16T10:00:00Z"
+}

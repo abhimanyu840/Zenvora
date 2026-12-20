@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Live Podman Compose E2E verification for Hummingbird v2.2 Universal Telemetry & Custom JSON.
+    Live Podman Compose E2E verification for Zenvora v2.2 Universal Telemetry & Custom JSON.
 .DESCRIPTION
     1. Seeds built-in vendor Mapping Profiles via POST /api/v1/telemetry/profiles/seed-presets.
     2. Registers a custom JSON ingest slug (hitachi-ops-push) bound to hitachi-ops-center-analyzer.
@@ -10,12 +10,12 @@
 param(
     [string]$ApiBaseUrl = "http://127.0.0.1:8000",
     [string]$GatewayHttpUrl = "http://127.0.0.1:4318",
-    [string]$BearerToken = $env:HUMMINGBIRD_API_TOKEN
+    [string]$BearerToken = $env:ZENVORA_API_TOKEN
 )
 
 $ErrorActionPreference = "Stop"
 if (-not $BearerToken) {
-    Write-Error "HUMMINGBIRD_API_TOKEN is required (or pass -BearerToken)."
+    Write-Error "ZENVORA_API_TOKEN is required (or pass -BearerToken)."
     exit 1
 }
 
