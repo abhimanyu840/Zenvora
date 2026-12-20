@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
 	"github.com/gosnmp/gosnmp"
 )
 
@@ -25,6 +25,10 @@ func (m *mockSNMPClient) Close() error {
 }
 
 func (m *mockSNMPClient) Get(_ []string) (*gosnmp.SnmpPacket, error) {
+	return m.pkt, nil
+}
+
+func (m *mockSNMPClient) GetBulk(_ []string, _ uint8, _ uint32) (*gosnmp.SnmpPacket, error) {
 	return m.pkt, nil
 }
 

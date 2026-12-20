@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
-	"github.com/abhimanyu840/HummingBird/mapper"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/mapper"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/tidwall/gjson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -194,23 +194,44 @@ func (c *Collector) fetchPageWithAuthRetry(
 	target Target,
 	maxBytes int64,
 ) ([]byte, error) {
+	// [HUMAN REVIEW] Connect-time SSRF validation on every GET/POST and paginated next_link URL.
 	if _, _, err := ValidateAndResolveURL(ctx, pageURL, target.ssrfPolicy()); err != nil {
 		return nil, err
 	}
 
+	method := strings.ToUpper(strings.TrimSpace(target.Profile.RequestMethod))
+	if method == "" {
+		method = http.MethodGet
+	}
+
 	for attempt := 0; attempt < 2; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+		var bodyReader io.Reader
+		if method == http.MethodPost {
+			bodyReader = strings.NewReader(target.Profile.RequestBody)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, pageURL, bodyReader)
 		if err != nil {
 			return nil, err
 		}
 		req.Header.Set("Accept", "application/json")
+		for k, v := range target.Profile.RequestHeaders {
+			key := strings.TrimSpace(k)
+			if key == "" || strings.EqualFold(key, "Host") || strings.EqualFold(key, "Content-Length") {
+				continue
+			}
+			req.Header.Set(key, v)
+		}
+		if method == http.MethodPost && req.Header.Get("Content-Type") == "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		// Apply auth after custom RequestHeaders so credentials/tokens cannot be overwritten.
 		if err := c.auth.Apply(ctx, client, req, target); err != nil {
 			return nil, err
 		}
 
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, fmt.Errorf("http get failed: %w", err)
+			return nil, fmt.Errorf("http %s failed: %w", strings.ToLower(method), err)
 		}
 
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))

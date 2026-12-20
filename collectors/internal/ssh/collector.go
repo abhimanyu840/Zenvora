@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	gossh "golang.org/x/crypto/ssh"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )

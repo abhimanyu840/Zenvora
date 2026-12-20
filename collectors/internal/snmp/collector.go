@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/gosnmp/gosnmp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -18,6 +18,7 @@ type SNMPClient interface {
 	Connect() error
 	Close() error
 	Get(oids []string) (*gosnmp.SnmpPacket, error)
+	GetBulk(oids []string, nonRepeaters uint8, maxRepetitions uint32) (*gosnmp.SnmpPacket, error)
 }
 
 type gosnmpAdapter struct {
@@ -37,6 +38,10 @@ func (a *gosnmpAdapter) Close() error {
 
 func (a *gosnmpAdapter) Get(oids []string) (*gosnmp.SnmpPacket, error) {
 	return a.client.Get(oids)
+}
+
+func (a *gosnmpAdapter) GetBulk(oids []string, nonRepeaters uint8, maxRepetitions uint32) (*gosnmp.SnmpPacket, error) {
+	return a.client.GetBulk(oids, nonRepeaters, maxRepetitions)
 }
 
 // ClientFactory constructs an SNMPClient for a target and its resolved credentials.

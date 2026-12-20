@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
 )
 
 type mockCloudAdapter struct {

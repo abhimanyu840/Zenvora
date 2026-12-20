@@ -1,15 +1,15 @@
-module github.com/abhimanyu840/HummingBird/collectors
+module github.com/abhimanyu840/Zenvora/collectors
 
 go 1.26.0
 
 replace (
-	github.com/abhimanyu840/HummingBird/mapper => ../mapper
-	github.com/abhimanyu840/HummingBird/proto/gen/go => ../proto/gen/go
+	github.com/abhimanyu840/Zenvora/mapper => ../mapper
+	github.com/abhimanyu840/Zenvora/proto/gen/go => ../proto/gen/go
 )
 
 require (
-	github.com/abhimanyu840/HummingBird/mapper v0.0.0
-	github.com/abhimanyu840/HummingBird/proto/gen/go v0.0.0
+	github.com/abhimanyu840/Zenvora/mapper v0.0.0
+	github.com/abhimanyu840/Zenvora/proto/gen/go v0.0.0
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/hashicorp/vault/api v1.23.0
 	github.com/masterzen/winrm v0.0.0-20261203182748-da935e8e1142

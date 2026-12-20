@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
 	gossh "golang.org/x/crypto/ssh"
 )
 

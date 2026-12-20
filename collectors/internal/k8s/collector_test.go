@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
 )
 
 func TestCollector_Collect(t *testing.T) {

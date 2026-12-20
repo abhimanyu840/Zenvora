@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
-	"github.com/abhimanyu840/HummingBird/mapper"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/mapper"
 )
 
 func TestConnectTimeSSRFDefense(t *testing.T) {
@@ -67,6 +67,37 @@ func TestConnectTimeSSRFDefense(t *testing.T) {
 	})
 	if _, err := client.Get(srv.URL); !errors.Is(err, ErrSSRFBlocked) {
 		t.Fatalf("expected redirect to metadata IP blocked with ErrSSRFBlocked, got %v", err)
+	}
+
+	// 6. IPv6 loopback and IPv4-mapped IPv6 metadata address must be blocked.
+	if _, _, err := ValidateAndResolveURL(ctx, "https://[::1]:8443/redfish/v1", SSRFPolicy{
+		AllowPrivate: true,
+	}); !errors.Is(err, ErrSSRFBlocked) {
+		t.Fatalf("expected IPv6 loopback blocked, got %v", err)
+	}
+	if _, _, err := ValidateAndResolveURL(ctx, "https://[::ffff:169.254.169.254]/latest/meta-data", SSRFPolicy{
+		AllowPrivate:         true,
+		AllowLoopbackForTest: true,
+	}); !errors.Is(err, ErrSSRFBlocked) {
+		t.Fatalf("expected IPv4-mapped IPv6 metadata IP blocked, got %v", err)
+	}
+
+	// 7. Redirect chain exceeding MaxRedirects must be blocked.
+	var hops atomic.Int32
+	loopSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hops.Add(1)
+		http.Redirect(w, r, "/hop-"+string(rune('0'+n)), http.StatusFound)
+	}))
+	defer loopSrv.Close()
+	loopPool := x509.NewCertPool()
+	loopPool.AddCert(loopSrv.Certificate())
+	loopClient := NewSSRFClient(SSRFPolicy{
+		AllowLoopbackForTest: true,
+		MaxRedirects:         2,
+		RootCAs:              loopPool,
+	})
+	if _, err := loopClient.Get(loopSrv.URL); !errors.Is(err, ErrSSRFBlocked) {
+		t.Fatalf("expected redirect limit exceeded with ErrSSRFBlocked, got %v", err)
 	}
 }
 

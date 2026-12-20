@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
-	"github.com/abhimanyu840/HummingBird/mapper"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/mapper"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 )
 
 func TestMockRedfishPaginationAndCEL(t *testing.T) {

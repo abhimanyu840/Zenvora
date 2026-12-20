@@ -5,8 +5,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -15,19 +17,25 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/collectors/internal/cloud"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/k8s"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/ratelimit"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/restapi"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/shard"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/snmp"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/ssh"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/vault"
-	"github.com/abhimanyu840/HummingBird/collectors/internal/winrm"
-	"github.com/abhimanyu840/HummingBird/mapper"
-	ingestv1 "github.com/abhimanyu840/HummingBird/proto/gen/go/hummingbird/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/autodiscovery"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/cloud"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/k8s"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/netflow"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/ratelimit"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/restapi"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/shard"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/sitebuf"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/snmp"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/snmptrap"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/ssh"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/syslog"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/vault"
+	"github.com/abhimanyu840/Zenvora/collectors/internal/winrm"
+	"github.com/abhimanyu840/Zenvora/mapper"
+	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/protobuf/proto"
 )
 
 // TargetSpec defines a configured agentless polling target.
@@ -56,13 +64,41 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	gatewayAddr := envOrDefault("HUMMINGBIRD_GATEWAY_ADDR", "127.0.0.1:9443")
-	caPath := envOrDefault("HUMMINGBIRD_TLS_CA", "deploy/certs/ca.crt")
-	certPath := envOrDefault("HUMMINGBIRD_TLS_CERT", "deploy/certs/agent.crt")
-	keyPath := envOrDefault("HUMMINGBIRD_TLS_KEY", "deploy/certs/agent.key")
+	gatewayAddr := envOrDefault("ZENVORA_GATEWAY_ADDR", "127.0.0.1:9443")
+	caPath := envOrDefault("ZENVORA_TLS_CA", "deploy/certs/ca.crt")
+	certPath := envOrDefault("ZENVORA_TLS_CERT", "deploy/certs/agent.crt")
+	keyPath := envOrDefault("ZENVORA_TLS_KEY", "deploy/certs/agent.key")
 	shardIndex := envIntOrDefault("SHARD_INDEX", 0)
 	shardCount := envIntOrDefault("SHARD_COUNT", 1)
+	shardMode := envOrDefault("SHARD_MODE", "modulo")
+	shardSelfID := os.Getenv("SHARD_SELF_ID")
+	var shardRing *shard.ConsistentHashRing
+	if shardMode == "consistent_hash" {
+		var peers []string
+		for _, p := range strings.Split(os.Getenv("SHARD_PEERS"), ",") {
+			if trimmed := strings.TrimSpace(p); trimmed != "" {
+				peers = append(peers, trimmed)
+			}
+		}
+		shardRing = shard.NewConsistentHashRing(peers, 64)
+	}
 	pollInterval := time.Duration(envIntOrDefault("POLL_INTERVAL_SECONDS", 30)) * time.Second
+
+	var diskBuf *sitebuf.DiskBuffer
+	if sitebufDir := strings.TrimSpace(os.Getenv("SITEBUF_DIR")); sitebufDir != "" {
+		db, err := sitebuf.Open(sitebuf.Config{
+			Dir:          sitebufDir,
+			MaxBytes:     64 << 20, // 64 MiB
+			MaxItemBytes: 4 << 20,  // 4 MiB
+		})
+		if err != nil {
+			log.Fatalf("init sitebuf %s: %v", sitebufDir, err)
+		}
+		diskBuf = db
+		defer func() {
+			_ = diskBuf.Close()
+		}()
+	}
 
 	credsProvider, err := initCredentialProvider()
 	if err != nil {
@@ -88,9 +124,9 @@ func main() {
 	restCol := restapi.NewCollector(credsProvider)
 
 	syncer := restapi.NewControlPlaneSyncer(
-		os.Getenv("HUMMINGBIRD_API_URL"),
-		os.Getenv("HUMMINGBIRD_API_TOKEN"),
-		os.Getenv("HUMMINGBIRD_TENANT_ID"),
+		os.Getenv("ZENVORA_API_URL"),
+		os.Getenv("ZENVORA_API_TOKEN"),
+		os.Getenv("ZENVORA_TENANT_ID"),
 	)
 	syncInterval := time.Duration(envIntOrDefault("TARGET_SYNC_INTERVAL_SECONDS", 60)) * time.Second
 
@@ -116,7 +152,7 @@ func main() {
 		}
 		var owned []TargetSpec
 		for _, t := range targets {
-			if shard.OwnsTarget(t.TenantID, t.SiteID, t.TargetID, shardIndex, shardCount) {
+			if shard.OwnsTargetByMode(shardMode, t.TenantID, t.SiteID, t.TargetID, shardSelfID, shardIndex, shardCount, shardRing) {
 				owned = append(owned, t)
 			}
 		}
@@ -124,7 +160,153 @@ func main() {
 	}
 
 	owned := loadOwned()
-	log.Printf("collectors started (shard=%d/%d, owned_targets=%d, interval=%s)", shardIndex, shardCount, len(owned), pollInterval)
+	log.Printf("collectors started (shard=%d/%d, mode=%s, owned_targets=%d, interval=%s)", shardIndex, shardCount, shardMode, len(owned), pollInterval)
+
+	colMetrics := newCollectorMetrics()
+	var ownedMu sync.RWMutex
+	ownedCount := len(owned)
+	healthAddr := envOrDefault("ZENVORA_COLLECTORS_HEALTH_LISTEN", ":8082")
+	var healthSrv *http.Server
+	if !strings.EqualFold(healthAddr, "off") {
+		healthMux := buildCollectorHealthMux(func() (bool, int) {
+			ownedMu.RLock()
+			defer ownedMu.RUnlock()
+			return grpcConn != nil, ownedCount
+		}, colMetrics)
+		healthSrv = &http.Server{
+			Addr:              healthAddr,
+			Handler:           healthMux,
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		go func() {
+			log.Printf("collectors health/metrics HTTP listening on %s", healthSrv.Addr)
+			if err := healthSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("collectors health/metrics HTTP error: %v", err)
+			}
+		}()
+	}
+
+	tenantID := os.Getenv("ZENVORA_TENANT_ID")
+	siteID := os.Getenv("ZENVORA_SITE_ID")
+
+	if envBoolOrDefault("SNMP_TRAP_ENABLED", false) {
+		trapLn, err := snmptrap.NewListener(snmptrap.Config{
+			Addr:     envOrDefault("SNMP_TRAP_ADDR", ":162"),
+			TenantID: tenantID,
+			SiteID:   siteID,
+			Buffer:   diskBuf,
+		})
+		if err != nil {
+			log.Fatalf("init snmptrap listener: %v", err)
+		}
+		go func() {
+			if err := trapLn.Start(ctx); err != nil {
+				log.Printf("snmptrap listener stopped: %v", err)
+			}
+		}()
+		defer func() {
+			_ = trapLn.Close()
+		}()
+	}
+
+	if envBoolOrDefault("SYSLOG_ENABLED", false) {
+		var tlsCfg *tls.Config
+		tlsCert := strings.TrimSpace(os.Getenv("SYSLOG_TLS_CERT"))
+		tlsKey := strings.TrimSpace(os.Getenv("SYSLOG_TLS_KEY"))
+		if tlsCert != "" && tlsKey != "" {
+			cert, err := tls.LoadX509KeyPair(tlsCert, tlsKey)
+			if err != nil {
+				log.Fatalf("load syslog tls keypair: %v", err)
+			}
+			tlsCfg = &tls.Config{
+				Certificates: []tls.Certificate{cert},
+				MinVersion:   tls.VersionTLS12,
+			}
+		}
+		sysLn, err := syslog.NewListener(syslog.Config{
+			UDPAddr:   envOrDefault("SYSLOG_UDP_ADDR", ":514"),
+			TCPAddr:   os.Getenv("SYSLOG_TCP_ADDR"),
+			TLSAddr:   os.Getenv("SYSLOG_TLS_ADDR"),
+			TLSConfig: tlsCfg,
+			TenantID:  tenantID,
+			SiteID:    siteID,
+			Buffer:    diskBuf,
+		})
+		if err != nil {
+			log.Fatalf("init syslog listener: %v", err)
+		}
+		go func() {
+			if err := sysLn.Start(ctx); err != nil {
+				log.Printf("syslog listener stopped: %v", err)
+			}
+		}()
+		defer func() {
+			_ = sysLn.Close()
+		}()
+	}
+
+	if envBoolOrDefault("FLOW_COLLECTOR_ENABLED", false) {
+		flowLn, err := netflow.NewListener(netflow.Config{
+			Addr:     envOrDefault("FLOW_COLLECTOR_ADDR", netflow.DefaultAddr),
+			TenantID: tenantID,
+			SiteID:   siteID,
+			Aggregator: netflow.AggregatorConfig{
+				MaxActiveFlows:         envIntOrDefault("FLOW_MAX_ACTIVE", netflow.DefaultMaxActiveFlows),
+				FlushInterval:          time.Duration(envIntOrDefault("FLOW_FLUSH_INTERVAL_SECONDS", 10)) * time.Second,
+				CollapseEphemeralPorts: envBoolOrDefault("FLOW_COLLAPSE_EPHEMERAL_PORTS", true),
+			},
+			OnFlush: func(flows []netflow.AggregatedFlow) {
+				if len(flows) == 0 || diskBuf == nil {
+					return
+				}
+				payload, err := json.Marshal(flows)
+				if err != nil {
+					log.Printf("marshal flow batch: %v", err)
+					return
+				}
+				if err := diskBuf.Enqueue(payload); err != nil {
+					log.Printf("spool flow batch to sitebuf: %v", err)
+				}
+			},
+		})
+		if err != nil {
+			log.Fatalf("init netflow listener: %v", err)
+		}
+		go func() {
+			if err := flowLn.Start(ctx); err != nil {
+				log.Printf("netflow listener stopped: %v", err)
+			}
+		}()
+		defer func() {
+			_ = flowLn.Close()
+		}()
+	}
+
+	if envBoolOrDefault("AUTODISCOVERY_ENABLED", false) {
+		rawPolicy := strings.TrimSpace(os.Getenv("AUTODISCOVERY_POLICY_JSON"))
+		if rawPolicy == "" {
+			log.Printf("autodiscovery enabled but AUTODISCOVERY_POLICY_JSON is empty; scanning remains idle")
+		} else {
+			var adPolicy autodiscovery.Policy
+			if err := json.Unmarshal([]byte(rawPolicy), &adPolicy); err != nil {
+				log.Fatalf("parse AUTODISCOVERY_POLICY_JSON: %v", err)
+			}
+			if err := adPolicy.Validate(); err != nil {
+				log.Fatalf("invalid AUTODISCOVERY_POLICY_JSON: %v", err)
+			}
+			adEngine := autodiscovery.NewEngine(credsProvider)
+			log.Printf("autodiscovery engine ready (policy=%s, site=%s)", adPolicy.PolicyID, adPolicy.SiteID)
+			go func() {
+				res, err := adEngine.Run(ctx, adPolicy, nil)
+				if err != nil {
+					log.Printf("autodiscovery run failed: %v", err)
+					return
+				}
+				log.Printf("autodiscovery run complete (scanned=%d, blocked_ssrf=%d, entities=%d, edges=%d)",
+					res.TargetsScanned, res.TargetsBlockedSSRF, len(res.Entities), len(res.Edges))
+			}()
+		}
+	}
 
 	var wg sync.WaitGroup
 	ticker := time.NewTicker(pollInterval)
@@ -133,6 +315,19 @@ func main() {
 	defer syncTicker.Stop()
 
 	runPoll := func() {
+		if diskBuf != nil {
+			_, _ = diskBuf.Flush(ctx, func(fctx context.Context, payload []byte) error {
+				var env ingestv1.Envelope
+				if err := proto.Unmarshal(payload, &env); err != nil {
+					return err
+				}
+				_, err := ingestClient.IngestBatch(fctx, &ingestv1.IngestBatchRequest{
+					Envelope: &env,
+					BatchId:  fmt.Sprintf("sitebuf-%d", time.Now().UnixNano()),
+				})
+				return err
+			})
+		}
 		for _, t := range owned {
 			t := t
 			wg.Add(1)
@@ -144,9 +339,11 @@ func main() {
 				}
 				envs, err := collectOne(ctx, t, snmpCol, winrmCol, sshCol, k8sCol, cloudCol, restCol)
 				if err != nil {
+					colMetrics.RecordPollResult(false)
 					log.Printf("collect %s (%s) failed: %v", t.TargetID, t.Protocol, err)
 					return
 				}
+				colMetrics.RecordPollResult(true)
 				sendCtx, sendCancel := context.WithTimeout(ctx, 10*time.Second)
 				defer sendCancel()
 				for i, env := range envs {
@@ -159,9 +356,20 @@ func main() {
 					})
 					if err != nil {
 						log.Printf("ship %s failed: %v", t.TargetID, err)
+						if diskBuf != nil {
+							if raw, mErr := proto.Marshal(env); mErr == nil {
+								if bErr := diskBuf.Enqueue(raw); bErr != nil {
+									log.Printf("sitebuf enqueue %s failed: %v", t.TargetID, bErr)
+								}
+							}
+						}
 					}
 				}
 			}()
+		}
+		if diskBuf != nil {
+			st := diskBuf.Stats()
+			colMetrics.SetSitebufStats(st.TotalBytes, int64(st.Depth), st.EvictedCount)
 		}
 	}
 
@@ -170,6 +378,11 @@ func main() {
 		select {
 		case <-ctx.Done():
 			log.Printf("collectors shutting down, draining in-flight polls")
+			if healthSrv != nil {
+				shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = healthSrv.Shutdown(shutdownCtx)
+				shutdownCancel()
+			}
 			done := make(chan struct{})
 			go func() {
 				wg.Wait()
@@ -183,6 +396,9 @@ func main() {
 			return
 		case <-syncTicker.C:
 			owned = loadOwned()
+			ownedMu.Lock()
+			ownedCount = len(owned)
+			ownedMu.Unlock()
 		case <-ticker.C:
 			runPoll()
 		}
@@ -332,4 +548,16 @@ func envIntOrDefault(key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+func envBoolOrDefault(key string, fallback bool) bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
 }

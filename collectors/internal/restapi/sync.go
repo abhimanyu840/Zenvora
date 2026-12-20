@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abhimanyu840/HummingBird/mapper"
+	"github.com/abhimanyu840/Zenvora/mapper"
 )
 
 type apiProfilesResponse struct {
@@ -41,7 +41,7 @@ type ControlPlaneSyncer struct {
 	Client   *http.Client
 }
 
-// NewControlPlaneSyncer builds a syncer for HUMMINGBIRD_API_URL.
+// NewControlPlaneSyncer builds a syncer for ZENVORA_API_URL.
 func NewControlPlaneSyncer(baseURL, apiToken, tenantID string) *ControlPlaneSyncer {
 	return &ControlPlaneSyncer{
 		BaseURL:  strings.TrimRight(strings.TrimSpace(baseURL), "/"),

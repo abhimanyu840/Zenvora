@@ -33,7 +33,9 @@ type SSRFPolicy struct {
 	MaxResponseBytes     int64
 	MaxRedirects         int
 	RootCAs              *x509.CertPool
-	Resolver             *net.Resolver
+	// [HUMAN REVIEW] Optional mTLS client certificate presented to targets requiring mutual TLS.
+	ClientCert *tls.Certificate
+	Resolver   *net.Resolver
 }
 
 func (p SSRFPolicy) normalized() SSRFPolicy {
@@ -123,12 +125,18 @@ func NewSSRFClient(policy SSRFPolicy) *http.Client {
 		KeepAlive: 30 * time.Second,
 	}
 
+	tlsCfg := &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		RootCAs:    p.RootCAs,
+	}
+	// [HUMAN REVIEW] Attach optional client certificate for mTLS without relaxing MinVersion or RootCAs.
+	if p.ClientCert != nil {
+		tlsCfg.Certificates = []tls.Certificate{*p.ClientCert}
+	}
+
 	transport := &http.Transport{
 		ForceAttemptHTTP2: true,
-		TLSClientConfig: &tls.Config{
-			MinVersion: tls.VersionTLS12,
-			RootCAs:    p.RootCAs,
-		},
+		TLSClientConfig:   tlsCfg,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil {
