@@ -62,7 +62,14 @@ echo "[pkg-verify] 3/3 Verifying .tar.gz in alpine:3.20 ($TAR_FILE)..."
   chmod +x "$BIN"
   LDD_OUT=$(ldd "$BIN" 2>&1 || true)
   echo "$LDD_OUT"
-  if ! echo "$LDD_OUT" | grep -qiE "not a dynamic executable|statically linked"; then
+  # Alpine ldd wraps ld-musl --list: static-PIE musl binaries print either only
+  # "/lib/ld-musl-<arch>.so.1 (0x...)" (x86_64) or "Not a valid dynamic program" (aarch64),
+  # never "=> <lib>" entries.
+  if echo "$LDD_OUT" | grep -qiE "=>|Error loading shared library|not found"; then
+    echo "ERROR: expected static musl binary, got dynamic deps: $LDD_OUT" >&2
+    exit 1
+  fi
+  if ! echo "$LDD_OUT" | grep -qiE "not a dynamic executable|statically linked|Not a valid dynamic program|/lib/ld-musl-"; then
     echo "ERROR: expected static musl binary, got: $LDD_OUT" >&2
     exit 1
   fi

@@ -1214,6 +1214,8 @@ class PostgresConnectionsStore:
             }
 
         return await self._exec(tenant_id, _q)
+
+    async def get_ai_engine(self, tenant_id: UUID) -> dict[str, Any]:
         def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any]:
             cur.execute(
                 """
