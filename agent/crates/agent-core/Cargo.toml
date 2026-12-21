@@ -15,14 +15,14 @@ priority = "optional"
 depends = "$auto"
 assets = [
     ["target/release/agent-core", "usr/bin/zenvora-agent", "755"],
-    ["../../deploy/agent/zenvora-agent.service", "lib/systemd/system/zenvora-agent.service", "644"],
+    ["../../../deploy/agent/zenvora-agent.service", "lib/systemd/system/zenvora-agent.service", "644"],
 ]
 
 [package.metadata.generate-rpm]
 name = "zenvora-agent"
 assets = [
     { source = "target/release/agent-core", dest = "/usr/bin/zenvora-agent", mode = "755" },
-    { source = "../../deploy/agent/zenvora-agent.service", dest = "/usr/lib/systemd/system/zenvora-agent.service", mode = "644" },
+    { source = "../../../deploy/agent/zenvora-agent.service", dest = "/usr/lib/systemd/system/zenvora-agent.service", mode = "644" },
 ]
 
 [features]

@@ -3,7 +3,7 @@
   <Package
       Name="Zenvora Agent"
       Manufacturer="Zenvora"
-      Version="!(bind.FileVersion.ZenvoraAgentExe)"
+      Version="$(var.ProductVersion)"
       UpgradeCode="8E9D5C4A-3F2B-4A1E-9C8D-7E6F5A4B3C2D"
       Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />

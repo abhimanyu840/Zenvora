@@ -9,16 +9,15 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 
 API_ROOT = Path(__file__).resolve().parents[1]
 if str(API_ROOT) not in sys.path:
     sys.path.insert(0, str(API_ROOT))
 
-from app.auth import AuthContext, get_current_tenant
-from app.main import app
-from app.routers.sources_freshness import (
+from app.auth import AuthContext, get_current_tenant  # noqa: E402
+from app.main import app  # noqa: E402
+from app.routers.sources_freshness import (  # noqa: E402
     compute_freshness_state,
     compute_thresholds,
     get_sources_freshness_store,
@@ -209,4 +208,6 @@ def test_sources_freshness_router_has_no_outbound_http_imports() -> None:
                 imported.add(alias.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
-    assert imported.isdisjoint(forbidden), f"Forbidden outbound HTTP imports found: {imported & forbidden}"
+    assert imported.isdisjoint(forbidden), (
+        f"Forbidden outbound HTTP imports found: {imported & forbidden}"
+    )

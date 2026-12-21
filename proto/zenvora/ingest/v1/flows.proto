@@ -2,8 +2,6 @@ syntax = "proto3";
 
 package zenvora.ingest.v1;
 
-option go_package = "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1";
-
 // FlowRecord represents an aggregated NetFlow/IPFIX/sFlow record over a time window.
 message FlowRecord {
   string tenant_id = 1;

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.audit import get_audit_logger
 from app.auth import AuthContext, get_token_verifier, hash_bearer_token
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.main import create_app
 
 TENANT_A = uuid4()
@@ -349,6 +349,13 @@ def test_admin_usage_meters() -> None:
     )
     assert r_ok.status_code == 200
     data = r_ok.json()
-    for key in ("hosts", "ingest_gb_per_day", "retention_days", "ai_queries_30d", "users", "api_tokens"):
+    for key in (
+        "hosts",
+        "ingest_gb_per_day",
+        "retention_days",
+        "ai_queries_30d",
+        "users",
+        "api_tokens",
+    ):
         assert key in data
         assert data[key]["status"] in ("ok", "warning", "critical")

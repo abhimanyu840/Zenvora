@@ -36,6 +36,9 @@ def test_no_endpoint_missing_auth_dependency() -> None:
         ("POST", "/api/v1/sso/saml/exchange"),
         ("POST", "/api/v1/auth/sso/discover"),
         ("POST", "/api/v1/auth/invites/accept"),
+        # Inbound alert webhook receiver: authenticated per-endpoint via IP allowlist +
+        # HMAC-SHA256 / Bearer / Basic secret verification (webhooks_alerts.py:660-678).
+        ("POST", "/api/v1/webhooks/alerts/{source_type}/{endpoint_id}"),
     }
     missing = []
     for path, r in _walk_api_routes(app.routes):

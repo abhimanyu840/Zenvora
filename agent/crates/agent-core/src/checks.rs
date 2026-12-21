@@ -73,7 +73,7 @@ fn decode_hex(hex: &str) -> Result<Vec<u8>, CheckError> {
         return Err(CheckError::InvalidSignature);
     }
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let hi = hex_nibble(pair[0]).ok_or(CheckError::InvalidSignature)?;
         let lo = hex_nibble(pair[1]).ok_or(CheckError::InvalidSignature)?;
         out.push((hi << 4) | lo);

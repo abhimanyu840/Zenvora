@@ -307,7 +307,7 @@ def _row_to_item(row: dict[str, Any], evaluated_at: datetime) -> SourceFreshness
 @router.get("/freshness", response_model=SourcesFreshnessResponse)
 async def list_sources_freshness(
     source_type: str | None = Query(default=None, max_length=128),
-    signal_type: SignalType | None = Query(default=None),
+    signal_type: SignalType | None = Query(default=None),  # noqa: B008
     auth: AuthContext = Depends(require_permission("telemetry:read")),  # noqa: B008
     store: SourcesFreshnessStore = Depends(get_sources_freshness_store),  # noqa: B008
 ) -> SourcesFreshnessResponse:

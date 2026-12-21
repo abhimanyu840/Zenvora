@@ -119,7 +119,9 @@ class PostgresProfilePackStore:
                 for r in cur.fetchall()
             ]
 
-    def _get_sync(self, tenant_id: UUID, pack_id: str, version: str | None) -> dict[str, Any] | None:
+    def _get_sync(
+        self, tenant_id: UUID, pack_id: str, version: str | None
+    ) -> dict[str, Any] | None:
         with self._connect_tenant(tenant_id) as conn, conn.cursor() as cur:
             if version:
                 cur.execute(

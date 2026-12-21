@@ -8,7 +8,9 @@ from app.auth import AuthContext, get_current_tenant
 from app.main import create_app
 
 
-def _make_client(role: str = "admin", tenant_id: str = "00000000-0000-0000-0000-000000000001") -> TestClient:
+def _make_client(
+    role: str = "admin", tenant_id: str = "00000000-0000-0000-0000-000000000001"
+) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_current_tenant] = lambda: AuthContext(
         tenant_id=tenant_id,

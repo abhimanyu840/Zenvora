@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import psycopg
@@ -33,7 +33,7 @@ def _ch_query_rows(ch_client: Any, query: str, parameters: dict[str, Any]) -> li
     result = ch_client.query(query, parameters=parameters)
     cols = list(getattr(result, "column_names", []) or [])
     rows = getattr(result, "result_rows", []) or []
-    return [dict(zip(cols, row)) for row in rows]
+    return [dict(zip(cols, row, strict=False)) for row in rows]
 
 
 @router.get("/top-talkers")
@@ -41,13 +41,13 @@ async def get_top_talkers(
     request: Request,
     window_minutes: int = Query(default=15, ge=1, le=1440),
     limit: int = Query(default=20, ge=1, le=100),
-    auth: AuthContext = Depends(require_permission("metrics:read")),
+    auth: AuthContext = Depends(require_permission("metrics:read")),  # noqa: B008
 ) -> dict[str, Any]:
     ch_client = getattr(request.app.state, "clickhouse", None)
     if ch_client is None:
         return {"tenant_id": auth.tenant_id, "window_minutes": window_minutes, "items": []}
 
-    since = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+    since = datetime.now(UTC) - timedelta(minutes=window_minutes)
     query = """
         SELECT
             src_ip,
@@ -74,13 +74,13 @@ async def get_conversations(
     request: Request,
     window_minutes: int = Query(default=15, ge=1, le=1440),
     limit: int = Query(default=50, ge=1, le=200),
-    auth: AuthContext = Depends(require_permission("metrics:read")),
+    auth: AuthContext = Depends(require_permission("metrics:read")),  # noqa: B008
 ) -> dict[str, Any]:
     ch_client = getattr(request.app.state, "clickhouse", None)
     if ch_client is None:
         return {"tenant_id": auth.tenant_id, "window_minutes": window_minutes, "items": []}
 
-    since = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+    since = datetime.now(UTC) - timedelta(minutes=window_minutes)
     query = """
         SELECT
             src_ip,
@@ -109,13 +109,13 @@ async def get_conversations(
 async def get_exporters(
     request: Request,
     window_minutes: int = Query(default=60, ge=1, le=1440),
-    auth: AuthContext = Depends(require_permission("metrics:read")),
+    auth: AuthContext = Depends(require_permission("metrics:read")),  # noqa: B008
 ) -> dict[str, Any]:
     ch_client = getattr(request.app.state, "clickhouse", None)
     if ch_client is None:
         return {"tenant_id": auth.tenant_id, "window_minutes": window_minutes, "items": []}
 
-    since = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+    since = datetime.now(UTC) - timedelta(minutes=window_minutes)
     query = """
         SELECT
             exporter_ip,
@@ -187,9 +187,9 @@ def _upsert_flow_policy_sync(dsn: str, tenant_id: str, body: FlowPolicyUpdate) -
 @router.put("/policies")
 async def update_flow_policies(
     body: FlowPolicyUpdate,
-    auth: AuthContext = Depends(require_permission("admin:write")),
-    settings: Settings = Depends(get_settings),
-    audit: AuditLogger = Depends(get_audit_logger),
+    auth: AuthContext = Depends(require_permission("admin:write")),  # noqa: B008
+    settings: Settings = Depends(get_settings),  # noqa: B008
+    audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
 ) -> dict[str, Any]:
     if not settings.postgres_dsn:
         raise HTTPException(

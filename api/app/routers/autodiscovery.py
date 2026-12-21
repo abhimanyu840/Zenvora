@@ -1,4 +1,4 @@
-"""Control-plane CRUD and triage approval for Auto-Discovery policies, runs, and staged entities (Phase 50)."""
+"""Control-plane CRUD and triage approval for Auto-Discovery (Phase 50)."""
 
 from __future__ import annotations
 
@@ -185,7 +185,8 @@ class PostgresAutoDiscoveryStore:
             cur.execute(
                 """
                 SELECT id, policy_id, site_id, status, targets_scanned, entities_staged,
-                       entities_auto_enrolled, edges_observed, started_at, finished_at, error_summary
+                       entities_auto_enrolled, edges_observed, started_at, finished_at,
+                       error_summary
                 FROM autodiscovery_runs
                 ORDER BY started_at DESC
                 LIMIT %s
@@ -340,7 +341,11 @@ async def approve_staged_entity(
     audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
 ) -> dict[str, Any]:
     updated = await asyncio.to_thread(
-        store._transition_staged_sync, auth.tenant_id, entity_id, "active", str(auth.actor_id or auth.role)
+        store._transition_staged_sync,
+        auth.tenant_id,
+        entity_id,
+        "active",
+        str(auth.actor_id or auth.role),
     )
     if not updated:
         raise HTTPException(
@@ -365,7 +370,11 @@ async def ignore_staged_entity(
     audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
 ) -> dict[str, Any]:
     updated = await asyncio.to_thread(
-        store._transition_staged_sync, auth.tenant_id, entity_id, "ignored", str(auth.actor_id or auth.role)
+        store._transition_staged_sync,
+        auth.tenant_id,
+        entity_id,
+        "ignored",
+        str(auth.actor_id or auth.role),
     )
     if not updated:
         raise HTTPException(

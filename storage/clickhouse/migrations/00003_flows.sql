@@ -11,8 +11,8 @@ CREATE TABLE IF NOT EXISTS flows_raw
     src_port      UInt16,
     dst_port      UInt16,
     protocol      UInt8,
-    bytes         UInt64 CODEC(Gorilla, ZSTD(1)),
-    packets       UInt64 CODEC(Gorilla, ZSTD(1)),
+    bytes         UInt64 CODEC(T64, ZSTD(1)),
+    packets       UInt64 CODEC(T64, ZSTD(1)),
     flows_count   UInt64 CODEC(ZSTD(1)),
     tcp_flags     UInt16,
     input_snmp    UInt32,
@@ -38,8 +38,8 @@ CREATE TABLE IF NOT EXISTS flows_1m
     dst_ip       IPv6,
     protocol     UInt8,
     dst_port     UInt16,
-    bytes        UInt64 CODEC(Gorilla, ZSTD(1)),
-    packets      UInt64 CODEC(Gorilla, ZSTD(1)),
+    bytes        UInt64 CODEC(T64, ZSTD(1)),
+    packets      UInt64 CODEC(T64, ZSTD(1)),
     flows_count  UInt64 CODEC(ZSTD(1))
 )
 ENGINE = SummingMergeTree()
@@ -74,8 +74,8 @@ CREATE TABLE IF NOT EXISTS flows_5m
     dst_ip       IPv6,
     protocol     UInt8,
     dst_port     UInt16,
-    bytes        UInt64 CODEC(Gorilla, ZSTD(1)),
-    packets      UInt64 CODEC(Gorilla, ZSTD(1)),
+    bytes        UInt64 CODEC(T64, ZSTD(1)),
+    packets      UInt64 CODEC(T64, ZSTD(1)),
     flows_count  UInt64 CODEC(ZSTD(1))
 )
 ENGINE = SummingMergeTree()

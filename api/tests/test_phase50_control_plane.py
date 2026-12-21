@@ -1,4 +1,4 @@
-"""Unit tests for Phase 50 profile-packs and autodiscovery control-plane routers and RLS migration."""
+"""Unit tests for Phase 50 profile-packs and autodiscovery routers and RLS migration."""
 
 from __future__ import annotations
 
@@ -92,7 +92,11 @@ def test_profile_pack_bounds_and_secret_ref_enforced() -> None:
     }
     assert client.post("/api/v1/profile-packs", json=bad_cel).status_code == 422
 
-    bad_key = {**bad_cel, "cel_cost_limit": 10000, "signature": {"algorithm": "ed25519", "key_id": "", "content_sha256": "a" * 64}}
+    bad_key = {
+        **bad_cel,
+        "cel_cost_limit": 10000,
+        "signature": {"algorithm": "ed25519", "key_id": "", "content_sha256": "a" * 64},
+    }
     assert client.post("/api/v1/profile-packs", json=bad_key).status_code == 422
 
     bad_secret = {**bad_cel, "cel_cost_limit": 10000, "auth": {"secret_ref": "../secret"}}
@@ -102,7 +106,11 @@ def test_profile_pack_bounds_and_secret_ref_enforced() -> None:
 def test_migration_00022_rls_and_grants() -> None:
     repo_root = pathlib.Path(__file__).resolve().parents[2]
     sql = (
-        repo_root / "storage" / "postgres" / "migrations" / "00022_phase50_profile_packs_autodiscovery.sql"
+        repo_root
+        / "storage"
+        / "postgres"
+        / "migrations"
+        / "00022_phase50_profile_packs_autodiscovery.sql"
     ).read_text(encoding="utf-8")
     tables = [
         "universal_profile_packs",
@@ -115,4 +123,4 @@ def test_migration_00022_rls_and_grants() -> None:
         assert f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY" in sql
         assert f"ALTER TABLE {t} FORCE ROW LEVEL SECURITY" in sql
         assert f"{t}_tenant_isolation" in sql
-        assert f"TO zenvora_app" in sql
+        assert "TO zenvora_app" in sql

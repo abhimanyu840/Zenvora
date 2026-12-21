@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -39,7 +39,7 @@ MAX_CONFIG_IMPORT_BYTES = 2 * 1024 * 1024  # 2 MiB hard cap (T-41-04)
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 # ---------------------------------------------------------------------------
@@ -176,8 +176,8 @@ class SaasCompletenessStore:
                             params.append(category)
                         params.append(limit)
                         cur.execute(
-                            f"SELECT id::text, tenant_id::text, user_id::text, category, title, body, "
-                            f"resource_type, resource_id, link_path, is_read, created_at::text "
+                            "SELECT id::text, tenant_id::text, user_id::text, category, title, "
+                            "body, resource_type, resource_id, link_path, is_read, created_at::text "  # noqa: E501
                             f"FROM user_notifications WHERE {' AND '.join(clauses)} "
                             f"ORDER BY created_at DESC LIMIT %s",
                             tuple(params),
@@ -225,10 +225,12 @@ class SaasCompletenessStore:
                         )
                         cur.execute(
                             "INSERT INTO user_notifications "
-                            "(id, tenant_id, user_id, category, title, body, resource_type, resource_id, link_path) "
+                            "(id, tenant_id, user_id, category, title, body, "
+                            "resource_type, resource_id, link_path) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                            "RETURNING id::text, tenant_id::text, user_id::text, category, title, body, "
-                            "resource_type, resource_id, link_path, is_read, created_at::text",
+                            "RETURNING id::text, tenant_id::text, user_id::text, category, "
+                            "title, body, resource_type, resource_id, link_path, is_read, "
+                            "created_at::text",
                             (
                                 item["id"],
                                 item["tenant_id"],
@@ -366,7 +368,8 @@ class SaasCompletenessStore:
                         )
                         cur.execute(
                             "INSERT INTO user_preferences "
-                            "(tenant_id, user_id, default_landing_page, theme, density, timezone, language, notification_rules, updated_at) "
+                            "(tenant_id, user_id, default_landing_page, theme, density, "
+                            "timezone, language, notification_rules, updated_at) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, now()) "
                             "ON CONFLICT (tenant_id, user_id) DO UPDATE SET "
                             "default_landing_page = EXCLUDED.default_landing_page, "
@@ -437,7 +440,7 @@ class SaasCompletenessStore:
 
 def get_saas_store(
     request: Request,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> SaasCompletenessStore:
     store = getattr(request.app.state, "saas_completeness_store", None)
     if store is None:
@@ -483,10 +486,10 @@ async def emit_notification(
 @router.get("/notifications", response_model=NotificationListResponse)
 async def list_notifications(
     unread_only: bool = Query(default=False),
-    category: NotificationCategory | None = Query(default=None),
+    category: NotificationCategory | None = Query(default=None),  # noqa: B008
     limit: int = Query(default=50, ge=1, le=200),
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    store: SaasCompletenessStore = Depends(get_saas_store),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    store: SaasCompletenessStore = Depends(get_saas_store),  # noqa: B008
 ) -> NotificationListResponse:
     rows, unread_count = await store.list_notifications(
         tenant_id=auth.tenant_id,
@@ -504,8 +507,8 @@ async def list_notifications(
 @router.post("/notifications/{notification_id}/read")
 async def mark_notification_read(
     notification_id: str,
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    store: SaasCompletenessStore = Depends(get_saas_store),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    store: SaasCompletenessStore = Depends(get_saas_store),  # noqa: B008
 ) -> dict[str, Any]:
     updated = await store.mark_notification_read(auth.tenant_id, auth.actor_id, notification_id)
     if not updated:
@@ -515,8 +518,8 @@ async def mark_notification_read(
 
 @router.post("/notifications/read-all")
 async def mark_all_notifications_read(
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    store: SaasCompletenessStore = Depends(get_saas_store),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    store: SaasCompletenessStore = Depends(get_saas_store),  # noqa: B008
 ) -> dict[str, Any]:
     count = await store.mark_all_notifications_read(auth.tenant_id, auth.actor_id)
     return {"status": "ok", "marked_read": count}
@@ -529,8 +532,8 @@ async def mark_all_notifications_read(
 
 @router.get("/users/me/preferences", response_model=UserPreferences)
 async def get_my_preferences(
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    store: SaasCompletenessStore = Depends(get_saas_store),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    store: SaasCompletenessStore = Depends(get_saas_store),  # noqa: B008
 ) -> UserPreferences:
     prefs = await store.get_preferences(auth.tenant_id, auth.actor_id)
     return UserPreferences(**prefs)
@@ -539,8 +542,8 @@ async def get_my_preferences(
 @router.put("/users/me/preferences", response_model=UserPreferences)
 async def update_my_preferences(
     payload: UserPreferencesUpdate,
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    store: SaasCompletenessStore = Depends(get_saas_store),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    store: SaasCompletenessStore = Depends(get_saas_store),  # noqa: B008
 ) -> UserPreferences:
     if auth.actor_id is None:
         raise HTTPException(
@@ -559,11 +562,11 @@ async def update_my_preferences(
 @router.get("/activity", response_model=ActivityFeedResponse)
 async def get_object_activity(
     request: Request,
-    resource_type: ActivityResourceType = Query(...),
+    resource_type: ActivityResourceType = Query(...),  # noqa: B008
     resource_id: str = Query(..., min_length=1, max_length=128),
     limit: int = Query(default=50, ge=1, le=200),
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    settings: Settings = Depends(get_settings),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> ActivityFeedResponse:
     events: list[ActivityEvent] = []
     audit_logger = getattr(request.app.state, "audit_logger", None)
@@ -624,8 +627,8 @@ async def get_object_activity(
 
 @router.get("/workspaces", response_model=WorkspaceListResponse)
 async def list_accessible_workspaces(
-    auth: AuthContext = Depends(require_permission("hosts:read")),
-    store: SaasCompletenessStore = Depends(get_saas_store),
+    auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
+    store: SaasCompletenessStore = Depends(get_saas_store),  # noqa: B008
 ) -> WorkspaceListResponse:
     items = await store.list_workspaces(auth)
     return WorkspaceListResponse(
@@ -663,7 +666,7 @@ class StatusPageResponse(BaseModel):
 
 @router.get("/status-page", response_model=StatusPageResponse)
 async def get_status_page(
-    auth: AuthContext = Depends(require_permission("services:read")),
+    auth: AuthContext = Depends(require_permission("services:read")),  # noqa: B008
 ) -> StatusPageResponse:
     # [HUMAN REVIEW] Sanitized output: no host IPs, logs, or PII
     components = [
@@ -734,7 +737,7 @@ def _redact_secrets(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 @router.post("/config/export", response_model=ConfigExportBundle)
 async def export_workspace_config(
     payload: ConfigExportRequest,
-    auth: AuthContext = Depends(require_role("operator", "admin")),
+    auth: AuthContext = Depends(require_role("operator", "admin")),  # noqa: B008
 ) -> ConfigExportBundle:
     bundle = ConfigExportBundle(
         exported_at=_utc_now_iso(),
@@ -751,8 +754,8 @@ async def export_workspace_config(
 async def import_workspace_config(
     request: Request,
     payload: ConfigImportRequest,
-    auth: AuthContext = Depends(require_role("admin")),
-    audit: AuditLogger = Depends(get_audit_logger),
+    auth: AuthContext = Depends(require_role("admin")),  # noqa: B008
+    audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
 ) -> ConfigImportResponse:
     raw_body = await request.body()
     if len(raw_body) > MAX_CONFIG_IMPORT_BYTES:
