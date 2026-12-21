@@ -11,7 +11,7 @@ import {
   resetNotifications,
   setNotificationCategoryFilter,
 } from '../store/notificationsSlice';
-import { setPreferencesModalOpen } from '../store/uiShellSlice';
+import { hydrateUserPreferences, setPreferencesModalOpen } from '../store/uiShellSlice';
 import { UserPreferencesModal } from './UserPreferencesModal';
 
 describe('Phase 41 Wave 2 Shell Completeness (U20-01, U20-02, U20-06)', () => {
@@ -73,6 +73,7 @@ describe('Phase 41 Wave 2 Shell Completeness (U20-01, U20-02, U20-06)', () => {
       },
     });
     store.dispatch(setPreferencesModalOpen(true));
+    const dispatchSpy = vi.spyOn(store, 'dispatch');
 
     render(
       <Provider store={store}>
@@ -84,12 +85,14 @@ describe('Phase 41 Wave 2 Shell Completeness (U20-01, U20-02, U20-06)', () => {
 
     expect(screen.getByText('User Preferences')).toBeTruthy();
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalled();
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: hydrateUserPreferences.type }),
+      );
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const landingSelect = screen.getByLabelText('Default Landing Page') as HTMLSelectElement;
-    fireEvent.change(landingSelect, { target: { value: '/problems' } });
-    expect(landingSelect.value).toBe('/problems');
+    const landingTrigger = screen.getByRole('combobox', { name: 'Default Landing Page' });
+    fireEvent.click(landingTrigger);
+    fireEvent.click(screen.getByRole('option', { name: 'Problems' }));
+    expect(landingTrigger.textContent).toContain('Problems');
 
     fireEvent.click(screen.getByText('Appearance'));
     expect(screen.getByLabelText('Theme')).toBeTruthy();
@@ -109,6 +112,8 @@ describe('Phase 41 Wave 2 Shell Completeness (U20-01, U20-02, U20-06)', () => {
       ([url, init]) => String(url).includes('/api/v1/users/me/preferences') && init?.method === 'PUT',
     );
     expect(putCall).toBeTruthy();
+    const putBody = JSON.parse(String((putCall?.[1] as RequestInit).body)) as Record<string, unknown>;
+    expect(putBody.defaultLandingPage).toBe('/problems');
   });
 
   it('U20-06: setApiTenantId attaches X-Tenant-ID header to apiFetch requests', async () => {

@@ -302,7 +302,12 @@ describe('ProblemDetailView U9-03..U9-07 and U9-10', () => {
     expect(jsonBtn).toBeInTheDocument();
     expect(txtBtn).toBeInTheDocument();
 
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
     fireEvent.click(mdBtn);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:mock-url');
   });

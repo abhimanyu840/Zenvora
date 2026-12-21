@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -14,7 +15,11 @@ import (
 	"github.com/google/uuid"
 )
 
-const maxSeenSeriesEntries = 100_000
+const (
+	maxSeenSeriesEntries     = 100_000
+	maxEnvelopeAttributes    = 16
+	maxEnvelopeAttrValueByte = 128
+)
 
 // Fixed namespace UUID for deterministic UUIDv5 series_id derivation.
 var seriesNamespaceUUID = uuid.MustParse("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
@@ -320,7 +325,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 					Severity:   logSeverityString(r.GetSeverity()),
 					Source:     r.GetSource(),
 					Body:       r.GetBody(),
-					Attributes: copyStringMap(r.GetAttributes()),
+					Attributes: enrichEnvelopeAttributes(env, r.GetAttributes()),
 				})
 			}
 		}
@@ -343,7 +348,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 					EventType:  e.GetEventType(),
 					Severity:   e.GetSeverity(),
 					Summary:    e.GetSummary(),
-					Attributes: copyStringMap(e.GetAttributes()),
+					Attributes: enrichEnvelopeAttributes(env, e.GetAttributes()),
 				})
 			}
 		}
@@ -358,7 +363,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 				EventType:  "heartbeat",
 				Severity:   "info",
 				Summary:    fmt.Sprintf("heartbeat version=%s uptime=%ds", hb.GetAgentVersion(), hb.GetUptimeSeconds()),
-				Attributes: copyStringMap(hb.GetHostLabels()),
+				Attributes: enrichEnvelopeAttributes(env, hb.GetHostLabels()),
 			})
 		}
 	}
@@ -443,6 +448,50 @@ func copyStringMap(src map[string]string) map[string]string {
 	dst := make(map[string]string, len(src))
 	for k, v := range src {
 		dst[k] = v
+	}
+	return dst
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	b := []byte(s[:maxBytes])
+	for len(b) > 0 && !utf8.Valid(b) {
+		b = b[:len(b)-1]
+	}
+	return string(b)
+}
+
+// enrichEnvelopeAttributes attaches non-empty additive canonical Envelope
+// provenance fields to a copy of attrs while respecting the 16-label and
+// 128-byte value caps and leaving schema_version=1 envelopes unchanged.
+func enrichEnvelopeAttributes(env *ingestv1.Envelope, attrs map[string]string) map[string]string {
+	dst := copyStringMap(attrs)
+	if env == nil {
+		return dst
+	}
+	provenance := [5]struct {
+		key string
+		val string
+	}{
+		{"source_id", strings.TrimSpace(env.GetSourceId())},
+		{"source_instance_id", strings.TrimSpace(env.GetSourceInstanceId())},
+		{"collection_method", strings.TrimSpace(env.GetCollectionMethod())},
+		{"idempotency_key", strings.TrimSpace(env.GetIdempotencyKey())},
+		{"mapping_profile_version", strings.TrimSpace(env.GetMappingProfileVersion())},
+	}
+	for _, p := range provenance {
+		if p.val == "" {
+			continue
+		}
+		if _, exists := dst[p.key]; exists {
+			continue
+		}
+		if len(dst) >= maxEnvelopeAttributes {
+			break
+		}
+		dst[p.key] = truncateUTF8Bytes(p.val, maxEnvelopeAttrValueByte)
 	}
 	return dst
 }

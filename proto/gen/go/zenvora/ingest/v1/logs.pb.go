@@ -205,7 +205,31 @@ func (x *LogBatch) GetRecords() []*LogRecord {
 
 var File_zenvora_ingest_v1_logs_proto protoreflect.FileDescriptor
 
-const file_zenvora_ingest_v1_logs_proto_rawDesc = "\n\x1czenvora/ingest/v1/logs.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xba\x02\n\tLogRecord\x128\n\ttimestamp\x18\x01 \x01(\x0b2\x1a.google.protobuf.TimestampR\ttimestamp\x12:\n\x08severity\x18\x02 \x01(\x0e2\x1e.zenvora.ingest.v1.LogSeverityR\x08severity\x12\x16\n\x06source\x18\x03 \x01(\tR\x06source\x12\x12\n\x04body\x18\x04 \x01(\tR\x04body\x12L\n\nattributes\x18\x05 \x03(\x0b2,.zenvora.ingest.v1.LogRecord.AttributesEntryR\nattributes\x1a=\n\x0fAttributesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"B\n\x08LogBatch\x126\n\x07records\x18\x01 \x03(\x0b2\x1c.zenvora.ingest.v1.LogRecordR\x07records*\xb9\x01\n\x0bLogSeverity\x12\x1c\n\x18LOG_SEVERITY_UNSPECIFIED\x10\x00\x12\x16\n\x12LOG_SEVERITY_TRACE\x10\x01\x12\x16\n\x12LOG_SEVERITY_DEBUG\x10\x02\x12\x15\n\x11LOG_SEVERITY_INFO\x10\x03\x12\x15\n\x11LOG_SEVERITY_WARN\x10\x04\x12\x16\n\x12LOG_SEVERITY_ERROR\x10\x05\x12\x16\n\x12LOG_SEVERITY_FATAL\x10\x06B\xd1\x01\n\x15com.zenvora.ingest.v1B\tLogsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_logs_proto_rawDesc = "" +
+	"\n" +
+	"\x1czenvora/ingest/v1/logs.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xba\x02\n" +
+	"\tLogRecord\x128\n" +
+	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12:\n" +
+	"\bseverity\x18\x02 \x01(\x0e2\x1e.zenvora.ingest.v1.LogSeverityR\bseverity\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\x12L\n" +
+	"\n" +
+	"attributes\x18\x05 \x03(\v2,.zenvora.ingest.v1.LogRecord.AttributesEntryR\n" +
+	"attributes\x1a=\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"B\n" +
+	"\bLogBatch\x126\n" +
+	"\arecords\x18\x01 \x03(\v2\x1c.zenvora.ingest.v1.LogRecordR\arecords*\xb9\x01\n" +
+	"\vLogSeverity\x12\x1c\n" +
+	"\x18LOG_SEVERITY_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12LOG_SEVERITY_TRACE\x10\x01\x12\x16\n" +
+	"\x12LOG_SEVERITY_DEBUG\x10\x02\x12\x15\n" +
+	"\x11LOG_SEVERITY_INFO\x10\x03\x12\x15\n" +
+	"\x11LOG_SEVERITY_WARN\x10\x04\x12\x16\n" +
+	"\x12LOG_SEVERITY_ERROR\x10\x05\x12\x16\n" +
+	"\x12LOG_SEVERITY_FATAL\x10\x06B\xd1\x01\n" +
+	"\x15com.zenvora.ingest.v1B\tLogsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03ZIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
 	file_zenvora_ingest_v1_logs_proto_rawDescOnce sync.Once

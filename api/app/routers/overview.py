@@ -406,6 +406,9 @@ class WorkspaceStatusResponse(BaseModel):
     checked_at: str
     version: str
     components: list[WorkspaceComponentStatus] = Field(default_factory=list)
+    profile: str = "standard"
+    capabilities: dict[str, bool] = Field(default_factory=dict)
+    topology_limits: dict[str, int] = Field(default_factory=dict)
 
 
 @router.get("/overview", response_model=OverviewResponse)
@@ -423,4 +426,6 @@ async def get_workspace_status(
     admin_store: AdminStore = Depends(get_admin_store),  # noqa: B008
 ) -> WorkspaceStatusResponse:
     raw = await probe_system_health(auth.tenant_id, settings, admin_store)
-    return WorkspaceStatusResponse(**sanitize_workspace_status(raw))
+    return WorkspaceStatusResponse(
+        **sanitize_workspace_status(raw, profile=settings.deployment_profile)
+    )

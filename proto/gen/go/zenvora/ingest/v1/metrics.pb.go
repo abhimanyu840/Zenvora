@@ -209,7 +209,29 @@ func (x *MetricBatch) GetSamples() []*MetricSample {
 
 var File_zenvora_ingest_v1_metrics_proto protoreflect.FileDescriptor
 
-const file_zenvora_ingest_v1_metrics_proto_rawDesc = "\n\x1fzenvora/ingest/v1/metrics.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x02\n\x0cMetricSample\x12\x1f\n\x0bmetric_name\x18\x01 \x01(\tR\nmetricName\x12\x12\n\x04unit\x18\x02 \x01(\tR\x04unit\x121\n\x04kind\x18\x03 \x01(\x0e2\x1d.zenvora.ingest.v1.MetricKindR\x04kind\x12C\n\x06labels\x18\x04 \x03(\x0b2+.zenvora.ingest.v1.MetricSample.LabelsEntryR\x06labels\x128\n\ttimestamp\x18\x05 \x01(\x0b2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n\x05value\x18\x06 \x01(\x01R\x05value\x12#\n\rcounter_value\x18\x07 \x01(\x04R\x0ccounterValue\x1a9\n\x0bLabelsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"H\n\x0bMetricBatch\x129\n\x07samples\x18\x01 \x03(\x0b2\x1f.zenvora.ingest.v1.MetricSampleR\x07samples*Y\n\nMetricKind\x12\x1b\n\x17METRIC_KIND_UNSPECIFIED\x10\x00\x12\x15\n\x11METRIC_KIND_GAUGE\x10\x01\x12\x17\n\x13METRIC_KIND_COUNTER\x10\x02B\xd4\x01\n\x15com.zenvora.ingest.v1B\x0cMetricsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_metrics_proto_rawDesc = "" +
+	"\n" +
+	"\x1fzenvora/ingest/v1/metrics.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x02\n" +
+	"\fMetricSample\x12\x1f\n" +
+	"\vmetric_name\x18\x01 \x01(\tR\n" +
+	"metricName\x12\x12\n" +
+	"\x04unit\x18\x02 \x01(\tR\x04unit\x121\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x1d.zenvora.ingest.v1.MetricKindR\x04kind\x12C\n" +
+	"\x06labels\x18\x04 \x03(\v2+.zenvora.ingest.v1.MetricSample.LabelsEntryR\x06labels\x128\n" +
+	"\ttimestamp\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n" +
+	"\x05value\x18\x06 \x01(\x01R\x05value\x12#\n" +
+	"\rcounter_value\x18\a \x01(\x04R\fcounterValue\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"H\n" +
+	"\vMetricBatch\x129\n" +
+	"\asamples\x18\x01 \x03(\v2\x1f.zenvora.ingest.v1.MetricSampleR\asamples*Y\n" +
+	"\n" +
+	"MetricKind\x12\x1b\n" +
+	"\x17METRIC_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11METRIC_KIND_GAUGE\x10\x01\x12\x17\n" +
+	"\x13METRIC_KIND_COUNTER\x10\x02B\xd4\x01\n" +
+	"\x15com.zenvora.ingest.v1B\fMetricsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03ZIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
 	file_zenvora_ingest_v1_metrics_proto_rawDescOnce sync.Once

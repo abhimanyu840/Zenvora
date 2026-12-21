@@ -28,15 +28,25 @@ type Envelope struct {
 	HostId        string                 `protobuf:"bytes,2,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
 	SchemaVersion uint32                 `protobuf:"varint,3,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
 	SentAt        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
+	// Additive canonical envelope fields (ADR-008, ADR-014).
+	SourceId         string                 `protobuf:"bytes,5,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
+	SourceInstanceId string                 `protobuf:"bytes,6,opt,name=source_instance_id,json=sourceInstanceId,proto3" json:"source_instance_id,omitempty"`
+	CollectionMethod string                 `protobuf:"bytes,7,opt,name=collection_method,json=collectionMethod,proto3" json:"collection_method,omitempty"`
+	ObservedAt       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	CollectedAt      *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=collected_at,json=collectedAt,proto3" json:"collected_at,omitempty"`
+	// Tags 14 and 15 are reserved for future additive FlowBatch / EntityBatch arms (ADR-014:26).
+	//
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*Envelope_Metrics
 	//	*Envelope_Logs
 	//	*Envelope_Events
 	//	*Envelope_Heartbeat
-	Payload       isEnvelope_Payload `protobuf_oneof:"payload"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Payload               isEnvelope_Payload `protobuf_oneof:"payload"`
+	IdempotencyKey        string             `protobuf:"bytes,16,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	MappingProfileVersion string             `protobuf:"bytes,17,opt,name=mapping_profile_version,json=mappingProfileVersion,proto3" json:"mapping_profile_version,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Envelope) Reset() {
@@ -97,6 +107,41 @@ func (x *Envelope) GetSentAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Envelope) GetSourceId() string {
+	if x != nil {
+		return x.SourceId
+	}
+	return ""
+}
+
+func (x *Envelope) GetSourceInstanceId() string {
+	if x != nil {
+		return x.SourceInstanceId
+	}
+	return ""
+}
+
+func (x *Envelope) GetCollectionMethod() string {
+	if x != nil {
+		return x.CollectionMethod
+	}
+	return ""
+}
+
+func (x *Envelope) GetObservedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return nil
+}
+
+func (x *Envelope) GetCollectedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CollectedAt
+	}
+	return nil
+}
+
 func (x *Envelope) GetPayload() isEnvelope_Payload {
 	if x != nil {
 		return x.Payload
@@ -138,6 +183,20 @@ func (x *Envelope) GetHeartbeat() *Heartbeat {
 		}
 	}
 	return nil
+}
+
+func (x *Envelope) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *Envelope) GetMappingProfileVersion() string {
+	if x != nil {
+		return x.MappingProfileVersion
+	}
+	return ""
 }
 
 type isEnvelope_Payload interface {
@@ -410,7 +469,52 @@ func (x *PullConfigResponse) GetConfigJson() []byte {
 
 var File_zenvora_ingest_v1_ingest_proto protoreflect.FileDescriptor
 
-const file_zenvora_ingest_v1_ingest_proto_rawDesc = "\n\x1ezenvora/ingest/v1/ingest.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1ezenvora/ingest/v1/events.proto\x1a\x1czenvora/ingest/v1/logs.proto\x1a\x1fzenvora/ingest/v1/metrics.proto\"\x8d\x03\n\x08Envelope\x12\x1b\n\ttenant_id\x18\x01 \x01(\tR\x08tenantId\x12\x17\n\x07host_id\x18\x02 \x01(\tR\x06hostId\x12%\n\x0eschema_version\x18\x03 \x01(\rR\rschemaVersion\x123\n\x07sent_at\x18\x04 \x01(\x0b2\x1a.google.protobuf.TimestampR\x06sentAt\x12:\n\x07metrics\x18\n \x01(\x0b2\x1e.zenvora.ingest.v1.MetricBatchH\x00R\x07metrics\x121\n\x04logs\x18\x0b \x01(\x0b2\x1b.zenvora.ingest.v1.LogBatchH\x00R\x04logs\x127\n\x06events\x18\x0c \x01(\x0b2\x1d.zenvora.ingest.v1.EventBatchH\x00R\x06events\x12<\n\theartbeat\x18\r \x01(\x0b2\x1c.zenvora.ingest.v1.HeartbeatH\x00R\theartbeatB\t\n\x07payload\"h\n\x12IngestBatchRequest\x127\n\x08envelope\x18\x01 \x01(\x0b2\x1b.zenvora.ingest.v1.EnvelopeR\x08envelope\x12\x19\n\x08batch_id\x18\x02 \x01(\tR\x07batchId\"~\n\x13IngestBatchResponse\x12\x19\n\x08batch_id\x18\x01 \x01(\tR\x07batchId\x12%\n\x0eaccepted_count\x18\x02 \x01(\x04R\racceptedCount\x12%\n\x0erejected_count\x18\x03 \x01(\x04R\rrejectedCount\"\x93\x01\n\x11PullConfigRequest\x12\x1b\n\ttenant_id\x18\x01 \x01(\tR\x08tenantId\x12\x17\n\x07host_id\x18\x02 \x01(\tR\x06hostId\x12%\n\x0eschema_version\x18\x03 \x01(\rR\rschemaVersion\x12!\n\x0ccurrent_etag\x18\x04 \x01(\tR\x0bcurrentEtag\"g\n\x12PullConfigResponse\x12\x1c\n\tunchanged\x18\x01 \x01(\x08R\tunchanged\x12\x12\n\x04etag\x18\x02 \x01(\tR\x04etag\x12\x1f\n\x0bconfig_json\x18\x03 \x01(\x0cR\nconfigJson2\xce\x01\n\rIngestService\x12\\\n\x0bIngestBatch\x12%.zenvora.ingest.v1.IngestBatchRequest\x1a&.zenvora.ingest.v1.IngestBatchResponse\x12_\n\x0cIngestStream\x12%.zenvora.ingest.v1.IngestBatchRequest\x1a&.zenvora.ingest.v1.IngestBatchResponse(\x012j\n\rConfigService\x12Y\n\nPullConfig\x12$.zenvora.ingest.v1.PullConfigRequest\x1a%.zenvora.ingest.v1.PullConfigResponseB\xd3\x01\n\x15com.zenvora.ingest.v1B\x0bIngestProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_ingest_proto_rawDesc = "" +
+	"\n" +
+	"\x1ezenvora/ingest/v1/ingest.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1ezenvora/ingest/v1/events.proto\x1a\x1czenvora/ingest/v1/logs.proto\x1a\x1fzenvora/ingest/v1/metrics.proto\"\xe2\x05\n" +
+	"\bEnvelope\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
+	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12%\n" +
+	"\x0eschema_version\x18\x03 \x01(\rR\rschemaVersion\x123\n" +
+	"\asent_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x12\x1b\n" +
+	"\tsource_id\x18\x05 \x01(\tR\bsourceId\x12,\n" +
+	"\x12source_instance_id\x18\x06 \x01(\tR\x10sourceInstanceId\x12+\n" +
+	"\x11collection_method\x18\a \x01(\tR\x10collectionMethod\x12;\n" +
+	"\vobserved_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"observedAt\x12=\n" +
+	"\fcollected_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\vcollectedAt\x12:\n" +
+	"\ametrics\x18\n" +
+	" \x01(\v2\x1e.zenvora.ingest.v1.MetricBatchH\x00R\ametrics\x121\n" +
+	"\x04logs\x18\v \x01(\v2\x1b.zenvora.ingest.v1.LogBatchH\x00R\x04logs\x127\n" +
+	"\x06events\x18\f \x01(\v2\x1d.zenvora.ingest.v1.EventBatchH\x00R\x06events\x12<\n" +
+	"\theartbeat\x18\r \x01(\v2\x1c.zenvora.ingest.v1.HeartbeatH\x00R\theartbeat\x12'\n" +
+	"\x0fidempotency_key\x18\x10 \x01(\tR\x0eidempotencyKey\x126\n" +
+	"\x17mapping_profile_version\x18\x11 \x01(\tR\x15mappingProfileVersionB\t\n" +
+	"\apayload\"h\n" +
+	"\x12IngestBatchRequest\x127\n" +
+	"\benvelope\x18\x01 \x01(\v2\x1b.zenvora.ingest.v1.EnvelopeR\benvelope\x12\x19\n" +
+	"\bbatch_id\x18\x02 \x01(\tR\abatchId\"~\n" +
+	"\x13IngestBatchResponse\x12\x19\n" +
+	"\bbatch_id\x18\x01 \x01(\tR\abatchId\x12%\n" +
+	"\x0eaccepted_count\x18\x02 \x01(\x04R\racceptedCount\x12%\n" +
+	"\x0erejected_count\x18\x03 \x01(\x04R\rrejectedCount\"\x93\x01\n" +
+	"\x11PullConfigRequest\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
+	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12%\n" +
+	"\x0eschema_version\x18\x03 \x01(\rR\rschemaVersion\x12!\n" +
+	"\fcurrent_etag\x18\x04 \x01(\tR\vcurrentEtag\"g\n" +
+	"\x12PullConfigResponse\x12\x1c\n" +
+	"\tunchanged\x18\x01 \x01(\bR\tunchanged\x12\x12\n" +
+	"\x04etag\x18\x02 \x01(\tR\x04etag\x12\x1f\n" +
+	"\vconfig_json\x18\x03 \x01(\fR\n" +
+	"configJson2\xce\x01\n" +
+	"\rIngestService\x12\\\n" +
+	"\vIngestBatch\x12%.zenvora.ingest.v1.IngestBatchRequest\x1a&.zenvora.ingest.v1.IngestBatchResponse\x12_\n" +
+	"\fIngestStream\x12%.zenvora.ingest.v1.IngestBatchRequest\x1a&.zenvora.ingest.v1.IngestBatchResponse(\x012j\n" +
+	"\rConfigService\x12Y\n" +
+	"\n" +
+	"PullConfig\x12$.zenvora.ingest.v1.PullConfigRequest\x1a%.zenvora.ingest.v1.PullConfigResponseB\xd3\x01\n" +
+	"\x15com.zenvora.ingest.v1B\vIngestProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03ZIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
 	file_zenvora_ingest_v1_ingest_proto_rawDescOnce sync.Once
@@ -438,23 +542,25 @@ var file_zenvora_ingest_v1_ingest_proto_goTypes = []any{
 	(*Heartbeat)(nil),             // 9: zenvora.ingest.v1.Heartbeat
 }
 var file_zenvora_ingest_v1_ingest_proto_depIdxs = []int32{
-	5, // 0: zenvora.ingest.v1.Envelope.sent_at:type_name -> google.protobuf.Timestamp
-	6, // 1: zenvora.ingest.v1.Envelope.metrics:type_name -> zenvora.ingest.v1.MetricBatch
-	7, // 2: zenvora.ingest.v1.Envelope.logs:type_name -> zenvora.ingest.v1.LogBatch
-	8, // 3: zenvora.ingest.v1.Envelope.events:type_name -> zenvora.ingest.v1.EventBatch
-	9, // 4: zenvora.ingest.v1.Envelope.heartbeat:type_name -> zenvora.ingest.v1.Heartbeat
-	0, // 5: zenvora.ingest.v1.IngestBatchRequest.envelope:type_name -> zenvora.ingest.v1.Envelope
-	1, // 6: zenvora.ingest.v1.IngestService.IngestBatch:input_type -> zenvora.ingest.v1.IngestBatchRequest
-	1, // 7: zenvora.ingest.v1.IngestService.IngestStream:input_type -> zenvora.ingest.v1.IngestBatchRequest
-	3, // 8: zenvora.ingest.v1.ConfigService.PullConfig:input_type -> zenvora.ingest.v1.PullConfigRequest
-	2, // 9: zenvora.ingest.v1.IngestService.IngestBatch:output_type -> zenvora.ingest.v1.IngestBatchResponse
-	2, // 10: zenvora.ingest.v1.IngestService.IngestStream:output_type -> zenvora.ingest.v1.IngestBatchResponse
-	4, // 11: zenvora.ingest.v1.ConfigService.PullConfig:output_type -> zenvora.ingest.v1.PullConfigResponse
-	9, // [9:12] is the sub-list for method output_type
-	6, // [6:9] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	5,  // 0: zenvora.ingest.v1.Envelope.sent_at:type_name -> google.protobuf.Timestamp
+	5,  // 1: zenvora.ingest.v1.Envelope.observed_at:type_name -> google.protobuf.Timestamp
+	5,  // 2: zenvora.ingest.v1.Envelope.collected_at:type_name -> google.protobuf.Timestamp
+	6,  // 3: zenvora.ingest.v1.Envelope.metrics:type_name -> zenvora.ingest.v1.MetricBatch
+	7,  // 4: zenvora.ingest.v1.Envelope.logs:type_name -> zenvora.ingest.v1.LogBatch
+	8,  // 5: zenvora.ingest.v1.Envelope.events:type_name -> zenvora.ingest.v1.EventBatch
+	9,  // 6: zenvora.ingest.v1.Envelope.heartbeat:type_name -> zenvora.ingest.v1.Heartbeat
+	0,  // 7: zenvora.ingest.v1.IngestBatchRequest.envelope:type_name -> zenvora.ingest.v1.Envelope
+	1,  // 8: zenvora.ingest.v1.IngestService.IngestBatch:input_type -> zenvora.ingest.v1.IngestBatchRequest
+	1,  // 9: zenvora.ingest.v1.IngestService.IngestStream:input_type -> zenvora.ingest.v1.IngestBatchRequest
+	3,  // 10: zenvora.ingest.v1.ConfigService.PullConfig:input_type -> zenvora.ingest.v1.PullConfigRequest
+	2,  // 11: zenvora.ingest.v1.IngestService.IngestBatch:output_type -> zenvora.ingest.v1.IngestBatchResponse
+	2,  // 12: zenvora.ingest.v1.IngestService.IngestStream:output_type -> zenvora.ingest.v1.IngestBatchResponse
+	4,  // 13: zenvora.ingest.v1.ConfigService.PullConfig:output_type -> zenvora.ingest.v1.PullConfigResponse
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_zenvora_ingest_v1_ingest_proto_init() }

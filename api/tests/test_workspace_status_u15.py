@@ -10,7 +10,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.auth import AuthContext, get_token_verifier, hash_bearer_token
-from app.config import Settings, get_settings
+from app.config import (
+    Settings,
+    _parse_deployment_profile,
+    get_settings,
+    profile_capabilities,
+)
 from app.main import create_app
 from app.routers import admin as admin_router
 from app.routers import overview as overview_router
@@ -184,3 +189,136 @@ def test_sanitize_workspace_status_all_unavailable() -> None:
 def test_admin_delegates_to_shared_health_probe() -> None:
     assert admin_router.probe_system_health is probe_system_health
     assert admin_router._probe_system_health is probe_system_health
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, "standard"),
+        ("", "standard"),
+        ("   ", "standard"),
+        ("lite", "lite"),
+        ("LITE", "lite"),
+        ("  Standard  ", "standard"),
+        ("DiStRiBuTeD", "distributed"),
+    ],
+)
+def test_parse_deployment_profile_valid(raw: str | None, expected: str) -> None:
+    assert _parse_deployment_profile(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["prod", "ha", "cluster", "none", "lite-v2"])
+def test_parse_deployment_profile_rejects_invalid(raw: str) -> None:
+    with pytest.raises(ValueError, match="ZENVORA_DEPLOYMENT_PROFILE"):
+        _parse_deployment_profile(raw)
+
+
+def test_settings_from_env_validates_deployment_profile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ZENVORA_DEPLOYMENT_PROFILE", raising=False)
+    assert Settings.from_env().deployment_profile == "standard"
+
+    monkeypatch.setenv("ZENVORA_DEPLOYMENT_PROFILE", "LITE")
+    assert Settings.from_env().deployment_profile == "lite"
+
+    monkeypatch.setenv("ZENVORA_DEPLOYMENT_PROFILE", "distributed")
+    assert Settings.from_env().deployment_profile == "distributed"
+
+    monkeypatch.setenv("ZENVORA_DEPLOYMENT_PROFILE", "bogus")
+    with pytest.raises(ValueError, match="ZENVORA_DEPLOYMENT_PROFILE"):
+        Settings.from_env()
+
+
+@pytest.mark.parametrize(
+    ("profile", "expected_caps", "expected_limits"),
+    [
+        (
+            "lite",
+            {
+                "kafka_streaming": False,
+                "local_wal_spool": True,
+                "flows_ingest": False,
+                "multi_node_ha": False,
+                "ai_enabled": True,
+            },
+            {
+                "max_hosts": 100,
+                "max_metrics_per_sec": 10_000,
+                "max_active_series": 50_000,
+            },
+        ),
+        (
+            "standard",
+            {
+                "kafka_streaming": True,
+                "local_wal_spool": False,
+                "flows_ingest": True,
+                "multi_node_ha": False,
+                "ai_enabled": True,
+            },
+            {
+                "max_hosts": 2_500,
+                "max_metrics_per_sec": 100_000,
+                "max_active_series": 500_000,
+            },
+        ),
+        (
+            "distributed",
+            {
+                "kafka_streaming": True,
+                "local_wal_spool": False,
+                "flows_ingest": True,
+                "multi_node_ha": True,
+                "ai_enabled": True,
+            },
+            {
+                "max_hosts": 10_000,
+                "max_metrics_per_sec": 500_000,
+                "max_active_series": 2_000_000,
+            },
+        ),
+    ],
+)
+def test_workspace_status_reports_profile_capabilities(
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+    expected_caps: dict[str, bool],
+    expected_limits: dict[str, int],
+) -> None:
+    async def _fake_probe(tenant_id: UUID, settings: Settings, store: Any) -> dict[str, Any]:
+        return {
+            "status": "healthy",
+            "checked_at": "2026-12-13T00:00:00Z",
+            "profile": settings.deployment_profile,
+            "components": {
+                "postgres": {"status": "healthy"},
+                "clickhouse": {"status": "healthy"},
+                "valkey": {"status": "healthy"},
+            },
+            "ingest": {"data_sources_total": 1, "data_sources_enabled": 1},
+        }
+
+    monkeypatch.setattr(overview_router, "probe_system_health", _fake_probe)
+    monkeypatch.setenv("ZENVORA_DEPLOYMENT_PROFILE", profile)
+    client, tokens, _ = _make_client()
+
+    resp = client.get(
+        "/api/v1/workspace-status",
+        headers={"Authorization": f"Bearer {tokens['viewer']}"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["overall_status"] == "healthy"
+    assert body["profile"] == profile
+    assert body["capabilities"] == expected_caps
+    assert body["topology_limits"] == expected_limits
+    # Ensure profile_capabilities returns fresh dicts (no shared mutation).
+    info = profile_capabilities(profile)
+    info["capabilities"]["kafka_streaming"] = not expected_caps["kafka_streaming"]
+    assert profile_capabilities(profile)["capabilities"] == expected_caps
+
+
+def test_profile_capabilities_rejects_invalid_profile() -> None:
+    with pytest.raises(ValueError, match="ZENVORA_DEPLOYMENT_PROFILE"):
+        profile_capabilities("invalid")

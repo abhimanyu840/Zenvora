@@ -27,6 +27,44 @@ router = APIRouter(prefix="/api/v1", tags=["topology"])
 
 _T = TypeVar("_T")
 _SEVERITY_RANK: dict[str, int] = {"info": 0, "warning": 1, "critical": 2}
+_INFERRED_SOURCE_TOKENS: frozenset[str] = frozenset(
+    {"inferred", "heuristic", "correlated", "ml", "ai", "flow_inferred", "ebpf_inferred"}
+)
+
+
+def _classify_edge_evidence(source_system: str) -> tuple[bool, str]:
+    norm = (source_system or "").strip().lower()
+    if norm in _INFERRED_SOURCE_TOKENS or "inferred" in norm or "heuristic" in norm:
+        return True, "inferred"
+    return False, "observed"
+
+
+def _filter_edges(
+    edges: list[TopologyEdge],
+    *,
+    source: str | None = None,
+    min_confidence: float | None = None,
+    freshness: str | None = None,
+    relationship_type: str | None = None,
+) -> list[TopologyEdge]:
+    norm_source = source.strip().lower() if source else None
+    norm_freshness = freshness.strip().lower() if freshness else None
+    norm_rel_type = relationship_type.strip().lower() if relationship_type else None
+    filtered: list[TopologyEdge] = []
+    for edge in edges:
+        if norm_source is not None and edge.source_system.strip().lower() != norm_source:
+            continue
+        if min_confidence is not None and edge.confidence < min_confidence:
+            continue
+        if norm_freshness is not None and edge.freshness_state.strip().lower() != norm_freshness:
+            continue
+        if (
+            norm_rel_type is not None
+            and edge.relationship_type.strip().lower() != norm_rel_type
+        ):
+            continue
+        filtered.append(edge)
+    return filtered
 
 
 class TopologyNode(BaseModel):
@@ -68,6 +106,9 @@ class TopologyEdge(BaseModel):
     relationship_type: str
     confidence: float = 1.0
     source_system: str = "discovered"
+    is_inferred: bool = False
+    evidence_type: str = "observed"
+    freshness_state: str = "fresh"
 
 
 class CorrelatedIncidentSummary(BaseModel):
@@ -361,18 +402,27 @@ class PostgresTopologyStore:
                     )
                 )
             node_ids = {n.id for n in nodes}
-            edges = [
-                TopologyEdge(
-                    id=str(r[0]),
-                    source=str(r[1]),
-                    target=str(r[2]),
-                    relationship_type=str(r[3]),
-                    confidence=float(r[4]),
-                    source_system=str(r[5]),
+            edges: list[TopologyEdge] = []
+            for r in edge_rows:
+                src = str(r[1])
+                tgt = str(r[2])
+                if src not in node_ids or tgt not in node_ids:
+                    continue
+                src_system = str(r[5])
+                is_inferred, evidence_type = _classify_edge_evidence(src_system)
+                edges.append(
+                    TopologyEdge(
+                        id=str(r[0]),
+                        source=src,
+                        target=tgt,
+                        relationship_type=str(r[3]),
+                        confidence=float(r[4]),
+                        source_system=src_system,
+                        is_inferred=is_inferred,
+                        evidence_type=evidence_type,
+                        freshness_state="fresh",
+                    )
                 )
-                for r in edge_rows
-                if str(r[1]) in node_ids and str(r[2]) in node_ids
-            ]
 
             if include_storage:
                 storage_table_queries: list[tuple[str, str]] = [
@@ -550,6 +600,9 @@ class PostgresTopologyStore:
                                     relationship_type=str(r[3]),
                                     confidence=1.0,
                                     source_system="storage_collector",
+                                    is_inferred=False,
+                                    evidence_type="observed",
+                                    freshness_state="fresh",
                                 )
                             )
                 except psycopg.errors.UndefinedTable:
@@ -726,14 +779,37 @@ def get_topology_store(settings: Settings = Depends(get_settings)) -> TopologySt
 async def get_topology(
     limit: int = Query(default=500, ge=1, le=2000),
     include_storage: bool = Query(default=True),
+    source: str | None = Query(default=None, min_length=1, max_length=128),
+    min_confidence: float | None = Query(default=None, ge=0.0, le=1.0),
+    freshness: str | None = Query(default=None, min_length=1, max_length=32),
+    relationship_type: str | None = Query(default=None, min_length=1, max_length=128),
     auth: AuthContext = Depends(require_permission("topology:read")),  # noqa: B008
     store: TopologyStore = Depends(get_topology_store),  # noqa: B008
 ) -> TopologyResponse:
     if "include_storage" in inspect.signature(store.get_topology).parameters:
-        return await store.get_topology(  # type: ignore[call-arg]
+        response = await store.get_topology(  # type: ignore[call-arg]
             auth.tenant_id, limit=limit, include_storage=include_storage
         )
-    return await store.get_topology(auth.tenant_id, limit=limit)
+    else:
+        response = await store.get_topology(auth.tenant_id, limit=limit)
+    if (
+        source is None
+        and min_confidence is None
+        and freshness is None
+        and relationship_type is None
+    ):
+        return response
+    return response.model_copy(
+        update={
+            "edges": _filter_edges(
+                response.edges,
+                source=source,
+                min_confidence=min_confidence,
+                freshness=freshness,
+                relationship_type=relationship_type,
+            )
+        }
+    )
 
 
 @router.get("/topology/cmdb-diff", response_model=CmdbDiffResponse)

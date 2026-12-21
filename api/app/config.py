@@ -4,7 +4,80 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlparse
+
+VALID_DEPLOYMENT_PROFILES: tuple[str, ...] = ("lite", "standard", "distributed")
+
+
+def _parse_deployment_profile(raw: str | None) -> str:
+    if raw is None:
+        return "standard"
+    normalized = raw.strip().lower()
+    if not normalized:
+        return "standard"
+    if normalized not in VALID_DEPLOYMENT_PROFILES:
+        allowed = ", ".join(VALID_DEPLOYMENT_PROFILES)
+        raise ValueError(
+            f"Invalid ZENVORA_DEPLOYMENT_PROFILE {raw!r}; expected one of: {allowed}"
+        )
+    return normalized
+
+
+def profile_capabilities(profile: str) -> dict[str, Any]:
+    """Return static capability flags and topology limits for a deployment profile.
+
+    max_hosts and max_metrics_per_sec reflect the profile contract; max_active_series
+    values are conservative assumed defaults proportional to host count.
+    """
+    normalized = _parse_deployment_profile(profile)
+    if normalized == "lite":
+        return {
+            "profile": "lite",
+            "capabilities": {
+                "kafka_streaming": False,
+                "local_wal_spool": True,
+                "flows_ingest": False,
+                "multi_node_ha": False,
+                "ai_enabled": True,
+            },
+            "topology_limits": {
+                "max_hosts": 100,
+                "max_metrics_per_sec": 10_000,
+                "max_active_series": 50_000,
+            },
+        }
+    if normalized == "distributed":
+        return {
+            "profile": "distributed",
+            "capabilities": {
+                "kafka_streaming": True,
+                "local_wal_spool": False,
+                "flows_ingest": True,
+                "multi_node_ha": True,
+                "ai_enabled": True,
+            },
+            "topology_limits": {
+                "max_hosts": 10_000,
+                "max_metrics_per_sec": 500_000,
+                "max_active_series": 2_000_000,
+            },
+        }
+    return {
+        "profile": "standard",
+        "capabilities": {
+            "kafka_streaming": True,
+            "local_wal_spool": False,
+            "flows_ingest": True,
+            "multi_node_ha": False,
+            "ai_enabled": True,
+        },
+        "topology_limits": {
+            "max_hosts": 2_500,
+            "max_metrics_per_sec": 100_000,
+            "max_active_series": 500_000,
+        },
+    }
 
 
 def _parse_csv(raw: str) -> list[str]:
@@ -57,6 +130,7 @@ class Settings:
     offline_update_manifest_path: str = ""
     platform_tenant_id: str = "00000000-0000-0000-0000-000000000001"
     open_box_correlation_mode: str = "off"
+    deployment_profile: str = "standard"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -114,6 +188,9 @@ class Settings:
             ),
             open_box_correlation_mode=_parse_open_box_mode(
                 os.environ.get("ZENVORA_OPEN_BOX_CORRELATION_MODE", "off")
+            ),
+            deployment_profile=_parse_deployment_profile(
+                os.environ.get("ZENVORA_DEPLOYMENT_PROFILE")
             ),
         )
 

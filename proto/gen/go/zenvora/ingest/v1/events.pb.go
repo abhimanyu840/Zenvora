@@ -228,7 +228,36 @@ func (x *Heartbeat) GetHostLabels() map[string]string {
 
 var File_zenvora_ingest_v1_events_proto protoreflect.FileDescriptor
 
-const file_zenvora_ingest_v1_events_proto_rawDesc = "\n\x1ezenvora/ingest/v1/events.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xde\x02\n\x0bEventRecord\x12\x19\n\x08event_id\x18\x01 \x01(\tR\x07eventId\x128\n\ttimestamp\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n\x06source\x18\x03 \x01(\tR\x06source\x12\x1d\n\nevent_type\x18\x04 \x01(\tR\teventType\x12\x1a\n\x08severity\x18\x05 \x01(\tR\x08severity\x12\x18\n\x07summary\x18\x06 \x01(\tR\x07summary\x12N\n\nattributes\x18\x07 \x03(\x0b2..zenvora.ingest.v1.EventRecord.AttributesEntryR\nattributes\x1a=\n\x0fAttributesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"D\n\nEventBatch\x126\n\x06events\x18\x01 \x03(\x0b2\x1e.zenvora.ingest.v1.EventRecordR\x06events\"\x95\x02\n\tHeartbeat\x12#\n\ragent_version\x18\x01 \x01(\tR\x0cagentVersion\x12%\n\x0euptime_seconds\x18\x02 \x01(\x04R\ruptimeSeconds\x12.\n\x13sqlite_buffer_bytes\x18\x03 \x01(\x04R\x11sqliteBufferBytes\x12M\n\x0bhost_labels\x18\x04 \x03(\x0b2,.zenvora.ingest.v1.Heartbeat.HostLabelsEntryR\nhostLabels\x1a=\n\x0fHostLabelsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\xd3\x01\n\x15com.zenvora.ingest.v1B\x0bEventsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03HIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
+const file_zenvora_ingest_v1_events_proto_rawDesc = "" +
+	"\n" +
+	"\x1ezenvora/ingest/v1/events.proto\x12\x11zenvora.ingest.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xde\x02\n" +
+	"\vEventRecord\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x128\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x1d\n" +
+	"\n" +
+	"event_type\x18\x04 \x01(\tR\teventType\x12\x1a\n" +
+	"\bseverity\x18\x05 \x01(\tR\bseverity\x12\x18\n" +
+	"\asummary\x18\x06 \x01(\tR\asummary\x12N\n" +
+	"\n" +
+	"attributes\x18\a \x03(\v2..zenvora.ingest.v1.EventRecord.AttributesEntryR\n" +
+	"attributes\x1a=\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"D\n" +
+	"\n" +
+	"EventBatch\x126\n" +
+	"\x06events\x18\x01 \x03(\v2\x1e.zenvora.ingest.v1.EventRecordR\x06events\"\x95\x02\n" +
+	"\tHeartbeat\x12#\n" +
+	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12%\n" +
+	"\x0euptime_seconds\x18\x02 \x01(\x04R\ruptimeSeconds\x12.\n" +
+	"\x13sqlite_buffer_bytes\x18\x03 \x01(\x04R\x11sqliteBufferBytes\x12M\n" +
+	"\vhost_labels\x18\x04 \x03(\v2,.zenvora.ingest.v1.Heartbeat.HostLabelsEntryR\n" +
+	"hostLabels\x1a=\n" +
+	"\x0fHostLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\xd3\x01\n" +
+	"\x15com.zenvora.ingest.v1B\vEventsProtoP\x01ZGgithub.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1;ingestv1\xa2\x02\x03ZIX\xaa\x02\x11Zenvora.Ingest.V1\xca\x02\x11Zenvora\\Ingest\\V1\xe2\x02\x1dZenvora\\Ingest\\V1\\GPBMetadata\xea\x02\x13Zenvora::Ingest::V1b\x06proto3"
 
 var (
 	file_zenvora_ingest_v1_events_proto_rawDescOnce sync.Once

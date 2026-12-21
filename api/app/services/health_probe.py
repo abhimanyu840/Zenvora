@@ -12,7 +12,7 @@ from uuid import UUID
 import clickhouse_connect
 import psycopg
 
-from app.config import Settings
+from app.config import Settings, profile_capabilities
 
 WorkspaceComponentHealth = Literal["healthy", "degraded", "unavailable"]
 
@@ -80,6 +80,7 @@ async def probe_system_health(
     return {
         "status": overall,
         "checked_at": datetime.now(UTC).isoformat(),
+        "profile": settings.deployment_profile,
         "components": {
             "postgres": pg_res,
             "clickhouse": ch_res,
@@ -107,11 +108,15 @@ def _sanitized_detail(status: WorkspaceComponentHealth) -> str:
 
 
 def sanitize_workspace_status(
-    raw_health: dict[str, Any], *, version: str = "0.1.0"
+    raw_health: dict[str, Any],
+    *,
+    version: str = "0.1.0",
+    profile: str | None = None,
 ) -> dict[str, Any]:
     """Map raw probe output to sanitized workspace-safe component statuses.
 
     Strips raw exception names/messages, internal hostnames, ports, DSNs, and paths.
+    Emits only static profile capability booleans and numeric topology limits.
     """
     raw_components = raw_health.get("components") or {}
 
@@ -168,9 +173,14 @@ def sanitize_workspace_status(
         overall_status = "degraded"
 
     checked_at = str(raw_health.get("checked_at") or datetime.now(UTC).isoformat())
+    resolved_profile = profile if profile is not None else raw_health.get("profile")
+    profile_info = profile_capabilities(resolved_profile or "standard")
     return {
         "overall_status": overall_status,
         "checked_at": checked_at,
         "version": version,
         "components": components,
+        "profile": profile_info["profile"],
+        "capabilities": profile_info["capabilities"],
+        "topology_limits": profile_info["topology_limits"],
     }

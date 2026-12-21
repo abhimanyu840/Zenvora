@@ -4,6 +4,7 @@ import * as stylex from '@stylexjs/stylex';
 import { incidentsStyles } from './incidents.stylex';
 import {
   ActivityFeedPanel,
+  type ActivityFeedItem,
   Badge,
   Button,
   Card,
@@ -595,6 +596,22 @@ export function ProblemDetailView() {
       rca.cited_evidence_ids.length > 0
     );
   }, [rca]);
+
+  const demoActivityEntries = useMemo<ActivityFeedItem[] | undefined>(() => {
+    if (dataMode !== 'demo' || !detail) return undefined;
+    return detail.status_history.map((h) => ({
+      id: h.id,
+      resource_type: 'incident',
+      resource_id: detail.incident.id,
+      actor: h.actor_name,
+      action: h.event_type,
+      summary:
+        h.from_status == null
+          ? `Problem created as ${h.to_status ?? detail.incident.status}`
+          : `Status changed from ${h.from_status} to ${h.to_status ?? detail.incident.status}`,
+      created_at: h.created_at,
+    }));
+  }, [dataMode, detail]);
 
   async function handleStatusChange(nextStatus: IncidentStatus) {
     if (!detail) return;
@@ -1204,6 +1221,7 @@ export function ProblemDetailView() {
         resourceType="incident"
         resourceId={detail.incident.id}
         token={token}
+        demoEntries={demoActivityEntries}
       />
 
       {/* Sections 5 & 6: Related alerts + Similar past problems */}

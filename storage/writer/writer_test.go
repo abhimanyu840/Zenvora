@@ -2,8 +2,11 @@ package writer
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
 	"github.com/google/uuid"
@@ -259,5 +262,173 @@ func TestBatchWriterWriteLogsEventsAndHeartbeat(t *testing.T) {
 	}
 	if mock.events[1].EventType != "heartbeat" || mock.events[1].Severity != "info" {
 		t.Fatalf("unexpected heartbeat event row: %+v", mock.events[1])
+	}
+}
+
+func TestEnrichEnvelopeAttributesPropagatesProvenanceWithCaps(t *testing.T) {
+	mock := &mockInserter{}
+	bw := NewBatchWriter(mock)
+	ts := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	tenantID := "00000000-0000-0000-0000-000000000001"
+	longKey := strings.Repeat("k", 200)
+
+	logEnv := &ingestv1.Envelope{
+		TenantId:              tenantID,
+		HostId:                "host-prov-01",
+		SchemaVersion:         1,
+		SentAt:                timestamppb.New(ts),
+		SourceId:              "agent-01",
+		SourceInstanceId:      "inst-west-1",
+		CollectionMethod:      "agent",
+		IdempotencyKey:        longKey,
+		MappingProfileVersion: "1.2.3",
+		Payload: &ingestv1.Envelope_Logs{
+			Logs: &ingestv1.LogBatch{
+				Records: []*ingestv1.LogRecord{
+					{
+						Timestamp:  timestamppb.New(ts),
+						Severity:   ingestv1.LogSeverity_LOG_SEVERITY_INFO,
+						Source:     "syslog",
+						Body:       "started",
+						Attributes: map[string]string{"unit": "app", "source_id": "record-override"},
+					},
+				},
+			},
+		},
+	}
+
+	eventEnv := &ingestv1.Envelope{
+		TenantId:              tenantID,
+		HostId:                "host-prov-01",
+		SchemaVersion:         1,
+		SentAt:                timestamppb.New(ts),
+		SourceId:              "collector-snmp-01",
+		SourceInstanceId:      "site-eu-1",
+		CollectionMethod:      "snmp_trap",
+		IdempotencyKey:        "idemp-evt-001",
+		MappingProfileVersion: "2.0.0",
+		Payload: &ingestv1.Envelope_Events{
+			Events: &ingestv1.EventBatch{
+				Events: []*ingestv1.EventRecord{
+					{
+						EventId:   "evt-prov-1",
+						Timestamp: timestamppb.New(ts),
+						Source:    "snmp",
+						EventType: "trap",
+						Severity:  "warn",
+						Summary:   "link flap",
+					},
+				},
+			},
+		},
+	}
+
+	// Verify schema_version=1 envelope with no additive fields leaves attrs untouched.
+	legacyEnv := &ingestv1.Envelope{
+		TenantId:      tenantID,
+		HostId:        "host-legacy-01",
+		SchemaVersion: 1,
+		SentAt:        timestamppb.New(ts),
+		Payload: &ingestv1.Envelope_Logs{
+			Logs: &ingestv1.LogBatch{
+				Records: []*ingestv1.LogRecord{
+					{
+						Timestamp:  timestamppb.New(ts),
+						Severity:   ingestv1.LogSeverity_LOG_SEVERITY_INFO,
+						Source:     "app",
+						Body:       "legacy log",
+						Attributes: map[string]string{"k": "v"},
+					},
+				},
+			},
+		},
+	}
+
+	// Verify 16-label cap stops adding provenance keys beyond maxEnvelopeAttributes.
+	fullAttrs := make(map[string]string, 15)
+	for i := 0; i < 15; i++ {
+		fullAttrs[fmt.Sprintf("custom_%02d", i)] = "val"
+	}
+	cappedEnv := &ingestv1.Envelope{
+		TenantId:              tenantID,
+		HostId:                "host-cap-01",
+		SchemaVersion:         1,
+		SentAt:                timestamppb.New(ts),
+		SourceId:              "src-cap",
+		SourceInstanceId:      "inst-cap",
+		CollectionMethod:      "http",
+		IdempotencyKey:        "idemp-cap",
+		MappingProfileVersion: "1.0.0",
+		Payload: &ingestv1.Envelope_Events{
+			Events: &ingestv1.EventBatch{
+				Events: []*ingestv1.EventRecord{
+					{
+						EventId:    "evt-cap-1",
+						Timestamp:  timestamppb.New(ts),
+						Source:     "http",
+						EventType:  "push",
+						Severity:   "info",
+						Summary:    "capped attrs",
+						Attributes: fullAttrs,
+					},
+				},
+			},
+		},
+	}
+
+	// Also verify UTF-8 boundary truncation for multibyte characters.
+	utf8Env := &ingestv1.Envelope{
+		TenantId:       tenantID,
+		IdempotencyKey: strings.Repeat("é", 100), // 200 bytes in UTF-8
+	}
+	utf8Out := enrichEnvelopeAttributes(utf8Env, nil)
+	if len(utf8Out["idempotency_key"]) > maxEnvelopeAttrValueByte || !utf8.ValidString(utf8Out["idempotency_key"]) {
+		t.Fatalf("expected valid UTF-8 truncated <= %d bytes, got len=%d valid=%v",
+			maxEnvelopeAttrValueByte, len(utf8Out["idempotency_key"]), utf8.ValidString(utf8Out["idempotency_key"]))
+	}
+
+	n, err := bw.WriteEnvelopes(context.Background(), []*ingestv1.Envelope{logEnv, eventEnv, legacyEnv, cappedEnv})
+	if err != nil {
+		t.Fatalf("WriteEnvelopes failed: %v", err)
+	}
+	if n != 4 {
+		t.Fatalf("got count %d, want 4", n)
+	}
+
+	// Record-level source_id preserved; other provenance keys populated; idempotency_key capped at 128 bytes.
+	gotLog := mock.logs[0].Attributes
+	if gotLog["source_id"] != "record-override" {
+		t.Fatalf("expected record-level source_id preserved, got %q", gotLog["source_id"])
+	}
+	if gotLog["source_instance_id"] != "inst-west-1" || gotLog["collection_method"] != "agent" || gotLog["mapping_profile_version"] != "1.2.3" {
+		t.Fatalf("missing provenance on log row: %+v", gotLog)
+	}
+	if len(gotLog["idempotency_key"]) != maxEnvelopeAttrValueByte {
+		t.Fatalf("expected idempotency_key truncated to %d bytes, got %d", maxEnvelopeAttrValueByte, len(gotLog["idempotency_key"]))
+	}
+
+	// Event row gets all 5 provenance keys.
+	gotEvt := mock.events[0].Attributes
+	if gotEvt["source_id"] != "collector-snmp-01" ||
+		gotEvt["source_instance_id"] != "site-eu-1" ||
+		gotEvt["collection_method"] != "snmp_trap" ||
+		gotEvt["idempotency_key"] != "idemp-evt-001" ||
+		gotEvt["mapping_profile_version"] != "2.0.0" {
+		t.Fatalf("unexpected event provenance attributes: %+v", gotEvt)
+	}
+
+	// Legacy envelope has only its original attribute.
+	gotLegacy := mock.logs[1].Attributes
+	if len(gotLegacy) != 1 || gotLegacy["k"] != "v" {
+		t.Fatalf("expected legacy envelope attrs unchanged, got %+v", gotLegacy)
+	}
+
+	// Capped envelope stops at 16 total attributes.
+	gotCapped := mock.events[1].Attributes
+	if len(gotCapped) != maxEnvelopeAttributes {
+		t.Fatalf("expected capped attrs length %d, got %d (%+v)", maxEnvelopeAttributes, len(gotCapped), gotCapped)
+	}
+	if gotCapped["source_id"] != "src-cap" {
+		t.Fatalf("expected first provenance key source_id to fit under cap, got %+v", gotCapped)
 	}
 }

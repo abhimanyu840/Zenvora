@@ -836,3 +836,149 @@ def test_create_cmdb_record_ssrf_private_url_rejected(
         headers=_auth_headers(),
     )
     assert resp.status_code == 422
+
+
+def test_get_topology_distinguishes_observed_vs_inferred_and_filters_edges(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cur = _InMemoryTopologyCursor()
+    now = datetime(2026, 12, 20, 10, 0, 0, tzinfo=UTC)
+    e_web = str(uuid4())
+    e_api = str(uuid4())
+    e_db = str(uuid4())
+    e_cache = str(uuid4())
+    cur.entities = [
+        (e_web, "host", "host-web", "web-01", {}, now),
+        (e_api, "service", "svc-api", "api-01", {}, now),
+        (e_db, "database", "db-01", "orders-db", {}, now),
+        (e_cache, "service", "svc-cache", "redis-01", {}, now),
+    ]
+    edge_obs = str(uuid4())
+    edge_snow = str(uuid4())
+    edge_inf = str(uuid4())
+    edge_heur = str(uuid4())
+    cur.relationships = [
+        (edge_obs, e_web, e_api, "calls", 1.0, "discovered"),
+        (edge_snow, e_api, e_db, "depends_on", 0.95, "servicenow"),
+        (edge_inf, e_api, e_cache, "calls", 0.72, "inferred"),
+        (edge_heur, e_web, e_cache, "connects_to", 0.45, "heuristic"),
+    ]
+
+    client = _make_pg_store_client(cur, monkeypatch)
+
+    # Full unfiltered view classifies observed vs inferred accurately.
+    all_resp = client.get("/api/v1/topology", headers=_auth_headers())
+    assert all_resp.status_code == 200
+    assert cur.rls_tenants == [str(TENANT_A)]
+    edges_by_id = {e["id"]: e for e in all_resp.json()["edges"]}
+    assert edges_by_id[edge_obs]["is_inferred"] is False
+    assert edges_by_id[edge_obs]["evidence_type"] == "observed"
+    assert edges_by_id[edge_obs]["freshness_state"] == "fresh"
+    assert edges_by_id[edge_snow]["is_inferred"] is False
+    assert edges_by_id[edge_snow]["evidence_type"] == "observed"
+    assert edges_by_id[edge_inf]["is_inferred"] is True
+    assert edges_by_id[edge_inf]["evidence_type"] == "inferred"
+    assert edges_by_id[edge_heur]["is_inferred"] is True
+    assert edges_by_id[edge_heur]["evidence_type"] == "inferred"
+
+    # Filter: source
+    by_source = client.get("/api/v1/topology?source=servicenow", headers=_auth_headers())
+    assert by_source.status_code == 200
+    assert [e["id"] for e in by_source.json()["edges"]] == [edge_snow]
+
+    # Filter: min_confidence
+    by_conf = client.get("/api/v1/topology?min_confidence=0.9", headers=_auth_headers())
+    assert by_conf.status_code == 200
+    assert {e["id"] for e in by_conf.json()["edges"]} == {edge_obs, edge_snow}
+
+    # Filter: relationship_type
+    by_rel = client.get("/api/v1/topology?relationship_type=calls", headers=_auth_headers())
+    assert by_rel.status_code == 200
+    assert {e["id"] for e in by_rel.json()["edges"]} == {edge_obs, edge_inf}
+
+    # Filter: freshness
+    fresh_only = client.get("/api/v1/topology?freshness=fresh", headers=_auth_headers())
+    assert fresh_only.status_code == 200
+    assert len(fresh_only.json()["edges"]) == 4
+
+    stale_only = client.get("/api/v1/topology?freshness=stale", headers=_auth_headers())
+    assert stale_only.status_code == 200
+    assert stale_only.json()["edges"] == []
+
+    # Combined filters execute within tenant RLS scope.
+    combined = client.get(
+        "/api/v1/topology?source=inferred&min_confidence=0.7&freshness=fresh&relationship_type=calls",
+        headers=_auth_headers(),
+    )
+    assert combined.status_code == 200
+    assert [e["id"] for e in combined.json()["edges"]] == [edge_inf]
+    assert all(tid == str(TENANT_A) for tid in cur.rls_tenants)
+
+    # Validation guard on min_confidence range.
+    bad_conf = client.get("/api/v1/topology?min_confidence=1.5", headers=_auth_headers())
+    assert bad_conf.status_code == 422
+
+
+def test_get_topology_freshness_filter_keeps_stale_edges() -> None:
+    cfg = Settings(
+        pg_app_dsn="postgresql://unused",
+        ch_host="127.0.0.1",
+        ch_port=8123,
+        ch_user="default",
+        ch_password="",
+        ch_db="zenvora",
+        cors_origins=["http://localhost:5173"],
+    )
+    app = create_app(cfg)
+    now = datetime(2026, 12, 20, 10, 0, 0, tzinfo=UTC)
+    node_a = TopologyNode(
+        id=str(uuid4()), entity_type="host", external_id="h1", name="h1", last_seen_at=now
+    )
+    node_b = TopologyNode(
+        id=str(uuid4()), entity_type="host", external_id="h2", name="h2", last_seen_at=now
+    )
+    stale_edge = TopologyEdge(
+        id=str(uuid4()),
+        source=node_a.id,
+        target=node_b.id,
+        relationship_type="depends_on",
+        confidence=0.8,
+        source_system="servicenow",
+        is_inferred=False,
+        evidence_type="observed",
+        freshness_state="stale",
+    )
+    fresh_edge = TopologyEdge(
+        id=str(uuid4()),
+        source=node_b.id,
+        target=node_a.id,
+        relationship_type="calls",
+        confidence=0.9,
+        source_system="inferred",
+        is_inferred=True,
+        evidence_type="inferred",
+        freshness_state="fresh",
+    )
+
+    class _MixedFreshnessStore(_FakeTopologyStore):
+        async def get_topology(self, tenant_id: UUID, limit: int = 500) -> TopologyResponse:
+            return TopologyResponse(
+                tenant_id=str(tenant_id),
+                nodes=[node_a, node_b],
+                edges=[stale_edge, fresh_edge],
+                incidents=[],
+            )
+
+    app.dependency_overrides[get_token_verifier] = lambda: _FakeTokenVerifier()
+    app.dependency_overrides[get_topology_store] = lambda: _MixedFreshnessStore()
+    client = TestClient(app)
+
+    resp = client.get("/api/v1/topology?freshness=stale", headers=_auth_headers())
+    assert resp.status_code == 200
+    assert [e["id"] for e in resp.json()["edges"]] == [stale_edge.id]
+    assert resp.json()["edges"][0]["freshness_state"] == "stale"
+
+    inferred_resp = client.get("/api/v1/topology?source=inferred", headers=_auth_headers())
+    assert inferred_resp.status_code == 200
+    assert inferred_resp.json()["edges"][0]["is_inferred"] is True
+    assert inferred_resp.json()["edges"][0]["evidence_type"] == "inferred"

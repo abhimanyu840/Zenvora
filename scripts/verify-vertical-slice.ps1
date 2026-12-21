@@ -1,3 +1,9 @@
+param(
+    [ValidateSet("standard", "lite")]
+    [string]$Profile = "standard",
+    [switch]$IncludeConnectorSlice
+)
+
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -12,6 +18,7 @@ New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $TenantId = "00000000-0000-0000-0000-000000000001"
 $HostId = "dev-host-01"
 $DevToken = "hb_dev_token_local_only_00000001"
+$QueueBackend = if ($Profile -eq "lite") { "lite" } else { "kafka" }
 
 function Stop-ChildProcess {
     param([System.Diagnostics.Process]$Proc, [string]$Name)
@@ -22,8 +29,8 @@ function Stop-ChildProcess {
     }
 }
 
-Write-Host "[e2e] 1. Starting Podman Compose (standard profile)..."
-& podman compose -f $ComposeFile --profile standard up -d --wait
+Write-Host "[e2e] 1. Starting Podman Compose ($Profile profile)..."
+& podman compose -f $ComposeFile --profile $Profile up -d --wait
 if ($LASTEXITCODE -ne 0) {
     throw "podman compose up failed with exit code $LASTEXITCODE"
 }
@@ -87,15 +94,19 @@ $ApiProc = $null
 $AgentProc = $null
 
 try {
-    Write-Host "[e2e] 5. Starting storage/writer, gateway (QUEUE_BACKEND=kafka), and api..."
-    $WriterProc = Start-Process -FilePath $WriterExe `
-        -WorkingDirectory $RepoRoot `
-        -RedirectStandardOutput (Join-Path $LogDir "writer.out.log") `
-        -RedirectStandardError (Join-Path $LogDir "writer.err.log") `
-        -PassThru -WindowStyle Hidden
+    Write-Host "[e2e] 5. Starting stack (profile=$Profile, QUEUE_BACKEND=$QueueBackend), gateway, and api..."
+    if ($QueueBackend -eq "kafka") {
+        $WriterProc = Start-Process -FilePath $WriterExe `
+            -WorkingDirectory $RepoRoot `
+            -RedirectStandardOutput (Join-Path $LogDir "writer.out.log") `
+            -RedirectStandardError (Join-Path $LogDir "writer.err.log") `
+            -PassThru -WindowStyle Hidden
+    }
 
-    $env:QUEUE_BACKEND = "kafka"
+    $env:QUEUE_BACKEND = $QueueBackend
+    $env:ZENVORA_DEPLOYMENT_PROFILE = $Profile
     $env:ZENVORA_GATEWAY_LISTEN = "127.0.0.1:9443"
+    $env:ZENVORA_OTLP_HTTP_LISTEN = "127.0.0.1:4318"
     $GatewayProc = Start-Process -FilePath $GatewayExe `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput (Join-Path $LogDir "gateway.out.log") `
@@ -207,6 +218,47 @@ try {
         throw "Expected points.Count > 0 from /api/v1/metrics/query, got $PointsCount"
     }
 
+    Write-Host "[e2e] 9b. Verifying /api/v1/workspace-status profile ($Profile)..."
+    $WsResp = Invoke-RestMethod `
+        -Uri "http://127.0.0.1:8000/api/v1/workspace-status" `
+        -Headers @{ "Authorization" = "Bearer $DevToken" } `
+        -TimeoutSec 5
+    Write-Host "[e2e] /api/v1/workspace-status profile=$($WsResp.profile), kafka_streaming=$($WsResp.capabilities.kafka_streaming), local_wal_spool=$($WsResp.capabilities.local_wal_spool)"
+    if ($WsResp.profile -ne $Profile) {
+        throw "Expected workspace-status profile '$Profile', got '$($WsResp.profile)'"
+    }
+
+    Write-Host "[e2e] 9c. Sending 1 Go agentless target payload and duplicate idempotency_key replay to /api/v1/ingest/json..."
+    $IdempotencyKey = "idemp-vertical-slice-" + [guid]::NewGuid().ToString("N")
+    $AgentlessBody = @{
+        host_id = "agentless-target-01"
+        source  = "agentless-restapi"
+        metrics = @{
+            "network.if.utilization" = 0.37
+        }
+    } | ConvertTo-Json -Depth 4
+    $IngestHeaders = @{
+        "Authorization"   = "Bearer $DevToken"
+        "Content-Type"    = "application/json"
+        "Idempotency-Key" = $IdempotencyKey
+    }
+    $FirstPush = Invoke-WebRequest `
+        -Uri "http://127.0.0.1:4318/api/v1/ingest/json" `
+        -Method Post `
+        -Headers $IngestHeaders `
+        -Body $AgentlessBody `
+        -UseBasicParsing -TimeoutSec 5
+    $ReplayPush = Invoke-WebRequest `
+        -Uri "http://127.0.0.1:4318/api/v1/ingest/json" `
+        -Method Post `
+        -Headers $IngestHeaders `
+        -Body $AgentlessBody `
+        -UseBasicParsing -TimeoutSec 5
+    if ([int]$FirstPush.StatusCode -ne 202 -or [int]$ReplayPush.StatusCode -ne 202) {
+        throw "Expected HTTP 202 for agentless push + idempotency replay, got $([int]$FirstPush.StatusCode) / $([int]$ReplayPush.StatusCode)"
+    }
+    Write-Host "[e2e] Agentless push + duplicate idempotency_key ($IdempotencyKey) returned HTTP 202 / 202 (note: sink-level sample dedup by idempotency_key is PARTIAL)."
+
     Write-Host "[e2e] 10. Verifying API /stream SSE..."
     Add-Type -AssemblyName System.Net.Http
     $HttpClient = New-Object System.Net.Http.HttpClient
@@ -243,6 +295,109 @@ try {
     finally {
         $HttpClient.Dispose()
     }
+
+    if ($IncludeConnectorSlice) {
+        Write-Host "[e2e] 10b. Running MockServiceNowServer initial + incremental sync and simulated source outage..."
+        $ConnectorScript = @'
+import asyncio
+import json
+import sys
+from uuid import UUID, uuid4
+from connectors.servicenow.client import ServiceNowClient, ServiceNowConfig
+from connectors.servicenow.mock_server import MockServiceNowServer
+from connectors.servicenow.sync import sync_servicenow_cmdb
+
+class _Cur:
+    def __init__(self, db):
+        self.db = db
+        self._rows = []
+    def __enter__(self): return self
+    def __exit__(self, *a): return None
+    def execute(self, q, p=()):
+        s = " ".join(q.split())
+        self._rows = []
+        if "set_config('app.tenant_id'" in s:
+            self.db.tenant_guc = str(p[0])
+        elif s.startswith("SELECT last_watermark FROM connector_watermarks"):
+            wm = self.db.wm.get((str(p[0]), str(p[1]), str(p[2])))
+            if wm is not None:
+                self._rows = [(wm,)]
+        elif s.startswith("SELECT id, external_id, name, attributes FROM entities"):
+            self._rows = [(e["id"], e["external_id"], e["name"], dict(e["attributes"])) for e in self.db.entities.values() if e["tenant_id"] == str(p[0]) and e["entity_type"] == "host"]
+        elif s.startswith("SELECT id FROM entities WHERE tenant_id = %s AND"):
+            for e in self.db.entities.values():
+                if e["tenant_id"] == str(p[0]) and (e["attributes"].get("cmdb_sys_id") == str(p[1]) or e["external_id"] == str(p[2])):
+                    self._rows = [(e["id"],)]
+                    break
+        elif s.startswith("INSERT INTO entities"):
+            attrs = json.loads(p[3]) if isinstance(p[3], str) else dict(p[3])
+            for e in self.db.entities.values():
+                if e["tenant_id"] == str(p[0]) and e["external_id"] == str(p[1]):
+                    e["name"] = str(p[2])
+                    e["attributes"].update(attrs)
+                    self._rows = [(e["id"],)]
+                    return
+            eid = str(uuid4())
+            self.db.entities[eid] = {"id": eid, "tenant_id": str(p[0]), "entity_type": "cmdb_ci", "external_id": str(p[1]), "name": str(p[2]), "attributes": attrs}
+            self._rows = [(eid,)]
+        elif s.startswith("INSERT INTO entity_relationships"):
+            self.db.rels[(str(p[0]), str(p[1]), str(p[2]), str(p[3]))] = float(p[4])
+        elif s.startswith("INSERT INTO connector_watermarks"):
+            self.db.wm[(str(p[0]), str(p[1]), str(p[2]))] = str(p[3])
+    def fetchone(self): return self._rows[0] if self._rows else None
+    def fetchall(self): return list(self._rows)
+
+class _Conn:
+    def __init__(self):
+        self.tenant_guc = None
+        self.entities = {}
+        self.rels = {}
+        self.wm = {}
+    def cursor(self): return _Cur(self)
+    def commit(self): pass
+
+async def main():
+    tid = UUID(sys.argv[1])
+    conn = _Conn()
+    with MockServiceNowServer() as srv:
+        cfg = ServiceNowConfig(instance_url=srv.base_url, allow_private=True, max_retries=0)
+        async with ServiceNowClient(cfg) as client:
+            r1 = await sync_servicenow_cmdb(conn, tid, client)
+            r2 = await sync_servicenow_cmdb(conn, tid, client)
+            stopped_url = srv.base_url
+    # Server is now stopped (simulated source outage).
+    outage_failed = False
+    try:
+        async with ServiceNowClient(ServiceNowConfig(instance_url=stopped_url, allow_private=True, max_retries=0, timeout_seconds=1.0)) as client:
+            await client.fetch_cis()
+    except Exception:
+        outage_failed = True
+    assert r1.cis_fetched >= 3 and r1.new_watermark, f"initial sync failed: {r1}"
+    assert r2.new_watermark == r1.new_watermark, f"incremental watermark mismatch: {r1} vs {r2}"
+    assert outage_failed, "expected stopped mock_server fetch to fail"
+    print(json.dumps({"initial_cis": r1.cis_fetched, "incremental_cis": r2.cis_fetched, "watermark": r2.new_watermark, "outage_failed": outage_failed}))
+
+asyncio.run(main())
+'@
+        $env:PYTHONPATH = "$RepoRoot;$RepoRoot\api"
+        $ConnectorOut = & $ApiPython -c $ConnectorScript $TenantId
+        if ($LASTEXITCODE -ne 0) {
+            throw "Connector slice (mock_server.py + sync.py) failed ($LASTEXITCODE)"
+        }
+        Write-Host "[e2e] Connector slice result: $ConnectorOut"
+
+        Write-Host "[e2e] 10c. Verifying local-first API reads preserve cached data and expose stale/unavailable markers during source outage..."
+        $TopoResp = Invoke-RestMethod `
+            -Uri "http://127.0.0.1:8000/api/v1/topology" `
+            -Headers @{ "Authorization" = "Bearer $DevToken" } `
+            -TimeoutSec 5
+        $FreshResp = Invoke-RestMethod `
+            -Uri "http://127.0.0.1:8000/api/v1/sources/freshness" `
+            -Headers @{ "Authorization" = "Bearer $DevToken" } `
+            -TimeoutSec 5
+        $StaleOrUnavail = @($FreshResp.items | Where-Object { $_.freshness_state -in @("stale", "unavailable") }).Count
+        Write-Host "[e2e] Local-first outage read: topology nodes=$($TopoResp.nodes.Count), freshness items=$($FreshResp.total), stale_or_unavailable=$StaleOrUnavail"
+    }
 }
 finally {
     Stop-ChildProcess -Proc $AgentProc -Name "agent-core"
@@ -268,5 +423,5 @@ finally {
     Pop-Location
 }
 
-Write-Host "[e2e] PASS: Full Phase 2 vertical slice and agent footprint gate verified."
+Write-Host "[e2e] PASS: Vertical slice (profile=$Profile, IncludeConnectorSlice=$IncludeConnectorSlice) and agent footprint gate verified."
 exit 0

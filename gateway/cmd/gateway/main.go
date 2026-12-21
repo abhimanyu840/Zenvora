@@ -25,6 +25,7 @@ import (
 	"github.com/abhimanyu840/Zenvora/gateway/internal/promwrite"
 	"github.com/abhimanyu840/Zenvora/gateway/internal/sink"
 	ingestv1 "github.com/abhimanyu840/Zenvora/proto/gen/go/zenvora/ingest/v1"
+	"github.com/abhimanyu840/Zenvora/storage/writer"
 	"github.com/jackc/pgx/v5/pgxpool"
 	logsv1 "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metricsv1 "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
@@ -126,18 +127,36 @@ func main() {
 	}
 
 	var (
-		s          sink.Sink
-		tappedSink sink.Sink
+		s            sink.Sink
+		tappedSink   sink.Sink
+		flowsHandler *ingest.FlowsHandler
 	)
 	readyBackend := "none"
 	if lcfg.enableAnySink() {
-		var err error
-		s, err = sink.NewSink(ctx, sink.Config{
+		backend := strings.ToLower(strings.TrimSpace(queueBackend))
+		sinkCfg := sink.Config{
 			QueueBackend:  queueBackend,
 			KafkaBrokers:  strings.Split(brokersEnv, ","),
 			KafkaTopic:    kafkaTopic,
 			ClickHouseDSN: chDSN,
-		})
+			SpoolDir:      os.Getenv(sink.SpoolDirEnvVar),
+		}
+		if backend == "lite" || backend == "none" {
+			chConn, err := writer.OpenClickHouse(ctx, chDSN)
+			if err != nil {
+				log.Fatalf("initialize clickhouse (%s): %v", queueBackend, err)
+			}
+			defer func() {
+				if err := chConn.Close(); err != nil {
+					log.Printf("close clickhouse error: %v", err)
+				}
+			}()
+			sinkCfg.BatchWriter = writer.NewBatchWriter(writer.NewClickHouseInserter(chConn))
+			sinkCfg.TracesWriter = writer.NewTracesWriter(writer.NewClickHouseTraceInserter(chConn))
+			flowsHandler = ingest.NewLiteFlowsHandler(writer.NewFlowsWriter(writer.NewClickHouseFlowInserter(chConn)))
+		}
+		var err error
+		s, err = sink.NewSink(ctx, sinkCfg)
 		if err != nil {
 			log.Fatalf("initialize sink (%s): %v", queueBackend, err)
 		}
@@ -146,6 +165,15 @@ func main() {
 				log.Printf("close sink error: %v", err)
 			}
 		}()
+		if flowsHandler == nil {
+			if fp, ok := s.(ingest.FlowProducer); ok {
+				flowsHandler = ingest.NewFlowsHandler(fp)
+			}
+		}
+		if flowsHandler != nil {
+			flowsHandler.SetAuthenticator(dualAuth)
+			flowsHandler.SetMaxBodyBytes(jsonMaxBodyBytes)
+		}
 		readyBackend = queueBackend
 	}
 
@@ -322,7 +350,18 @@ func main() {
 		jsonHandler.SetRejectCallback(httpRejectCB)
 	}
 
-	for _, spec := range buildHTTPListenerSpecs(lcfg, otlpSrv, promHandler, jsonHandler, liveHub, dualAuth, readyFn, metrics) {
+	specs := buildHTTPListenerSpecs(lcfg, otlpSrv, promHandler, jsonHandler, liveHub, dualAuth, readyFn, metrics)
+	if flowsHandler != nil && len(specs) > 0 {
+		target := 0
+		for i := range specs {
+			if specs[i].addr == lcfg.otlpHTTPAddr {
+				target = i
+				break
+			}
+		}
+		flowsHandler.RegisterHTTP(specs[target].mux)
+	}
+	for _, spec := range specs {
 		startHTTP(&http.Server{
 			Addr:              spec.addr,
 			Handler:           instrumentHTTPHandler(metrics, spec.mux),

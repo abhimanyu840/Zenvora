@@ -85,14 +85,9 @@ func payloadTypeName(env *ingestv1.Envelope) string {
 
 // NormalizeAndValidateEnvelope derives tenant_id exclusively from authTenantID,
 // rejects spoofed payload tenant_id mismatches with TENANT_MISMATCH
-// (codes.PermissionDenied) regardless of strict mode, and applies N-2 defaults
-// when strict == false.
-//
-// Caveat: until `buf generate` regenerates proto/gen/go/zenvora/ingest/v1/ingest.pb.go
-// in Linux CI, the additive proto getters (source_id, source_instance_id,
-// collection_method, observed_at, collected_at, idempotency_key,
-// mapping_profile_version) are not yet present on *ingestv1.Envelope. Do NOT
-// enable ENVELOPE_STRICT_MODE=true until buf generate + getter wiring land.
+// (codes.PermissionDenied) regardless of strict mode, reads all 7 additive
+// canonical envelope fields (ADR-008, ADR-014), and applies N-2 defaults when
+// strict == false.
 func NormalizeAndValidateEnvelope(env *ingestv1.Envelope, authTenantID, authHostID, batchID string, strict bool) (CanonicalMeta, error) {
 	if authTenantID == "" {
 		return CanonicalMeta{}, status.Error(codes.Unauthenticated, "authenticated tenant_id is required")
@@ -104,19 +99,21 @@ func NormalizeAndValidateEnvelope(env *ingestv1.Envelope, authTenantID, authHost
 		return CanonicalMeta{}, status.Errorf(codes.PermissionDenied, "TENANT_MISMATCH: envelope tenant_id %q does not match authenticated tenant %q", env.GetTenantId(), authTenantID)
 	}
 
-	// TODO(buf-gen): read env.GetSourceId(), env.GetSourceInstanceId(),
-	// env.GetCollectionMethod(), env.GetObservedAt(), env.GetCollectedAt(),
-	// env.GetIdempotencyKey(), and env.GetMappingProfileVersion() once
-	// `buf generate` updates proto/gen/go/zenvora/ingest/v1/ingest.pb.go.
+	sourceID := strings.TrimSpace(env.GetSourceId())
+	sourceInstanceID := strings.TrimSpace(env.GetSourceInstanceId())
+	collectionMethod := strings.TrimSpace(env.GetCollectionMethod())
+	idempotencyKey := strings.TrimSpace(env.GetIdempotencyKey())
+	mappingProfileVersion := strings.TrimSpace(env.GetMappingProfileVersion())
 	var (
-		sourceID              string
-		sourceInstanceID      string
-		collectionMethod      string
-		idempotencyKey        string
-		mappingProfileVersion string
-		observedAt            time.Time
-		collectedAt           time.Time
+		observedAt  time.Time
+		collectedAt time.Time
 	)
+	if ts := env.GetObservedAt(); ts != nil {
+		observedAt = ts.AsTime().UTC()
+	}
+	if ts := env.GetCollectedAt(); ts != nil {
+		collectedAt = ts.AsTime().UTC()
+	}
 
 	var missing []string
 	if sourceID == "" {
