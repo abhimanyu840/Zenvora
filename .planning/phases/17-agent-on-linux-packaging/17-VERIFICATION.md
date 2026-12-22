@@ -37,7 +37,7 @@ covered_files:
   - "ui/packages/mfe-hosts/src/HostInventoryView.test.tsx"
   - "ui/packages/mfe-hosts/src/HostInventoryView.tsx"
   - "ui/packages/mfe-hosts/src/hostsApi.ts"
-covered_digest: "v4:sha256:cc7f9b33de41f02318390839a9de1fa2cc87a72a1958429cf39d0c3903ee4958"
+covered_digest: "v4:sha256:a4cf9a7a56e5e0589c57989c1abe27fd284e4fdd16ea20577b43d43cc004a081"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
@@ -163,3 +163,13 @@ Reviewed & acknowledged items:
 
 _Verified: 2026-12-19T18:52:00Z_
 _Verifier: the agent (gsd-verifier)_
+
+---
+
+## Stabilization Closeout Freshness Note (`2026-12-22`, Plan `54-07`)
+
+- **Frontmatter-vs-body contradiction flagged (no approval forged, history preserved):** YAML frontmatter records `status: passed` / `human_approved: true` (`human_approved_at: 2026-12-20T00:24:24+05:30`), while the report body line `59` states `**Status:** human_needed` and `human_verification` still lists `17-02`, `17-04` `[HUMAN REVIEW]` items and Linux-only CI packaging/benchmark gates. Per `AGENTS.md` and `docs/validation/real-server-validation-register.md` (#7), Linux `musl`/`glibc`/ARM64 packaging, WiX MSI, and competitor benchmarks remain `DEFERRED_TO_REAL_SERVER_VALIDATION`.
+- **Dirty/closeout intersection:** `ui/packages/mfe-hosts/src/HostDetailView.tsx` (removed 2 duplicate `<TagEditorBar>`/`<ActivityFeedPanel>` blocks; verified by `41-VERIFICATION.md` `HostDetailView.test.tsx` `5/5` and Plan `54-06` `npm --prefix ui run lint` exit `0`).
+- **`covered_digest` recomputed (`gsd-tools.cjs query verification.fingerprint`, exit `0`, `31` files):**
+  - Previous: `v4:sha256:cc7f9b33de41f02318390839a9de1fa2cc87a72a1958429cf39d0c3903ee4958`
+  - Current: `v4:sha256:a4cf9a7a56e5e0589c57989c1abe27fd284e4fdd16ea20577b43d43cc004a081`

@@ -78,7 +78,7 @@ covered_files:
   - "ui/packages/shell/src/router/AppRouter.tsx"
   - "ui/tsconfig.base.json"
   - "ui/vite.config.ts"
-covered_digest: "v4:sha256:090cb60fc895c87662433f1dd4a83c7b0526cf81c7e51eb75686401a66359c4b"
+covered_digest: "v4:sha256:e782822ba7098b626e5ee0e3ae348a82076cb32072c0460b26ec1afc21a28ccc"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -291,3 +291,19 @@ All items required by `AGENTS.md` before merge (compiled from `19a-01`, `19a-03`
 
 _Verified: 2026-12-20T14:06:19Z_  
 _Verifier: the agent (gsd-verifier)_
+
+---
+
+## Stabilization Closeout Refresh Note (`2026-12-22`, Plan `54-07`)
+
+- **Status retained:** `human_needed` (all `4` `[HUMAN REVIEW]` security gates and Linux CI / target-hardware `PENDING_RUN` gates remain `DEFERRED_TO_REAL_SERVER_VALIDATION` per `docs/validation/real-server-validation-register.md` #2, #7, #9).
+- **Dirty/closeout intersection (`4` files):** `gateway/cmd/gateway/listeners_test.go`, `gateway/cmd/gateway/main.go`, `gateway/internal/jsoningest/handler.go`, `gateway/internal/jsoningest/handler_test.go`.
+- **Fresh automated evidence from Plan `54-06` (`54-06-SUMMARY.md`):**
+  - `go vet ./...` (`gateway`): exit `0`
+  - `go test -v -count=1 ./cmd/gateway/...`: exit `0`, `PASS` (`14` top-level tests incl. `TestMountFlowsHandlerProfiles` `16/16` subtests proving zero `specs[0]` leak onto `ProfilePromWrite`/`ProfileJSON`)
+  - `go test -count=1 ./...` (`gateway`): exit `0` (`10` test packages `ok`, incl. `jsoningest`)
+  - `api/tests/` full suite (`32` `.py` files): exit `0` (`301 passed, 18 warnings` in `104.93s` — resolves the prior hung `api/tests/` note above)
+  - `go test -race` / `helm` / live `00004_otel_traces.sql` / Linux scale benchmarks remain `NOT RUN` / `DEFERRED_TO_REAL_SERVER_VALIDATION`.
+- **`covered_digest` recomputed (`gsd-tools.cjs query verification.fingerprint`, exit `0`, `74` files):**
+  - Previous: `v4:sha256:090cb60fc895c87662433f1dd4a83c7b0526cf81c7e51eb75686401a66359c4b`
+  - Current: `v4:sha256:e782822ba7098b626e5ee0e3ae348a82076cb32072c0460b26ec1afc21a28ccc`

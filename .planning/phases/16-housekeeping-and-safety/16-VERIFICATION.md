@@ -115,3 +115,11 @@ None — all human review gates (`HK-01`, `SEC-11/12`, `SEC-13/14`, `SEC-15`) we
 
 _Verified: 2026-12-18T03:35:00Z_
 _Verifier: the agent (gsd-verifier)_
+
+---
+
+## Stabilization Closeout Freshness Note (`2026-12-22`, Plan `54-07`)
+
+- **Dirty/closeout intersection:** `AGENTS.md` (updated for stabilization pass `ZV-FIX-01..07` and explicit human-review deferral policy).
+- **`covered_digest` recomputation:** Retained historical `v4:sha256:012c82a974502aa062fb9b4fb3a9c4f95b5f8ec097e27a75045527a6b8338663` (`gsd-tools.cjs query verification.fingerprint` exited `1` because `agent/crates/agent-transport/src/postgres.rs` in historical `covered_files` was intentionally deleted in Phase 17 / `AGT-22`; not silently omitted or forged).
+- **Human/security gates:** Per `AGENTS.md` and `docs/validation/real-server-validation-register.md`, no new approvals are granted during closeout; historical `2026-12-18` body record is preserved verbatim.

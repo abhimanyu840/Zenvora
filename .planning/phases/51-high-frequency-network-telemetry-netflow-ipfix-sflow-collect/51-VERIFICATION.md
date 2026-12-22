@@ -1,7 +1,7 @@
 # Phase 51 Verification Report
 
 **Phase:** 51 — High-Frequency Network Telemetry (NetFlow/IPFIX/sFlow Collector)
-**Status:** Approved (`[HUMAN REVIEW]` gate approved `2026-12-18T01:18:20+05:30`)
+**Status:** `DEFERRED_TO_REAL_SERVER_VALIDATION` (automated checks recorded below; `[HUMAN REVIEW]` gate remains pending — prior header text corrected to match line 68)
 **Date:** 2026-12-15
 
 ## Verification Matrix
@@ -66,3 +66,12 @@ api\tests\test_flows.py ....                                             [100%]
 
 ## Human Review Gates
 - `[HUMAN REVIEW]` Pending: Security and architecture review of Phase 51 deliverables before merge.
+
+---
+
+## Stabilization Closeout Refresh Note (`2026-12-22`, Plan `54-07`)
+
+- **Status retained:** `DEFERRED_TO_REAL_SERVER_VALIDATION` (no YAML frontmatter/`covered_files`/`covered_digest` tracked in this report).
+- **Post-fix `api/tests/test_flows.py` & full API suite (Plan `54-06`):** Full `api/tests/` (`32` `.py` files, including `test_flows.py` after the `flows.py` `require_role("admin")`, `pg_app_dsn`, and `await audit.log(...)` fixes) exited `0` (`301 passed, 18 warnings` in `104.93s`).
+- **Q1 `lite` `/v1/flows` gating (`D-54-02`, Plan `54-06`):** Unspooled Lite `POST /v1/flows` mount removed at `gateway/cmd/gateway/main.go:156` (matching `api/app/config.py:40` `flows_ingest: false`); `mountFlowsHandler` restricts `POST /v1/flows` to `lcfg.enableOTLP()` and `specs[i].addr == lcfg.otlpHTTPAddr` (`TestMountFlowsHandlerProfiles` `16/16` subtests pass). `gateway` `go vet` and `go test -count=1 ./...` (`10` packages `ok`) exited `0` (resolving the historic `events.pb.go:313` note on line 53).
+- **Out-of-scope follow-up:** `storage/cmd/writer/main.go:39-43` still defaults `ZENVORA_FLOWS_ENABLED` to `"false"`.

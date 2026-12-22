@@ -70,14 +70,16 @@ type FlowProducer interface {
 	PublishFlowBatch(ctx context.Context, topic, tenantID string, payload []byte) error
 }
 
-// FlowWriter persists normalized FlowRecord rows directly (used in Lite mode without Kafka).
-// Satisfied by *writer.FlowsWriter.
+// FlowWriter persists normalized FlowRecord rows directly.
+// Retained as an unmounted library helper contract pending future WAL-backed Lite
+// flow support; satisfied by *writer.FlowsWriter.
 type FlowWriter interface {
 	WriteFlows(ctx context.Context, rows []writer.FlowRecord) error
 }
 
-// FlowsHandler validates tenant identity and persists FlowBatch records either
-// directly via FlowWriter (QUEUE_BACKEND=lite|none) or via Kafka FlowProducer.
+// FlowsHandler validates tenant identity and persists FlowBatch records via Kafka
+// FlowProducer at runtime (runtime /v1/flows mounts only on Kafka-backed gateways
+// with OTLP HTTP enabled). FlowWriter is retained for the unmounted NewLiteFlowsHandler helper.
 type FlowsHandler struct {
 	producer     FlowProducer
 	flowWriter   FlowWriter
@@ -96,6 +98,8 @@ func NewFlowsHandler(producer FlowProducer) *FlowsHandler {
 }
 
 // NewLiteFlowsHandler constructs a FlowsHandler persisting directly via FlowWriter without Kafka.
+// Retained as an unmounted library helper pending future WAL-backed Lite flow support;
+// runtime /v1/flows mounts only on Kafka-backed gateways with OTLP HTTP enabled.
 func NewLiteFlowsHandler(fw FlowWriter) *FlowsHandler {
 	return &FlowsHandler{
 		flowWriter:   fw,
@@ -208,7 +212,7 @@ func (h *FlowsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleFlowBatch validates tenant_id against the mTLS SPIFFE SAN and persists
-// via FlowWriter (Lite mode) or Kafka FlowProducer.
+// via Kafka FlowProducer (or FlowWriter when constructed via unmounted NewLiteFlowsHandler).
 func (h *FlowsHandler) HandleFlowBatch(ctx context.Context, batch *FlowBatch) (int, error) {
 	if batch == nil {
 		return 0, status.Error(codes.InvalidArgument, "flow batch is required")

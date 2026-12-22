@@ -64,7 +64,7 @@ covered_files:
   - "tests/contracts/fixtures/v1/vendors/redfish/volumes.json"
   - "tests/contracts/fixtures/v1/vendors/servicenow/cmdb_ci.json"
   - "tests/contracts/test_vendor_contracts.py"
-covered_digest: "v4:sha256:f6dc198d6734bddbd8771e35221b8b01062b1a8e1f57e4f5342243b35f36eb44"
+covered_digest: "v4:sha256:a2562fd1e6c284eedbb79e1d970c85151c78691a4d1021f74b773ccd8f07914d"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
@@ -176,3 +176,13 @@ All commands below were executed fresh during this verification session:
 
 _Verified: 2026-12-20T00:00:00Z_
 _Verifier: the agent (gsd-verifier)_
+
+---
+
+## Stabilization Closeout Freshness Note (`2026-12-22`, Plan `54-07`)
+
+- **Frontmatter-vs-body contradiction flagged (no approval forged, history preserved):** YAML frontmatter records `status: passed` / `human_approved: true` (`human_approved_at: 2026-12-20T09:51:18+05:30`), while the report body line `92` states `**Status:** human_needed`, line `102` states `PENDING HUMAN SIGN-OFF`, and `human_verification` lists `3` `[HUMAN REVIEW]` items (`T-18-04`, `T-18-06`, `T-18-10`) plus external sandbox (`CONN-10..13`) and Linux-VM (`HA-01`, `HA-09`, `PLAT-10`) gates. External/Linux-VM gates remain `DEFERRED_TO_REAL_SERVER_VALIDATION` in `docs/validation/real-server-validation-register.md` (#7, #8, #9).
+- **Dirty/closeout intersection:** `gateway/cmd/gateway/main.go` and `gateway/cmd/gateway/listeners_test.go` (updated in Plan `54-06` for Q1 removal of unspooled Lite `POST /v1/flows` and `mountFlowsHandler`, verified by `TestMountFlowsHandlerProfiles` `16/16` subtests and `go test -count=1 ./cmd/gateway/...` exit `0`).
+- **`covered_digest` recomputed (`gsd-tools.cjs query verification.fingerprint`, exit `0`, `58` files):**
+  - Previous: `v4:sha256:f6dc198d6734bddbd8771e35221b8b01062b1a8e1f57e4f5342243b35f36eb44`
+  - Current: `v4:sha256:a2562fd1e6c284eedbb79e1d970c85151c78691a4d1021f74b773ccd8f07914d`

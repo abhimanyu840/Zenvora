@@ -21,10 +21,11 @@ Deliver Workstreams A, B, C, and E (`49-01`..`49-12`, `49-19`..`49-21`) from [07
 ## Implementation Decisions
 
 - **D-54-01 (`events.pb.go` Panic Already Resolved; Sync `ingest.pb.go`):** `ai-workspace/fix_proto.py:111-125` already repaired `proto/gen/go/zenvora/ingest/v1/events.pb.go:231`, and uncached `go test -count=1 ./internal/sink/... ./internal/ingest/...` passes. The actual proto gap is that `ingest.proto:16-29` fields `5..9` and `16..17` are missing from `ingest.pb.go:25-40` and stubbed behind `// TODO(buf-gen)` in `envelope_adapter.go:107-119`. Regenerate via `buf generate` (or containerised `buf`) and wire getters without breaking `schema_version = 1` agents. — **Reversibility:** `costly` (published `proto3` field numbers `5..9`, `16..17` are locked per `ADR-014`).
-- **D-54-02 (Durable Local WAL/Spool for `LiteSink` & Lite `FlowsHandler`):** `LiteSink` (`gateway/internal/sink/sink.go:143-167`) currently writes synchronously with no local spool/WAL, and `FlowsHandler` (`gateway/internal/ingest/flows_handler.go:49-114`) is Kafka-only while `storage/cmd/writer/main.go:26-29` exits on `QUEUE_BACKEND=lite`. Add a bounded local WAL/spool + jittered replay to `LiteSink` and a direct `writer.FlowsWriter` path to `FlowsHandler` when Kafka is absent, reusing `sitebuf` or a shared bounded disk spool pattern.
+- **D-54-02 (Durable Local WAL/Spool for `LiteSink`; Lite `FlowsWriter` Clause Superseded by Q1 / Option 2):** `LiteSink` (`gateway/internal/sink/sink.go:143-167`) was upgraded with a bounded local WAL/spool + jittered replay. **Updated 2026-12-22 (`/gsd-discuss-phase 54` + EGM closeout Q1):** The original clause adding a direct `writer.FlowsWriter` path to `FlowsHandler` when Kafka is absent is **superseded** — unspooled Lite `POST /v1/flows` is disabled in `gateway/cmd/gateway/main.go:156` (and the `specs[0]` listener leak at `main.go:354-363` is gated on `lcfg.enableOTLP()`) so gateway runtime behavior matches `api/app/config.py:40` (`"flows_ingest": False`). `ingest.NewLiteFlowsHandler` remains retained unmounted in `gateway/internal/ingest/flows_handler.go` pending future WAL-backed Lite flow support.
 - **D-54-03 (Profile Capability Reporting via Existing `/api/v1/workspace-status`):** Reuse `GET /api/v1/workspace-status` (`api/app/routers/overview.py:419`) rather than inventing a new parallel status endpoint to report `lite`/`standard`/`distributed` profile, enabled/disabled capabilities, and topology limits.
 - **D-54-04 (Preserve Uncommitted Phases 42–53 & No Auto-Commit):** Working tree has `529` modified/untracked entries on top of `ad2a0f7`. Never reset, stash, reformat unrelated code, or run `git commit` without explicit human approval.
 - **D-54-05 (No New AI/LLM & Strict Evidence Labeling):** Zero new AI/LLM features. Classify every capability as `VERIFIED_EXISTING`, `PARTIAL`, `UNVERIFIED`, `MISSING`, `CONFLICTING`, or `NOT_APPLICABLE`, and use the 9 evidence labels (`CODE_PRESENT`, `UNIT_TESTED`, `CONTRACT_TESTED`, `INTEGRATION_TESTED`, `SIMULATED`, `REAL_SYSTEM_TESTED`, `LOAD_TESTED`, `SECURITY_REVIEWED`, `PRODUCTION_VALIDATED`) without substitution.
+- **D-54-06 (Stabilization Closeout Policies — 2026-12-22):** Per [docs/designs/stabilization-closeout.md](../../../docs/designs/stabilization-closeout.md): (a) run deterministic structural checks + sampling across the `145` untracked directory `README.md` contracts (Commit 4) and carry forward the `6` cross-subsystem bugs from root `README.md:44` as out-of-scope follow-ups; (b) keep `test-results/.last-run.json` excluded and leave `.gitignore` untouched (record adding `/test-results/` as a follow-up); (c) refresh verification only where `covered_files` intersect dirty/closeout files, recompute `covered_digest` via `gsd-tools.cjs query verification.fingerprint`, and flag `17`/`18` frontmatter-vs-body contradictions honestly; (d) track `v2.3` (`Phase 19a`: `human_needed`) and `v3.0` (`Phase 54`: stabilization closeout) as parallel states in `.planning/STATE.md`. No commits, pushes, or destructive deletes execute without explicit approval.
 
 ### Agent Discretion
 - Exact file layout of the gateway Lite WAL/spool package (e.g., `gateway/internal/sink/spool.go`) and DLQ/replay helper.
@@ -41,6 +42,7 @@ Deliver Workstreams A, B, C, and E (`49-01`..`49-12`, `49-19`..`49-21`) from [07
 - `proto/zenvora/ingest/v1/ingest.proto` & `gateway/internal/ingest/envelope_adapter.go` — Additive `Envelope` fields and N-2 adapter.
 - `gateway/internal/sink/sink.go` & `gateway/internal/ingest/flows_handler.go` — `LiteSink` and `FlowsHandler`.
 - `api/app/routers/overview.py`, `topology.py`, `authority.py`, `sources_freshness.py` — Local-first control plane routers.
+- `docs/designs/stabilization-closeout.md` — EGM-reviewed stabilization closeout plan (`ZV-FIX-01..07`, Q1–Q5 decisions, verification plan, and 5-bucket commit split).
 
 </canonical_refs>
 
@@ -64,6 +66,7 @@ Deliver Workstreams A, B, C, and E (`49-01`..`49-12`, `49-19`..`49-21`) from [07
 ## Deferred Ideas
 
 - Shared agentless runtime consolidation, Site Collector packaging/WAN spool, NetFlow/trap edge reduction, and fenced HA → **Phase 55**.
+- `storage/cmd/writer/main.go:39-43` (`ZENVORA_FLOWS_ENABLED=false` default) and adding `/test-results/` to `.gitignore` → **Post-closeout follow-up**.
 - ClickHouse codec/TTL benchmarks, archive restore, query budgets, security tests, and ops runbooks → **Phase 56**.
 - TCO benchmark harness, competitive comparison, 17-scenario E2E matrix, and final Phase 49 completion report → **Phase 57**.
 

@@ -1,4 +1,6 @@
-# Roadmap: Hummingbird
+# Roadmap: Zenvora
+
+> Formerly Hummingbird; historical plan filenames under `ai-workspace/plans/` retain original names for traceability.
 
 ## Milestones
 
@@ -29,7 +31,7 @@
 - [x] **Phase 16 (Steps 1–2): Stabilize, Decide & Lock** (`STAB-01..09`, `SEC-10a..d`, `SEC-16a..g`, `NAME-01..04`, `CLAIM-01..04`) — Branch/split PRs, human security review, green Linux CI, ADRs, disable hand-rolled SAML, key hierarchy, naming/trust domain, claims & air-gap egress proof (completed 2026-12-18)
 - [x] **Phase 17 (Step 4): Agent on Linux & Packaging** (`AGT-10..22`) — Linux distro matrix + musl + ARM64, Linux RSS/CPU benchmarks, `.deb`/`.rpm`/MSI packaging, canary rollback, CI footprint gate, `unsafe` audit, delete direct DB sinks (completed 2026-12-20)
 - [x] **Phase 18 (Step 3): Real Systems Early & Platform Self-Monitoring** (`CONN-10..14`, `HA-01`, `HA-09`, `PLAT-10`) — Real ServiceNow/Dynatrace/ManageEngine/Redfish sandboxes, multi-node `k3s`/`k8s`/OpenShift Helm install, `< 30 min` air-gap install, self-monitoring (completed 2026-12-20)
-- [ ] **Phase 19a (Step 5a): Scale & Gateway Design** (`SCALE-10..17`, `GW-01..04`) — Split gateway surface, per-tenant CPU/rate budgets, SSE backpressure (500+ clients), OTLP trace decision, 500k metrics/sec 1h + 24h soak
+- [ ] **Phase 19a (Step 5a): Scale & Gateway Design** (`SCALE-10..17`, `GW-01..04`) — `7/7` executed (`19a-01..07`), `status: human_needed` (pending `[HUMAN REVIEW]` security gates, Linux CI/target-hardware runs, and commit) — Split gateway surface, per-tenant CPU/rate budgets, SSE backpressure (500+ clients), OTLP trace decision, 500k metrics/sec 1h + 24h soak
 - [ ] **Phase 19b (Step 5b): HA, DR, Version Matrix & PromQL** (`HA-02..08`, `HA-10`, `PLAT-11`) — ClickHouse/Kafka/Postgres HA, chaos, backup/restore & upgrade drills, N-1/N-2 Postgres/ClickHouse matrix, PromQL conformance
 - [ ] **Phase 19c (Step 6): Assurance, Pen Test & Enterprise Completeness** (`AI-10..15`, `CONN-16`, `SEC-18..23`, `PLAT-12..19`, `LIC-01`, `SUP-01`, `DOC-01..02`, `ADM-01`, `TEST-01..03`, `VER-01`) — RCA/correlation/LLM evals, external pen test, licensing, support bundle, admin lifecycle, coverage/API/UI load tests, independent human verification
 
@@ -95,7 +97,7 @@
 - [x] **Phase 38 (U17): Accessibility, Internationalization, Responsive** (`U17-01..U17-06`) — completed 2026-12-13 (4/4 plans, verified `passed`) — WCAG 2.2 AA focus rings & keyboard roving/trap/restore (`Dialog`, `Popover`, `CommandPalette`, `MetricPicker`, `TargetPicker`), skip-to-content + `#main-content`, `es.json` 100% key parity (`705` keys) + `Intl.PluralRules` `tp()` + `dir="rtl"` logical CSS + `Intl` formatters across all 51 MFE date/time calls, mobile on-call Problems view (`<=768px`, 44px+ Ack/Resolve), distance-readable NOC Kiosk + `highContrastDark`/`highContrastLight` themes, `reducedMotion` & `colorBlindMode` toggles, and Playwright `a11y`/`responsive`/`theme` E2E + CI axe gate
 - [x] **Phase 39 (U18): Quality, Testing and Measurement** (`U18-01..U18-10`) — completed 2026-12-13 (3/3 plans, verified `passed`) — Fixed `SignInModal.test.tsx` & `ServiceHealthSlos.test.tsx` (`33/33` Vitest files, `244/244` tests passing), wired `e2e/truth.spec.ts` into `.github/workflows/ci.yml`, added `e2e/journeys.spec.ts` (6 core journeys), expanded `e2e/visual.spec.ts` (`loading`/`error`/`populated`), added `e2e/error-paths.spec.ts` (401/403/404/500/timeouts + Retry), `e2e/performance.spec.ts` (10k+ row `DataTable`, 500+ node topology, lazy `vendor-babylon`), `e2e/airgap.spec.ts` (zero external requests), `docs/usability-test-script.md`, `ui/scripts/lint-i18n-content.mjs` in `npm run lint`, local-only `analytics.ts` + Admin viewer/toggle, and offline `#/stories` Component Gallery covering all 26 `design-system` primitives
 - [x] **Phase 40 (U19): Pitch Kit and Demo Mode** (`U19-01..U19-08`) — completed 2026-12-13 (3/3 plans, verified `passed`) — Opt-in Demo Mode (`loadStoredDataMode()` `'live'` default, permanent `"DEMO DATA, not your production environment"` banner with `Exit Demo`, Admin toggle & 1-click Reset), deterministic 6-stage `"Checkout is slow"` scenario playback (`0..5`, `0..600s`), `"Try with sample data"` evaluation workspace CTA (`LoginPage.tsx`), `PresenterOverlay` (NOC/SRE/Executive/Security talking points & next-step hints), interactive `"How it works"` diagram bound to `/api/v1/workspace-status` (`/how-it-works`), truthful `RoiValuePanel` (hidden in empty live mode; `"Demo sample"` in demo mode), Playwright `1440x900@2x` pitch-deck screenshot generator (`e2e/pitch-screenshots.spec.ts`), and `docs/pitch.md`
-- [ ] **Phase 41 (U20): SaaS-Grade Completeness** (`U20-01..U20-10`)
+- [x] **Phase 41 (U20): SaaS-Grade Completeness** (`U20-01..U20-10`) — completed 2026-12-21 (5/5 plans, re-verified `passed`, `10/10` must-haves; `00017_u20_saas_completeness.sql` `[HUMAN REVIEW]` deferred to real-server validation) — Multi-tenant RLS schema (`user_notifications`, `user_preferences`, team-shared saved views, uniform `tags`/`owner_team`), Notification Center & `UserPreferencesModal` (`defaultLandingPage`), per-object `ActivityFeedPanel`, `TagEditorBar` (`<=16` tags/`<=128` chars), workspace switcher (`X-Tenant-ID`), read-only `/status` page, bulk config export/import (dry-run, `2 MiB` cap, SSRF validation, secret redaction), air-gapped invite URL polish, and Usage & Quota meters (`41-05` closed `U20-02`/`U20-03` vitest gaps; re-verified after `HostDetailView.tsx` duplicate cleanup)
 - [ ] **Phase 42: Gate-Closure Prerequisites for LDAP & InfluxDB** (`G0-1..G0-7`, `GW-01..02`, `SEC-10`, `SYS-01`, `VER-01`) — Split gateway listeners, add per-tenant rate/concurrency budgets (`429` + `Retry-After`), extract shared `validate_secret_ref`, add backwards-compatible token-scope resolution, wire static default-deny RBAC test into `ci.yml`, record SAML disposition ADR, and assemble `VER-01` human security review sign-off package before starting `LDAP-01` or `INF-01`.
   - **Plans:** 4 plans (3 waves)
     - [x] `42-01-PLAN.md` — Gateway listener split & role profiles (`GW-01`, `G0-6`) (Wave 1)
@@ -153,7 +155,7 @@
 - [x] **Phase 51: High-Frequency Network Telemetry, NetFlow/IPFIX/sFlow Collector, Edge Pre-Aggregation & ClickHouse/SeaweedFS Flow Tiering** *(Approved 2026-12-18 — `51-VERIFICATION.md`)*
 - [x] **Phase 52: Deterministic Open-Box Event Correlation, 3rd-Party Alert Webhook Catalog, Enrichment & Storm Suppression Engine** *(Approved 2026-12-18 — `52-VERIFICATION.md`)*
 - [x] **Phase 53: Capability-Aware Connector Framework, Attribute-Level Authority & Optional CMDB/Inventory Reconciliation Runtime** *(Approved 2026-12-18 — `53-VERIFICATION.md`)*
-- [ ] **Phase 54: Phase 48 Handoff Baseline, Proto Envelope Completion, Durable Lite Spool & Vertical Slice Parity** (`P54-01..P54-06` / `49-01`..`49-12`, `49-19`..`49-21`)
+- [ ] **Phase 54: Phase 48 Handoff Baseline, Proto Envelope Completion, Durable Lite Spool & Vertical Slice Parity** (`P54-01..P54-06` / `49-01`..`49-12`, `49-19`..`49-21`) — `7/7` plans executed (`54-01..54-07`), stabilization closeout complete (`D-54-02` Q1 supersedes Lite `FlowsWriter` clause of `P54-03`; `status: human_needed` until commit approval & deferred human/real-server gates close)
 - [ ] **Phase 55: Shared Agentless Runtime, Site Collector WAN Buffering, Edge Reduction & Fenced HA** (`P55-01..P55-06` / `49-13`..`49-18`)
 - [ ] **Phase 56: ClickHouse Storage Efficiency, Cold-Archive Restore, Local-First Query Budgets, Security & Operations** (`P56-01..P56-06` / `49-22`..`49-27`)
 - [ ] **Phase 57: Reproducible TCO Benchmark Harness, WAN Reduction Proof, Competitive Analysis & Release Readiness** (`P57-01..P57-07` / `49-28`..`49-34`)
@@ -208,20 +210,33 @@
 - [x] `19a-06-PLAN.md` — `[HUMAN REVIEW]` FastAPI `/api/v1/traces` (`traces:read`, `mask_pii`, cross-tenant `404`) & read-only `@zenvora/mfe-traces` viewer (`GW-04`) (Wave 5)
 - [x] `19a-07-PLAN.md` — Gap closure: keep `Traces` visible to `viewer`, raise 3 primary-nav contract assertions `<= 10` → `<= 11` & lock `Traces` link (`GW-04`) (Wave 6)
 
+### Phase 41: SaaS-Grade Completeness
+**Goal:** Deliver SaaS-grade completeness across backend RLS/API (`41-01`), shell UX (`41-02`), cross-MFE governance (`41-03`), admin/stakeholder tooling (`41-04`), and gap closure (`41-05`) for requirements `U20-01` through `U20-10`.
+**Depends on:** Phase 40
+**Requirements:** U20-01, U20-02, U20-03, U20-04, U20-05, U20-06, U20-07, U20-08, U20-09, U20-10
+**Plans:** 5 plans (completed; verified `passed`, `10/10` in `41-VERIFICATION.md`; `[HUMAN REVIEW]` on `00017_u20_saas_completeness.sql:40,46` deferred to real-server validation)
+  - [x] `41-01-PLAN.md` — Postgres `00017_u20_saas_completeness.sql` RLS schema & `/api/v1/*` completeness endpoints (`U20-01..U20-10`)
+  - [x] `41-02-PLAN.md` — Shell Notification Center, `UserPreferencesModal`, workspace switcher & `X-Tenant-ID` propagation (`U20-01`, `U20-02`, `U20-06`)
+  - [x] `41-03-PLAN.md` — Cross-MFE `ActivityFeedPanel`, `TagEditorBar` & team-shared saved views (`U20-03`, `U20-04`, `U20-05`)
+  - [x] `41-04-PLAN.md` — Admin Usage & Quotas, bulk config export/import, invite delivery polish & `/status` page (`U20-07..U20-10`)
+  - [x] `41-05-PLAN.md` — Gap closure for `U20-02` (`SaasCompletenessShell.test.tsx`) & `U20-03`/`U9-10` (`ProblemDetailView.tsx`/`.test.tsx`)
+
 ### Phase 54: Phase 48 Handoff Baseline, Proto Envelope Completion, Durable Lite Spool & Vertical Slice Parity
-**Goal:** Reconcile Phase 48 handoff and repository baseline (`docs/implementation/phase-49/`), sync `ingest.pb.go` with additive `Envelope` fields `5..9` and `16..17`, equip `LiteSink` and `FlowsHandler` with a durable local WAL/spool and Kafka-free persistence, add profile capability reporting to `/api/v1/workspace-status`, and prove the representative native + external-connector vertical slice.
+**Goal:** Reconcile Phase 48 handoff and repository baseline (`docs/implementation/phase-49/`), sync `ingest.pb.go` with additive `Envelope` fields `5..9` and `16..17`, equip `LiteSink` with a durable local WAL/spool for Kafka-free persistence (while keeping unspooled Lite `POST /v1/flows` disabled per Q1 / `D-54-02`, superseding the Lite `FlowsWriter` clause of `P54-03`), add profile capability reporting to `/api/v1/workspace-status`, prove the representative native + external-connector vertical slice, and close out engineering stabilization (`ZV-FIX-01..07`) with `54-06` and `54-07`.
 **Depends on:** Phase 53
 **Requirements:** P54-01, P54-02, P54-03, P54-04, P54-05, P54-06
 **Success Criteria** (what must be TRUE):
-  1. `docs/implementation/phase-49/{phase-48-handoff.md,repository-baseline.md,contract-to-code-matrix.md,implementation-backlog.md}` reconcile `ADR-001..016`, `ad2a0f7`, and all 34 work packages (`49-01..49-34`).
+  1. `docs/implementation/phase-49/{phase-48-handoff.md,repository-baseline.md,contract-to-code-matrix.md,implementation-backlog.md}` reconcile `ADR-001..016`, `ad2a0f7` (historical Phase 54 start baseline; current closeout baseline `8e18c2c`), and all 34 work packages (`49-01..49-34`).
   2. `proto/gen/go/zenvora/ingest/v1/ingest.pb.go` exposes fields `5..9` and `16..17`, `envelope_adapter.go` reads them without `// TODO(buf-gen)` stubs, and DLQ/dry-run replay is tested.
-  3. `LiteSink` and `FlowsHandler` persist and replay telemetry/flows across ClickHouse outages with Kafka absent, and identical contract fixtures pass `LiteSink` and `KafkaSink` (`lite-profile-validation.md`).
-**Plans:** 5 plans (4 waves)
+  3. `LiteSink` persists and replays telemetry across ClickHouse outages with Kafka absent, identical contract fixtures pass `LiteSink` and `KafkaSink` (`lite-profile-validation.md`), and unspooled Lite `POST /v1/flows` is disabled (`gateway/cmd/gateway/main.go:156`, `flows_ingest: false`) per Q1 / `D-54-02` superseding the Lite `FlowsWriter` clause of `P54-03`.
+**Plans:** 7 plans (6 waves) — `54-01..54-07` executed on disk; `[ ]` retained pending commit approval & deferred `[HUMAN REVIEW]` / real-server gates (`54-VERIFICATION.md`: `status: human_needed`)
   - [ ] `54-01-PLAN.md` — Phase 48 handoff (`ADR-001`..`016`, `49-18` HA fencing gap), `ad2a0f7` baseline inventory, contract-to-code matrix & `49-01`..`49-34` backlog (Wave 1)
   - [ ] `54-02-PLAN.md` — Containerized `buf generate` for `ingest.pb.go` (`5..9`, `16..17`), `envelope_adapter.go` N-2 getters, bounded DLQ/quarantine & dry-run replay `[HUMAN REVIEW]` (Wave 1)
-  - [ ] `54-03-PLAN.md` — `LiteSink` bounded WAL/spool (`spool.go`) + outage replay & Lite `writer.FlowsWriter` path in `FlowsHandler` + `gateway/cmd/gateway/main.go` (Wave 2)
+  - [ ] `54-03-PLAN.md` — `LiteSink` bounded WAL/spool (`spool.go`) + outage replay (Lite `FlowsWriter` mount later removed in `54-06` per Q1 / `D-54-02`; `NewLiteFlowsHandler` retained unmounted) (Wave 2)
   - [ ] `54-04-PLAN.md` — Validated `deployment_profile` (`lite`/`standard`/`distributed`), `/api/v1/workspace-status` capability reporting & `LiteSink` vs `KafkaSink` parity tests (Wave 3)
   - [ ] `54-05-PLAN.md` — `TopologyEdge` observed-vs-inferred + filters, `storage/writer` provenance wiring, extended `verify-vertical-slice.ps1` & `vertical-slice-report.md` (Wave 4)
+  - [ ] `54-06-PLAN.md` — Stabilization closeout W2 & W1: frozen pre-closeout snapshot, `145`-file `README.md` audit, Q1 removal of unspooled Lite `POST /v1/flows` (`main.go:156`) + `mountFlowsHandler`, full post-fix verification battery (Wave 5)
+  - [ ] `54-07-PLAN.md` — Stabilization closeout W3, W4 & W5: doc reconciliation, `7`-report verification freshness & `covered_digest` recomputation, `docs/validation/stabilization-closeout-report.md` & `5`-bucket commit split (Wave 6)
 
 ### Phase 55: Shared Agentless Runtime, Site Collector WAN Buffering, Edge Reduction & Fenced HA
 **Goal:** Consolidate shared agentless runtime budgets and secret retrieval across `collectors/internal/*`, package the single-binary Go Site Collector with health/lifecycle/SBOM artifacts, extend `sitebuf` with per-tenant quotas and stdlib gzip WAN compression, add NetFlow raw-preservation/reconciliation and SNMP trap deduplication, and layer lease/fencing HA on top of `consistent.go`.

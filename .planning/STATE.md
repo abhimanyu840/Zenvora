@@ -1,21 +1,19 @@
 ---
 gsd_state_version: "1.0"
-milestone: v2.3
-milestone_name: Validation, Hardening & Gap Closure
-current_phase: 19a
-current_phase_name: Scale & Gateway Design
-status: human_needed
-stopped_at: Phase 19a executed (7/7 plans, 23/23 must-haves verified; human_needed for security review & Linux CI gates)
-last_updated: "2026-12-20T14:02:18.600Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 19a gap-closure 19a-07 executed and re-verified (23/23 must-haves; human_needed)
-state_head: ad2a0f71b74470ecef59950d228b67ee1bd5d10f
+milestone: "v2.3 / v3.0 (parallel)"
+milestone_name: "Validation, Hardening & Gap Closure (v2.3) + Canonical Architecture & TCO (v3.0)"
+current_phase: "19a (v2.3) / 54 (v3.0)"
+current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 54 (Stabilization Closeout ZV-FIX-01..07)"
+status: stabilization_closeout_complete
+stopped_at: "Stabilization closeout complete (Plans 54-06 & 54-07) on main (HEAD 8e18c2c + uncommitted working tree); awaiting human approval of 4-commit split before Phase 55; all [HUMAN REVIEW] and real-server gates remain DEFERRED_TO_REAL_SERVER_VALIDATION"
+last_updated: "2026-12-22T00:32:00Z"
+last_activity: 2026-12-22
+last_activity_desc: "Plan 54-06 (Q1 Lite /v1/flows removal, mountFlowsHandler, full api/tests 301 passed + ruff + Go + UI lint all exit 0) & Plan 54-07 closeout reconciliation"
+state_head: 8e18c2c97f077fbd9e2dc863d2d236a313df25ae
 progress:
-  total_phases: 4
-  completed_phases: 2
-  total_plans: 17
-  completed_plans: 17
-  percent: 50
+  v2_3_phase_19a: "7/7 plans executed, status: human_needed"
+  v3_0_phase_54: "7/7 plans executed (54-01..54-07), stabilization_closeout_complete (awaiting commit approval; 54-VERIFICATION.md human_needed)"
+  phases_55_57: "unexecuted"
 ---
 
 # Project State
@@ -25,14 +23,18 @@ progress:
 See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 **Core value:** Deliver accurate, deterministic-first topology correlation and root-cause analysis across hybrid agent, agentless, and CMDB/monitoring sources inside the customer's own network — starting from a sub-10 MB Rust host agent and high-throughput Go/ClickHouse ingestion pipeline.
-**Current focus:** Phase 19a — Scale & Gateway Design
+**Current focus (parallel tracked states per `D-54-06`):**
+- **`v2.3` — Phase 19a (Scale & Gateway Design):** `7/7` plans executed (`19a-01..07`), `status: human_needed` (pending `[HUMAN REVIEW]` security gates, Linux CI/target-hardware runs, and commit).
+- **`v3.0` — Phase 54 (Stabilization Closeout `ZV-FIX-01..07`):** `7/7` plans executed (`54-01..54-07`), `status: stabilization_closeout_complete` — awaiting human review & approval of the 4-commit split in [docs/validation/stabilization-closeout-report.md](../docs/validation/stabilization-closeout-report.md) before starting Phase `55`. Working-tree file counts are maintained solely in `docs/validation/stabilization-closeout-report.md`.
 
 ## Current Position
 
-Phase: 19a (Scale & Gateway Design) — AWAITING HUMAN REVIEW
-Plan: 7 of 7 executed (19a-01..07; uncommitted on main)
-Status: human_needed
-Last activity: 2026-12-20 — Phase 19a gap-closure 19a-07 executed and re-verified (23/23 must-haves; human_needed)
+- **Baseline `HEAD`:** `8e18c2c` (`8e18c2c97f077fbd9e2dc863d2d236a313df25ae`) on `main` (zero closeout commits executed per `D-54-04`).
+- **`v2.3` Track — Phase 19a (Scale & Gateway Design):** `7 of 7` plans executed (`19a-01..07`; `23/23` must-haves verified); `Status: human_needed` (see `19a-VERIFICATION.md`).
+- **`v3.0` Track — Phase 54 (Handoff Envelope, Lite Spool & Vertical Slice):** `7 of 7` plans executed (`54-01..54-05` + closeout `54-06` & `54-07`); `Status: stabilization_closeout_complete` (all Plan `54-06` automated suites exited `0`; `54-VERIFICATION.md` remains `human_needed`; Q1 / `D-54-02` supersedes the Lite `FlowsWriter` clause of `P54-03`).
+- **Queued Architecture Track:** Phases `55`, `56`, `57` remain unexecuted on disk.
+- **Dirty-Tree Single Source of Truth:** See `docs/validation/stabilization-closeout-report.md`.
+- **Last activity:** 2026-12-22 — Executed Plans `54-06` and `54-07` (Q1 Lite `/v1/flows` removal + `mountFlowsHandler`, full verification battery exit `0`, doc reconciliation, 7-report verification refresh, and closeout report).
 
 ## Performance Metrics
 
@@ -85,7 +87,13 @@ Last activity: 2026-12-20 — Phase 19a gap-closure 19a-07 executed and re-verif
 
 ## Accumulated Context
 
-### Decisions
+### Active Closeout Decisions (Phase 54 — 2026-12-22)
+
+- **`D-54-02` (Q1 / Option 2):** Disabled unspooled Lite `POST /v1/flows` in `gateway/cmd/gateway/main.go:156` (superseding the Lite `FlowsWriter` clause of `P54-03`) so runtime behavior matches `api/app/config.py:40` (`flows_ingest: False`). Replaced the blind `specs[0]` fallback with `mountFlowsHandler` gated on `lcfg.enableOTLP()` and `specs[i].addr == lcfg.otlpHTTPAddr`. Retained `ingest.NewLiteFlowsHandler` unmounted (comment-only).
+- **`D-54-04` (No-commit safety):** Zero `git commit`, `git push`, `git clean`, `git reset`, `.gitignore` edits, or destructive file deletions executed during closeout.
+- **`D-54-06` (Closeout policies):** Parallel `v2.3` (`19a`: `7/7`, `human_needed`) + `v3.0` (`54`: stabilization closeout) state; single count source in `docs/validation/stabilization-closeout-report.md`; `145` untracked directory `README.md` contracts audited (outliers triaged out of `Commit 4`); `test-results/.last-run.json` preserved as `Excluded` (root `/test-results/` `.gitignore` entry deferred as follow-up); `storage/cmd/writer/main.go:39-43` (`ZENVORA_FLOWS_ENABLED=false`) deferred as follow-up.
+
+### Historical Shipped Decisions (v1.0–v2.1 — preserved verbatim)
 
 - Contracts first (Phase 1) + vertical slice (Phase 2) before horizontal expansion (`init.md:360`).
 - ClickHouse `Gorilla`+`ZSTD` for float gauges, `Delta`+`ZSTD` for timestamps/counters; no `LowCardinality` on `series_id`/`host_id`.
@@ -101,18 +109,24 @@ Last activity: 2026-12-20 — Phase 19a gap-closure 19a-07 executed and re-verif
 
 ### Pending Todos
 
-- None (6/6 phases, 28/28 v1 requirements complete). Target-cluster soak (`24h` at `500k metrics/sec`) and disconnected `k3s`/`k8s` install timing (`< 30 min`) remain ready for target cluster hardware.
+- Review and approve the mutually exclusive 4-commit split (keeping `Commit 1 + Commit 2` as a single compile/revert unit) in `docs/validation/stabilization-closeout-report.md` before starting Phase `55`.
+- Resolve deferred follow-ups listed in `docs/validation/stabilization-closeout-report.md` (adding `/test-results/` to `.gitignore`, evaluating `storage/cmd/writer/main.go:39-43` `ZENVORA_FLOWS_ENABLED=false` default, `README.md:44`'s `6` cross-subsystem bugs, and the `2` flagged `README.md` outliers).
+- Execute all `9` numbered items (`13` rows including `3a–3e`) in `docs/validation/real-server-validation-register.md` during real-server validation (`DEFERRED_TO_REAL_SERVER_VALIDATION` — zero approvals forged).
+- Historical v1.0 note (preserved): target-cluster soak (`24h` at `500k metrics/sec`) and disconnected `k3s`/`k8s` install timing (`< 30 min`) remain ready for target cluster hardware.
 
 ### Blockers/Concerns
 
-- Local Windows host lacks `helm`, `pnpm`, and 64-bit MinGW `gcc` (for Go `-race`); `ui/` standardizes on `npm`, `-race` runs in Linux CI (`.github/workflows/ci.yml`), and Helm validation runs via `docker.io/alpine/helm:latest` or Linux CI.
+- Local Windows host lacks `helm`, `buf`/`protoc`, `pnpm`, and 64-bit MinGW `gcc` (for Go `-race`); `ui/` standardizes on `npm`, `-race` runs in Linux CI (`.github/workflows/ci.yml`), and Helm validation runs via `docker.io/alpine/helm:latest` or Linux CI.
+- All `[HUMAN REVIEW]` and real-server gates remain `DEFERRED_TO_REAL_SERVER_VALIDATION` (`docs/validation/real-server-validation-register.md`).
 
 ## Session Continuity
 
-Last session: 2026-12-20T05:52:03.215Z
-Stopped at: Phase 19a planned and verified (6 plans, 5 waves)
-Resume file: .planning/phases/19a-scale-gateway-design/19a-01-PLAN.md
+Last session: 2026-12-22T00:32:00Z
+Stopped at: Stabilization closeout complete (Plans 54-06 & 54-07; HEAD 8e18c2c + uncommitted working tree)
+Resume file: docs/validation/stabilization-closeout-report.md
 
 ## Operator Next Steps
 
-- Execute Phase 54: `/gsd-execute-phase 54` (runs Waves 1–4 across `54-01`..`54-05`), followed by Phases 55, 56, and 57.
+1. Review `docs/validation/stabilization-closeout-report.md` (exact counts, Plan `54-06` test results, `145` `README.md` audit, `7`-report verification freshness matrix, and `5`-bucket commit split).
+2. Explicitly approve (or adjust) the 4-commit split (`Commit 1 + Commit 2` as one compile/revert unit, `Commit 3`, `Commit 4`; leave `Excluded` uncommitted).
+3. After commit approval, decide whether to execute Phase `55` (and track remaining `v2.3` Phase `19a` `human_needed` + `real-server-validation-register.md` gates separately).
