@@ -619,19 +619,6 @@ export function HostDetailView() {
                 />
               </div>
 
-              <TagEditorBar
-                tags={Object.entries(host.tags ?? {}).map(([k, v]) => `${k}=${v}`)}
-                onChange={({ tags: nextTags }) => {
-                  setEditTagsText(nextTags.join(', '));
-                }}
-              />
-
-              <ActivityFeedPanel
-                resourceType="host"
-                resourceId={host.host_id ?? hostId ?? ''}
-                token={token}
-              />
-
               <div {...stylex.props(hostsStyles.overviewGrid)}>
                 <Card>
                   <h3 {...stylex.props(hostsStyles.title)}>Open Problems</h3>
@@ -679,19 +666,6 @@ export function HostDetailView() {
                   )}
                 </Card>
               </div>
-
-              <TagEditorBar
-                tags={Object.entries(host.tags ?? {}).map(([k, v]) => `${k}=${v}`)}
-                onChange={({ tags: nextTags }) => {
-                  setEditTagsText(nextTags.join(', '));
-                }}
-              />
-
-              <ActivityFeedPanel
-                resourceType="host"
-                resourceId={host.host_id ?? hostId ?? ''}
-                token={token}
-              />
 
               <div {...stylex.props(hostsStyles.overviewGrid)}>
                 <Card>

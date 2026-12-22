@@ -49,7 +49,7 @@ var (
 	// ErrQuarantineNilStore is returned when ReplayQuarantine receives a nil store.
 	ErrQuarantineNilStore = errors.New("dlq: quarantine store must not be nil")
 	// ErrQuarantineNilReplayFunc is returned when live replay has a nil callback.
-	ErrQuarantineNilReplayFunc = errors.New("dlq: replay function must not be nil when DryRun is false")
+	ErrQuarantineNilReplayFunc = errors.New("dlq: replay function must not be nil when Execute is true")
 
 	sensitiveKeyTerms = []string{"authorization", "token", "password", "secret"}
 
@@ -425,21 +425,22 @@ func (s *QuarantineStore) Close() error {
 }
 
 // ReplayOptions configures a tenant-scoped quarantine replay run.
-// Callers should construct options via DefaultReplayOptions so DryRun defaults
-// to true. Note for [HUMAN REVIEW]: in Go the zero value of DryRun is false;
-// keep callers routed through DefaultReplayOptions or switch to an explicit
-// Execute bool if zero-value safety is required at the type level.
+// Execute is opt-in (false by default), so both zero-value ReplayOptions{} and
+// DefaultReplayOptions perform a safe, non-destructive dry run.
+// Compatibility note: Execute replaces the prior DryRun field so accidental
+// zero-value structs cannot trigger destructive replay. ReplayAuditEvent.DryRun
+// and ReplayReport.DryRun remain populated as !opts.Execute for wire compatibility.
 type ReplayOptions struct {
-	DryRun   bool
+	Execute  bool
 	TenantID string
 	Limit    int
 	Actor    string
 }
 
-// DefaultReplayOptions returns safe dry-run-first ReplayOptions.
+// DefaultReplayOptions returns safe dry-run-first ReplayOptions (Execute: false).
 func DefaultReplayOptions(tenantID, actor string) ReplayOptions {
 	return ReplayOptions{
-		DryRun:   true,
+		Execute:  false,
 		TenantID: tenantID,
 		Actor:    actor,
 	}
@@ -474,7 +475,7 @@ type ReplayFunc func(ctx context.Context, record QuarantineRecord) error
 
 // ReplayQuarantine evaluates quarantined records strictly scoped to opts.TenantID,
 // emits an immutable ReplayAuditEvent, and only invokes replayFn and deletes
-// records when opts.DryRun is false.
+// records when opts.Execute is true.
 func ReplayQuarantine(ctx context.Context, store *QuarantineStore, opts ReplayOptions, replayFn ReplayFunc) (ReplayReport, error) {
 	if store == nil {
 		return ReplayReport{}, ErrQuarantineNilStore
@@ -487,7 +488,8 @@ func ReplayQuarantine(ctx context.Context, store *QuarantineStore, opts ReplayOp
 	if actor == "" {
 		return ReplayReport{}, ErrQuarantineActorRequired
 	}
-	if !opts.DryRun && replayFn == nil {
+	dryRun := !opts.Execute
+	if !dryRun && replayFn == nil {
 		return ReplayReport{}, ErrQuarantineNilReplayFunc
 	}
 
@@ -496,7 +498,7 @@ func ReplayQuarantine(ctx context.Context, store *QuarantineStore, opts ReplayOp
 		return ReplayReport{}, err
 	}
 
-	report := ReplayReport{DryRun: opts.DryRun}
+	report := ReplayReport{DryRun: dryRun}
 	var replayedIDs []string
 	var runErr error
 
@@ -521,7 +523,7 @@ func ReplayQuarantine(ctx context.Context, store *QuarantineStore, opts ReplayOp
 		}
 
 		report.Evaluated++
-		if opts.DryRun {
+		if dryRun {
 			continue
 		}
 
@@ -548,7 +550,7 @@ func ReplayQuarantine(ctx context.Context, store *QuarantineStore, opts ReplayOp
 		Timestamp:   time.Now().UTC(),
 		Actor:       actor,
 		TenantID:    tenantID,
-		DryRun:      opts.DryRun,
+		DryRun:      dryRun,
 		Evaluated:   report.Evaluated,
 		Replayed:    report.Replayed,
 		Skipped:     report.Skipped,

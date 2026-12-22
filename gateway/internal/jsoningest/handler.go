@@ -20,8 +20,35 @@ import (
 const (
 	// DefaultMaxJSONBytes caps incoming JSON push payloads at 16 MiB.
 	DefaultMaxJSONBytes int64 = 16 << 20
-	ingestJSONPrefix          = "/api/v1/ingest/json"
+	// MaxIdempotencyKeyLen caps HTTP Idempotency-Key header values.
+	MaxIdempotencyKeyLen = 128
+	ingestJSONPrefix     = "/api/v1/ingest/json"
 )
+
+func parseIdempotencyKeyHeader(h http.Header) (string, bool) {
+	vals, present := h["Idempotency-Key"]
+	if !present {
+		return "", true
+	}
+	if len(vals) != 1 {
+		return "", false
+	}
+	key := strings.TrimSpace(vals[0])
+	if key == "" || len(key) > MaxIdempotencyKeyLen {
+		return "", false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		if (c >= 'a' && c <= 'z') ||
+			(c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') ||
+			c == '-' || c == '_' || c == '.' || c == ':' || c == '/' {
+			continue
+		}
+		return "", false
+	}
+	return key, true
+}
 
 // Handler handles generic and profile-mapped JSON metric pushes over HTTP.
 type Handler struct {
@@ -95,6 +122,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	idempotencyKey, ok := parseIdempotencyKeyHeader(r.Header)
+	if !ok {
+		http.Error(w, "invalid Idempotency-Key header", http.StatusBadRequest)
 		return
 	}
 
@@ -183,10 +216,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		env := &ingestv1.Envelope{
-			TenantId:      id.TenantID,
-			HostId:        hostID,
-			SchemaVersion: 1,
-			SentAt:        sentAt,
+			TenantId:       id.TenantID,
+			HostId:         hostID,
+			SchemaVersion:  1,
+			SentAt:         sentAt,
+			IdempotencyKey: idempotencyKey,
 			Payload: &ingestv1.Envelope_Metrics{
 				Metrics: &ingestv1.MetricBatch{Samples: samples},
 			},

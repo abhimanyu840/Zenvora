@@ -108,7 +108,8 @@ class TopologyEdge(BaseModel):
     source_system: str = "discovered"
     is_inferred: bool = False
     evidence_type: str = "observed"
-    freshness_state: str = "fresh"
+    source_instance_id: str | None = None
+    freshness_state: str = "unknown"
 
 
 class CorrelatedIncidentSummary(BaseModel):
@@ -305,17 +306,38 @@ class PostgresTopologyStore:
                 )
                 entity_rows = cur.fetchall()
 
-                cur.execute(
-                    """
-                    SELECT id, source_entity_id, target_entity_id,
-                           relationship_type, confidence, source
-                    FROM entity_relationships
-                    ORDER BY created_at DESC
-                    LIMIT %s
-                    """,
-                    (limit * 4,),
-                )
-                edge_rows = cur.fetchall()
+                try:
+                    with _optional_savepoint(conn), conn.cursor() as rel_cur:
+                        rel_cur.execute(
+                            """
+                            SELECT er.id, er.source_entity_id, er.target_entity_id,
+                                   er.relationship_type, er.confidence, er.source,
+                                   er.is_inferred, er.evidence_type, er.source_instance_id,
+                                   fs.freshness_state
+                            FROM entity_relationships AS er
+                            LEFT JOIN freshness_states AS fs
+                              ON fs.tenant_id = er.tenant_id
+                             AND fs.source_instance_id = er.source_instance_id
+                             AND fs.signal_type = 'relationships'
+                            ORDER BY er.created_at DESC
+                            LIMIT %s
+                            """,
+                            (limit * 4,),
+                        )
+                        edge_rows = rel_cur.fetchall()
+                except (psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable):
+                    with conn.cursor() as rel_cur:
+                        rel_cur.execute(
+                            """
+                            SELECT id, source_entity_id, target_entity_id,
+                                   relationship_type, confidence, source
+                            FROM entity_relationships
+                            ORDER BY created_at DESC
+                            LIMIT %s
+                            """,
+                            (limit * 4,),
+                        )
+                        edge_rows = rel_cur.fetchall()
 
                 cur.execute(
                     """
@@ -409,7 +431,27 @@ class PostgresTopologyStore:
                 if src not in node_ids or tgt not in node_ids:
                     continue
                 src_system = str(r[5])
-                is_inferred, evidence_type = _classify_edge_evidence(src_system)
+                derived_inferred, derived_evidence = _classify_edge_evidence(src_system)
+                persisted_inferred = r[6] if len(r) > 6 else None
+                persisted_evidence = r[7] if len(r) > 7 else None
+                source_instance_id = str(r[8]) if len(r) > 8 and r[8] is not None else None
+                raw_freshness = r[9] if len(r) > 9 else None
+
+                is_inferred = (
+                    bool(persisted_inferred)
+                    if persisted_inferred is not None
+                    else derived_inferred
+                )
+                evidence_type = (
+                    str(persisted_evidence)
+                    if persisted_evidence is not None
+                    else derived_evidence
+                )
+                freshness_state = (
+                    str(raw_freshness)
+                    if raw_freshness is not None and str(raw_freshness).strip()
+                    else "unknown"
+                )
                 edges.append(
                     TopologyEdge(
                         id=str(r[0]),
@@ -420,7 +462,8 @@ class PostgresTopologyStore:
                         source_system=src_system,
                         is_inferred=is_inferred,
                         evidence_type=evidence_type,
-                        freshness_state="fresh",
+                        source_instance_id=source_instance_id,
+                        freshness_state=freshness_state,
                     )
                 )
 
@@ -602,7 +645,7 @@ class PostgresTopologyStore:
                                     source_system="storage_collector",
                                     is_inferred=False,
                                     evidence_type="observed",
-                                    freshness_state="fresh",
+                                    freshness_state="unknown",
                                 )
                             )
                 except psycopg.errors.UndefinedTable:

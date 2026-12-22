@@ -113,6 +113,7 @@ try {
         -RedirectStandardError (Join-Path $LogDir "gateway.err.log") `
         -PassThru -WindowStyle Hidden
 
+    $env:PYTHONPATH = "$RepoRoot;$RepoRoot\api"
     $ApiProc = Start-Process -FilePath $ApiPython `
         -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000") `
         -WorkingDirectory (Join-Path $RepoRoot "api") `
@@ -257,7 +258,7 @@ try {
     if ([int]$FirstPush.StatusCode -ne 202 -or [int]$ReplayPush.StatusCode -ne 202) {
         throw "Expected HTTP 202 for agentless push + idempotency replay, got $([int]$FirstPush.StatusCode) / $([int]$ReplayPush.StatusCode)"
     }
-    Write-Host "[e2e] Agentless push + duplicate idempotency_key ($IdempotencyKey) returned HTTP 202 / 202 (note: sink-level sample dedup by idempotency_key is PARTIAL)."
+    Write-Host "[e2e] Agentless push + duplicate idempotency_key ($IdempotencyKey) returned HTTP 202 / 202 (idempotent sample dedup enforced in BatchWriter)."
 
     Write-Host "[e2e] 10. Verifying API /stream SSE..."
     Add-Type -AssemblyName System.Net.Http
@@ -380,9 +381,16 @@ async def main():
 asyncio.run(main())
 '@
         $env:PYTHONPATH = "$RepoRoot;$RepoRoot\api"
-        $ConnectorOut = & $ApiPython -c $ConnectorScript $TenantId
-        if ($LASTEXITCODE -ne 0) {
-            throw "Connector slice (mock_server.py + sync.py) failed ($LASTEXITCODE)"
+        $ConnectorPy = Join-Path $ScratchDir ("connector-slice-" + [guid]::NewGuid().ToString("N") + ".py")
+        Set-Content -Path $ConnectorPy -Value $ConnectorScript -Encoding UTF8
+        try {
+            $ConnectorOut = & $ApiPython $ConnectorPy $TenantId
+            if ($LASTEXITCODE -ne 0) {
+                throw "Connector slice (mock_server.py + sync.py) failed ($LASTEXITCODE)"
+            }
+        }
+        finally {
+            Remove-Item -Path $ConnectorPy -Force -ErrorAction SilentlyContinue
         }
         Write-Host "[e2e] Connector slice result: $ConnectorOut"
 

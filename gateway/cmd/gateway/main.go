@@ -153,7 +153,7 @@ func main() {
 			}()
 			sinkCfg.BatchWriter = writer.NewBatchWriter(writer.NewClickHouseInserter(chConn))
 			sinkCfg.TracesWriter = writer.NewTracesWriter(writer.NewClickHouseTraceInserter(chConn))
-			flowsHandler = ingest.NewLiteFlowsHandler(writer.NewFlowsWriter(writer.NewClickHouseFlowInserter(chConn)))
+			// Unspooled Lite /v1/flows mount removed per Q1.
 		}
 		var err error
 		s, err = sink.NewSink(ctx, sinkCfg)
@@ -351,16 +351,7 @@ func main() {
 	}
 
 	specs := buildHTTPListenerSpecs(lcfg, otlpSrv, promHandler, jsonHandler, liveHub, dualAuth, readyFn, metrics)
-	if flowsHandler != nil && len(specs) > 0 {
-		target := 0
-		for i := range specs {
-			if specs[i].addr == lcfg.otlpHTTPAddr {
-				target = i
-				break
-			}
-		}
-		flowsHandler.RegisterHTTP(specs[target].mux)
-	}
+	mountFlowsHandler(lcfg, specs, flowsHandler)
 	for _, spec := range specs {
 		startHTTP(&http.Server{
 			Addr:              spec.addr,
@@ -404,6 +395,21 @@ func main() {
 		valkeySub.Wait()
 	}
 	wg.Wait()
+}
+
+// mountFlowsHandler registers POST /v1/flows only on the OTLP HTTP listener when
+// flowsHandler is non-nil and OTLP is enabled. It never falls back to specs[0]
+// when OTLP is disabled or no matching listener address exists.
+func mountFlowsHandler(lcfg listenerConfig, specs []httpListenerSpec, flowsHandler *ingest.FlowsHandler) {
+	if flowsHandler == nil || !lcfg.enableOTLP() {
+		return
+	}
+	for i := range specs {
+		if specs[i].addr == lcfg.otlpHTTPAddr {
+			flowsHandler.RegisterHTTP(specs[i].mux)
+			return
+		}
+	}
 }
 
 func envOrDefault(key, fallback string) string {

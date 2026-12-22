@@ -17,9 +17,74 @@ import (
 
 const (
 	maxSeenSeriesEntries     = 100_000
+	maxSeenIdempEntries      = 100_000
 	maxEnvelopeAttributes    = 16
 	maxEnvelopeAttrValueByte = 128
 )
+
+type idempKey struct {
+	tenantID    uuid.UUID
+	sourceScope string
+	key         string
+	payloadType string
+}
+
+type boundedKeySet struct {
+	max   int
+	order []idempKey
+	head  int
+	count int
+	items map[idempKey]struct{}
+}
+
+func newBoundedKeySet(max int) *boundedKeySet {
+	if max <= 0 {
+		max = maxSeenIdempEntries
+	}
+	return &boundedKeySet{
+		max:   max,
+		order: make([]idempKey, max),
+		items: make(map[idempKey]struct{}),
+	}
+}
+
+func (b *boundedKeySet) contains(k idempKey) bool {
+	_, ok := b.items[k]
+	return ok
+}
+
+func (b *boundedKeySet) add(k idempKey) {
+	if _, exists := b.items[k]; exists {
+		return
+	}
+	if b.count >= b.max {
+		oldest := b.order[b.head]
+		delete(b.items, oldest)
+		b.order[b.head] = k
+		b.head = (b.head + 1) % b.max
+	} else {
+		idx := (b.head + b.count) % b.max
+		b.order[idx] = k
+		b.count++
+	}
+	b.items[k] = struct{}{}
+}
+
+func envelopeIdempKey(tenantUUID uuid.UUID, env *ingestv1.Envelope, payloadType string) (idempKey, bool) {
+	key := strings.TrimSpace(env.GetIdempotencyKey())
+	if key == "" {
+		return idempKey{}, false
+	}
+	scope := strings.TrimSpace(env.GetSourceInstanceId()) + "\x00" +
+		strings.TrimSpace(env.GetSourceId()) + "\x00" +
+		strings.TrimSpace(env.GetHostId())
+	return idempKey{
+		tenantID:    tenantUUID,
+		sourceScope: scope,
+		key:         key,
+		payloadType: payloadType,
+	}, true
+}
 
 // Fixed namespace UUID for deterministic UUIDv5 series_id derivation.
 var seriesNamespaceUUID = uuid.MustParse("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
@@ -229,19 +294,95 @@ func ComputeSeriesID(tenantID, hostID, metricName string, labels map[string]stri
 	return uuid.NewSHA1(seriesNamespaceUUID, []byte(b.String()))
 }
 
-// BatchWriter deduplicates metric series metadata and writes samples in batches.
+// BatchWriter deduplicates metric series metadata and idempotent envelopes
+// (bounded FIFO ring), and writes samples/logs/events in batches.
 type BatchWriter struct {
-	inserter   BatchInserter
-	mu         sync.Mutex
-	seenSeries map[uuid.UUID]struct{}
+	inserter      BatchInserter
+	mu            sync.Mutex
+	seenSeries    map[uuid.UUID]struct{}
+	seenIdemp     *boundedKeySet
+	inFlightIdemp map[idempKey]chan struct{}
 }
 
 // NewBatchWriter creates a BatchWriter using the provided BatchInserter.
 func NewBatchWriter(inserter BatchInserter) *BatchWriter {
 	return &BatchWriter{
-		inserter:   inserter,
-		seenSeries: make(map[uuid.UUID]struct{}),
+		inserter:      inserter,
+		seenSeries:    make(map[uuid.UUID]struct{}),
+		seenIdemp:     newBoundedKeySet(maxSeenIdempEntries),
+		inFlightIdemp: make(map[idempKey]chan struct{}),
 	}
+}
+
+func (w *BatchWriter) acquireIdempKeys(ctx context.Context, keys []idempKey) (claimed []idempKey, skip map[idempKey]struct{}, err error) {
+	if len(keys) == 0 {
+		return nil, nil, nil
+	}
+	skip = make(map[idempKey]struct{})
+	unique := make([]idempKey, 0, len(keys))
+	seenArg := make(map[idempKey]struct{}, len(keys))
+	for _, k := range keys {
+		if _, dup := seenArg[k]; dup {
+			continue
+		}
+		seenArg[k] = struct{}{}
+		unique = append(unique, k)
+	}
+	sort.Slice(unique, func(i, j int) bool {
+		if unique[i].tenantID != unique[j].tenantID {
+			return unique[i].tenantID.String() < unique[j].tenantID.String()
+		}
+		if unique[i].sourceScope != unique[j].sourceScope {
+			return unique[i].sourceScope < unique[j].sourceScope
+		}
+		if unique[i].key != unique[j].key {
+			return unique[i].key < unique[j].key
+		}
+		return unique[i].payloadType < unique[j].payloadType
+	})
+
+	for _, k := range unique {
+		for {
+			w.mu.Lock()
+			if w.seenIdemp.contains(k) {
+				skip[k] = struct{}{}
+				w.mu.Unlock()
+				break
+			}
+			if waitCh, busy := w.inFlightIdemp[k]; busy {
+				w.mu.Unlock()
+				select {
+				case <-waitCh:
+					continue
+				case <-ctx.Done():
+					w.releaseIdempKeys(claimed, false)
+					return nil, nil, ctx.Err()
+				}
+			}
+			w.inFlightIdemp[k] = make(chan struct{})
+			claimed = append(claimed, k)
+			w.mu.Unlock()
+			break
+		}
+	}
+	return claimed, skip, nil
+}
+
+func (w *BatchWriter) releaseIdempKeys(keys []idempKey, commit bool) {
+	if len(keys) == 0 {
+		return
+	}
+	w.mu.Lock()
+	for _, k := range keys {
+		if commit {
+			w.seenIdemp.add(k)
+		}
+		if ch, ok := w.inFlightIdemp[k]; ok {
+			close(ch)
+			delete(w.inFlightIdemp, k)
+		}
+	}
+	w.mu.Unlock()
 }
 
 // WriteEnvelopes converts metric, log, event, and heartbeat Envelopes into ClickHouse batches.
@@ -250,14 +391,10 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 		return 0, nil
 	}
 
-	var seriesRows []SeriesRow
-	var sampleRows []SampleRow
-	var logRows []LogRow
-	var eventRows []EventRow
-	batchSeen := make(map[uuid.UUID]struct{})
-	now := time.Now().UTC()
-
-	for _, env := range envs {
+	// Pre-parse tenant UUIDs and collect idempotency keys for atomic in-flight coordination.
+	parsedTenants := make([]uuid.UUID, len(envs))
+	var candidateKeys []idempKey
+	for i, env := range envs {
 		if env == nil {
 			continue
 		}
@@ -265,13 +402,73 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 		if err != nil {
 			return 0, fmt.Errorf("invalid tenant_id %q: %w", env.GetTenantId(), err)
 		}
+		parsedTenants[i] = tenantUUID
+		if env.GetMetrics() != nil {
+			if k, ok := envelopeIdempKey(tenantUUID, env, "metrics"); ok {
+				candidateKeys = append(candidateKeys, k)
+			}
+		}
+		if env.GetLogs() != nil {
+			if k, ok := envelopeIdempKey(tenantUUID, env, "logs"); ok {
+				candidateKeys = append(candidateKeys, k)
+			}
+		}
+		if env.GetEvents() != nil {
+			if k, ok := envelopeIdempKey(tenantUUID, env, "events"); ok {
+				candidateKeys = append(candidateKeys, k)
+			}
+		}
+		if env.GetHeartbeat() != nil {
+			if k, ok := envelopeIdempKey(tenantUUID, env, "heartbeat"); ok {
+				candidateKeys = append(candidateKeys, k)
+			}
+		}
+	}
+
+	claimedKeys, skipKeys, err := w.acquireIdempKeys(ctx, candidateKeys)
+	if err != nil {
+		return 0, err
+	}
+	committed := false
+	defer func() {
+		w.releaseIdempKeys(claimedKeys, committed)
+	}()
+
+	var seriesRows []SeriesRow
+	var sampleRows []SampleRow
+	var logRows []LogRow
+	var eventRows []EventRow
+	batchSeen := make(map[uuid.UUID]struct{})
+	batchSeenIdemp := make(map[idempKey]struct{})
+	now := time.Now().UTC()
+
+	shouldProcess := func(tenantUUID uuid.UUID, env *ingestv1.Envelope, payloadType string) bool {
+		k, hasKey := envelopeIdempKey(tenantUUID, env, payloadType)
+		if !hasKey {
+			return true
+		}
+		if _, already := skipKeys[k]; already {
+			return false
+		}
+		if _, dup := batchSeenIdemp[k]; dup {
+			return false
+		}
+		batchSeenIdemp[k] = struct{}{}
+		return true
+	}
+
+	for i, env := range envs {
+		if env == nil {
+			continue
+		}
+		tenantUUID := parsedTenants[i]
 
 		envTS := now
 		if env.GetSentAt() != nil {
 			envTS = env.GetSentAt().AsTime().UTC()
 		}
 
-		if mb := env.GetMetrics(); mb != nil {
+		if mb := env.GetMetrics(); mb != nil && shouldProcess(tenantUUID, env, "metrics") {
 			for _, s := range mb.GetSamples() {
 				if s == nil {
 					continue
@@ -309,7 +506,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 			}
 		}
 
-		if lb := env.GetLogs(); lb != nil {
+		if lb := env.GetLogs(); lb != nil && shouldProcess(tenantUUID, env, "logs") {
 			for _, r := range lb.GetRecords() {
 				if r == nil {
 					continue
@@ -330,7 +527,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 			}
 		}
 
-		if eb := env.GetEvents(); eb != nil {
+		if eb := env.GetEvents(); eb != nil && shouldProcess(tenantUUID, env, "events") {
 			for _, e := range eb.GetEvents() {
 				if e == nil {
 					continue
@@ -353,7 +550,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 			}
 		}
 
-		if hb := env.GetHeartbeat(); hb != nil {
+		if hb := env.GetHeartbeat(); hb != nil && shouldProcess(tenantUUID, env, "heartbeat") {
 			eventRows = append(eventRows, EventRow{
 				TenantID:   tenantUUID,
 				EventID:    fmt.Sprintf("hb-%s-%d", env.GetHostId(), envTS.UnixMilli()),
@@ -393,6 +590,7 @@ func (w *BatchWriter) WriteEnvelopes(ctx context.Context, envs []*ingestv1.Envel
 		}
 	}
 
+	committed = true
 	return len(sampleRows) + len(logRows) + len(eventRows), nil
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
+from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from app.audit import AuditLogger, get_audit_logger
 from app.auth import AuthContext
 from app.config import Settings, get_settings
-from app.rbac import require_permission
+from app.rbac import require_permission, require_role
 
 router = APIRouter(prefix="/api/v1/flows", tags=["flows"])
 
@@ -187,21 +188,23 @@ def _upsert_flow_policy_sync(dsn: str, tenant_id: str, body: FlowPolicyUpdate) -
 @router.put("/policies")
 async def update_flow_policies(
     body: FlowPolicyUpdate,
-    auth: AuthContext = Depends(require_permission("admin:write")),  # noqa: B008
+    auth: AuthContext = Depends(require_role("admin")),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
     audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
 ) -> dict[str, Any]:
-    if not settings.postgres_dsn:
+    if not settings.pg_app_dsn:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="postgres_dsn not configured",
+            detail="pg_app_dsn not configured",
         )
-    await asyncio.to_thread(_upsert_flow_policy_sync, settings.postgres_dsn, auth.tenant_id, body)
-    audit.log(
+    tenant_str = str(auth.tenant_id)
+    await asyncio.to_thread(_upsert_flow_policy_sync, settings.pg_app_dsn, tenant_str, body)
+    await audit.log(
+        tenant_id=auth.tenant_id if isinstance(auth.tenant_id, UUID) else UUID(tenant_str),
+        actor_id=auth.actor_id,
         action="flows.policy.update",
-        actor=getattr(auth, "user_id", auth.tenant_id),
-        tenant_id=auth.tenant_id,
-        resource="flow_policies",
-        details={"enabled": body.enabled, "aggregation_window_sec": body.aggregation_window_sec},
+        resource_type="flow_policies",
+        resource_id=tenant_str,
+        metadata={"enabled": body.enabled, "aggregation_window_sec": body.aggregation_window_sec},
     )
-    return {"tenant_id": auth.tenant_id, "status": "updated", "policy": body.model_dump()}
+    return {"tenant_id": tenant_str, "status": "updated", "policy": body.model_dump()}
