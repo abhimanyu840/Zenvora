@@ -254,10 +254,24 @@ func TestReplayQuarantine_DryRunAndLiveWithAuditAndTenantIsolation(t *testing.T)
 		t.Fatalf("Put t2-1: %v", err)
 	}
 
-	// Default replay options must be DryRun=true and non-destructive.
+	// Default replay options must have Execute=false (non-destructive dry run).
 	opts := DefaultReplayOptions("t1", "ops-alice")
-	if !opts.DryRun {
-		t.Fatalf("expected DefaultReplayOptions().DryRun == true")
+	if opts.Execute {
+		t.Fatalf("expected DefaultReplayOptions().Execute == false")
+	}
+
+	// Zero-value Execute field must also be non-destructive.
+	zeroOpts := ReplayOptions{TenantID: "t1", Actor: "ops-zero"}
+	zeroCalled := 0
+	zeroReport, err := ReplayQuarantine(context.Background(), store, zeroOpts, func(context.Context, QuarantineRecord) error {
+		zeroCalled++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("zero-value ReplayQuarantine: %v", err)
+	}
+	if !zeroReport.DryRun || zeroReport.Evaluated != 2 || zeroReport.Replayed != 0 || zeroCalled != 0 || store.Stats().Depth != 3 {
+		t.Fatalf("zero-value ReplayOptions was not dry-run safe: report=%+v called=%d depth=%d", zeroReport, zeroCalled, store.Stats().Depth)
 	}
 
 	called := 0
@@ -291,7 +305,7 @@ func TestReplayQuarantine_DryRunAndLiveWithAuditAndTenantIsolation(t *testing.T)
 	}
 
 	// Live replay for t1: replays rec1, skips tampered rec2, never touches recT2.
-	liveOpts := ReplayOptions{DryRun: false, TenantID: "t1", Actor: "ops-bob"}
+	liveOpts := ReplayOptions{Execute: true, TenantID: "t1", Actor: "ops-bob"}
 	var replayed []string
 	liveReport, err := ReplayQuarantine(context.Background(), store, liveOpts, func(_ context.Context, r QuarantineRecord) error {
 		if r.TenantID != "t1" {
@@ -312,8 +326,13 @@ func TestReplayQuarantine_DryRunAndLiveWithAuditAndTenantIsolation(t *testing.T)
 	if counters.Snapshot().Replayed != 1 {
 		t.Fatalf("replayed counter = %d, want 1", counters.Snapshot().Replayed)
 	}
-	if len(audits) != 2 {
-		t.Fatalf("audit callback count = %d, want 2", len(audits))
+	if len(audits) != 3 {
+		t.Fatalf("audit callback count = %d, want 3", len(audits))
+	}
+
+	// Explicit Execute=true with nil replayFn must fail closed.
+	if _, err := ReplayQuarantine(context.Background(), store, ReplayOptions{Execute: true, TenantID: "t1", Actor: "ops-bob"}, nil); !errors.Is(err, ErrQuarantineNilReplayFunc) {
+		t.Fatalf("Execute with nil replayFn: got %v, want ErrQuarantineNilReplayFunc", err)
 	}
 
 	// Verify tenant t2 record is untouched.
@@ -350,7 +369,7 @@ func TestReplayQuarantine_FailureLeavesRecordAndLimitRespected(t *testing.T) {
 	_, _ = store.Put(QuarantineRecord{TenantID: "t1", ErrorCode: "E"}, []byte(`{"n":2}`))
 
 	rep, err := ReplayQuarantine(context.Background(), store, ReplayOptions{
-		DryRun:   false,
+		Execute:  true,
 		TenantID: "t1",
 		Actor:    "ops",
 		Limit:    1,
@@ -368,5 +387,47 @@ func TestReplayQuarantine_FailureLeavesRecordAndLimitRespected(t *testing.T) {
 	}
 	if counters.Snapshot().Replayed != 0 {
 		t.Fatalf("replayed counter = %d, want 0", counters.Snapshot().Replayed)
+	}
+}
+
+func TestReplayQuarantine_MalformedRecordAndSecretRedaction(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenQuarantineStore(QuarantineConfig{Dir: dir})
+	if err != nil {
+		t.Fatalf("OpenQuarantineStore: %v", err)
+	}
+	defer store.Close()
+
+	const secretVal = "super-secret-token-xyz-999"
+	rec, err := store.Put(
+		QuarantineRecord{
+			TenantID:  "t1",
+			SourceID:  "s1",
+			Reason:    "auth failed Authorization: Bearer " + secretVal,
+			ErrorCode: "AUTH_ERR",
+		},
+		[]byte(`{"authorization":"Bearer `+secretVal+`","api_token":"`+secretVal+`","password":"`+secretVal+`"}`),
+	)
+	if err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if strings.Contains(rec.Reason, secretVal) || strings.Contains(rec.RedactedPayload, secretVal) {
+		t.Fatalf("secret leaked into persisted QuarantineRecord: %+v", rec)
+	}
+
+	// Write a malformed JSON file matching a valid DLQ sequence for t1.
+	corruptPath := filepath.Join(dir, rec.ID+dlqRecordExt)
+	if err := os.WriteFile(corruptPath, []byte(`{corrupt-json`), 0o600); err != nil {
+		t.Fatalf("write corrupt file: %v", err)
+	}
+	rep, err := ReplayQuarantine(context.Background(), store, ReplayOptions{Execute: true, TenantID: "t1", Actor: "ops"}, func(context.Context, QuarantineRecord) error {
+		t.Fatalf("replayFn must not be invoked on malformed record")
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ReplayQuarantine malformed: %v", err)
+	}
+	if rep.Skipped != 1 || rep.Replayed != 0 || rep.Failed != 0 {
+		t.Fatalf("unexpected report for malformed record: %+v", rep)
 	}
 }

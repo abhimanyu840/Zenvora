@@ -33,6 +33,7 @@ from app.routers.alerts import (
     WebhookTarget,
     get_alert_store,
 )
+from app.routers.hosts import get_hosts_metadata_store
 from app.ssrf import SSRFValidationError, validate_webhook_url
 from app.storage import (
     HostSummary,
@@ -360,6 +361,11 @@ class FakeAlertStore:
         return updated
 
 
+class _FakeHostsMetadataStore:
+    async def get_fleet_enrichment(self, _tenant_id: UUID) -> dict[str, Any]:
+        return {"metadata": {}, "decommissioned": set(), "maintenance": []}
+
+
 def _make_client() -> tuple[TestClient, FakeTelemetryStorage, FakeAlertStore]:
     cfg = Settings(
         pg_app_dsn="postgresql://unused",
@@ -376,6 +382,7 @@ def _make_client() -> tuple[TestClient, FakeTelemetryStorage, FakeAlertStore]:
     app.dependency_overrides[get_token_verifier] = lambda: FakeTokenVerifier()
     app.dependency_overrides[get_telemetry_storage] = lambda: storage
     app.dependency_overrides[get_alert_store] = lambda: store
+    app.dependency_overrides[get_hosts_metadata_store] = lambda: _FakeHostsMetadataStore()
     return TestClient(app), storage, store
 
 

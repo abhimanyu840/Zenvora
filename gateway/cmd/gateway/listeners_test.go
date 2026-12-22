@@ -10,6 +10,7 @@ import (
 
 	"github.com/abhimanyu840/Zenvora/gateway/internal/auth"
 	"github.com/abhimanyu840/Zenvora/gateway/internal/budget"
+	"github.com/abhimanyu840/Zenvora/gateway/internal/ingest"
 	"github.com/abhimanyu840/Zenvora/gateway/internal/jsoningest"
 	"github.com/abhimanyu840/Zenvora/gateway/internal/live"
 	"github.com/abhimanyu840/Zenvora/gateway/internal/otlp"
@@ -499,5 +500,115 @@ func TestLiveMetricsExportedWithoutTenantID(t *testing.T) {
 	}
 	if strings.Contains(body, "tenant_id") {
 		t.Fatalf("/metrics must never contain tenant_id label:\n%s", body)
+	}
+}
+
+func TestMountFlowsHandlerProfiles(t *testing.T) {
+	otlpSrv, promHandler, jsonHandler, liveHub, dualAuth := newTestHandlers()
+
+	cases := []struct {
+		name      string
+		lcfg      listenerConfig
+		wantSpecs int
+		wantMount bool
+	}{
+		{
+			name:      "ProfileAll combined",
+			lcfg:      listenerConfig{profile: ProfileAll, otlpHTTPAddr: ":4318"},
+			wantSpecs: 1,
+			wantMount: true,
+		},
+		{
+			name: "ProfileAll split overrides",
+			lcfg: listenerConfig{
+				profile:           ProfileAll,
+				otlpHTTPAddr:      ":4318",
+				promwriteHTTPAddr: ":4320",
+				jsonHTTPAddr:      ":4321",
+				liveHTTPAddr:      ":4319",
+			},
+			wantSpecs: 4,
+			wantMount: true,
+		},
+		{
+			name:      "ProfileIngest combined",
+			lcfg:      listenerConfig{profile: ProfileIngest, otlpHTTPAddr: ":4318"},
+			wantSpecs: 1,
+			wantMount: true,
+		},
+		{
+			name: "ProfileIngest split overrides",
+			lcfg: listenerConfig{
+				profile:           ProfileIngest,
+				otlpHTTPAddr:      ":4318",
+				promwriteHTTPAddr: ":4320",
+				jsonHTTPAddr:      ":4321",
+			},
+			wantSpecs: 3,
+			wantMount: true,
+		},
+		{
+			name:      "ProfilePromWrite default addr",
+			lcfg:      listenerConfig{profile: ProfilePromWrite, otlpHTTPAddr: ":4318"},
+			wantSpecs: 1,
+			wantMount: false,
+		},
+		{
+			name:      "ProfilePromWrite override addr",
+			lcfg:      listenerConfig{profile: ProfilePromWrite, otlpHTTPAddr: ":4318", promwriteHTTPAddr: ":4320"},
+			wantSpecs: 1,
+			wantMount: false,
+		},
+		{
+			name:      "ProfileJSON default addr",
+			lcfg:      listenerConfig{profile: ProfileJSON, otlpHTTPAddr: ":4318"},
+			wantSpecs: 1,
+			wantMount: false,
+		},
+		{
+			name:      "ProfileJSON override addr",
+			lcfg:      listenerConfig{profile: ProfileJSON, otlpHTTPAddr: ":4318", jsonHTTPAddr: ":4321"},
+			wantSpecs: 1,
+			wantMount: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name+"/nil_handler", func(t *testing.T) {
+			specs := buildHTTPListenerSpecs(tc.lcfg, otlpSrv, promHandler, jsonHandler, liveHub, dualAuth, nil, nil)
+			if len(specs) != tc.wantSpecs {
+				t.Fatalf("got %d specs, want %d", len(specs), tc.wantSpecs)
+			}
+			mountFlowsHandler(tc.lcfg, specs, nil)
+			for _, spec := range specs {
+				assertStatus(t, spec.mux, http.MethodPost, ingest.FlowsHTTPPath, http.StatusNotFound)
+			}
+		})
+
+		t.Run(tc.name+"/kafka_handler", func(t *testing.T) {
+			specs := buildHTTPListenerSpecs(tc.lcfg, otlpSrv, promHandler, jsonHandler, liveHub, dualAuth, nil, nil)
+			if len(specs) != tc.wantSpecs {
+				t.Fatalf("got %d specs, want %d", len(specs), tc.wantSpecs)
+			}
+			fh := ingest.NewFlowsHandler(nil)
+			fh.SetAuthenticator(dualAuth)
+			mountFlowsHandler(tc.lcfg, specs, fh)
+
+			mountedCount := 0
+			for _, spec := range specs {
+				if tc.wantMount && spec.addr == tc.lcfg.otlpHTTPAddr {
+					assertStatus(t, spec.mux, http.MethodPost, ingest.FlowsHTTPPath, http.StatusUnauthorized)
+					mountedCount++
+				} else {
+					assertStatus(t, spec.mux, http.MethodPost, ingest.FlowsHTTPPath, http.StatusNotFound)
+				}
+			}
+			if tc.wantMount && mountedCount != 1 {
+				t.Fatalf("expected exactly 1 listener mounted for %s on %s, got %d", tc.name, tc.lcfg.otlpHTTPAddr, mountedCount)
+			}
+			if !tc.wantMount && mountedCount != 0 {
+				t.Fatalf("expected 0 listeners mounted for %s, got %d", tc.name, mountedCount)
+			}
+		})
 	}
 }

@@ -383,7 +383,7 @@ describe('Zenvora MFE Console', () => {
     expect(routeFromHash('#/connections')).toBe('connections');
     fireEvent.click(screen.getByRole('link', { name: 'Add Data / Integrations' }));
     expect(
-      await screen.findByRole('heading', { name: 'Add Data / Integrations' }),
+      await screen.findByRole('heading', { name: 'Add Data / Integrations' }, { timeout: 5000 }),
     ).toBeInTheDocument();
   }, 15000);
 

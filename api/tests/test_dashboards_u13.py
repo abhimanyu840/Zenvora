@@ -1567,7 +1567,7 @@ def test_postgres_dashboards_snapshot_degrades_safely_without_db() -> None:
     from app.routers.dashboards import PostgresDashboardsStore
 
     settings = Settings(
-        pg_app_dsn="postgresql://unused:unused@127.0.0.1:1/unused",
+        pg_app_dsn="postgresql://unused:unused@127.0.0.1:1/unused?connect_timeout=2",
         ch_host="127.0.0.1",
         ch_port=1,
         ch_user="default",

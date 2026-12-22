@@ -297,14 +297,13 @@ func TestLiteVsKafkaSinkParity(t *testing.T) {
 			}
 		}
 
-		// Both modes currently deduplicate metrics_series metadata via BatchWriter.seenSeries
-		// (2 unique series across 2 deliveries) and emit all sample rows (4 total) without
-		// sink-level idempotency_key dropping.
+		// Both modes deduplicate metrics_series metadata via BatchWriter.seenSeries
+		// (2 unique series) and drop duplicate samples by idempotency_key (2 samples total).
 		if len(liteCap.series) != 2 || len(kafkaCap.series) != 2 {
 			t.Fatalf("series dedup mismatch: lite=%d kafka=%d, want 2 each", len(liteCap.series), len(kafkaCap.series))
 		}
-		if len(liteCap.samples) != 4 || len(kafkaCap.samples) != 4 {
-			t.Fatalf("sample count mismatch on duplicate delivery: lite=%d kafka=%d, want 4 each", len(liteCap.samples), len(kafkaCap.samples))
+		if len(liteCap.samples) != 2 || len(kafkaCap.samples) != 2 {
+			t.Fatalf("sample count mismatch on duplicate delivery: lite=%d kafka=%d, want 2 each", len(liteCap.samples), len(kafkaCap.samples))
 		}
 		if !reflect.DeepEqual(normalizeSeriesForDiff(liteCap.series), normalizeSeriesForDiff(kafkaCap.series)) {
 			t.Fatalf("duplicate SeriesRow mismatch:\n  lite:  %+v\n  kafka: %+v", liteCap.series, kafkaCap.series)

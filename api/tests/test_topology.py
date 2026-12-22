@@ -873,7 +873,7 @@ def test_get_topology_distinguishes_observed_vs_inferred_and_filters_edges(
     edges_by_id = {e["id"]: e for e in all_resp.json()["edges"]}
     assert edges_by_id[edge_obs]["is_inferred"] is False
     assert edges_by_id[edge_obs]["evidence_type"] == "observed"
-    assert edges_by_id[edge_obs]["freshness_state"] == "fresh"
+    assert edges_by_id[edge_obs]["freshness_state"] == "unknown"
     assert edges_by_id[edge_snow]["is_inferred"] is False
     assert edges_by_id[edge_snow]["evidence_type"] == "observed"
     assert edges_by_id[edge_inf]["is_inferred"] is True
@@ -896,10 +896,14 @@ def test_get_topology_distinguishes_observed_vs_inferred_and_filters_edges(
     assert by_rel.status_code == 200
     assert {e["id"] for e in by_rel.json()["edges"]} == {edge_obs, edge_inf}
 
-    # Filter: freshness
+    # Missing freshness evidence must be "unknown", never fabricated as "fresh".
     fresh_only = client.get("/api/v1/topology?freshness=fresh", headers=_auth_headers())
     assert fresh_only.status_code == 200
-    assert len(fresh_only.json()["edges"]) == 4
+    assert fresh_only.json()["edges"] == []
+
+    unknown_only = client.get("/api/v1/topology?freshness=unknown", headers=_auth_headers())
+    assert unknown_only.status_code == 200
+    assert len(unknown_only.json()["edges"]) == 4
 
     stale_only = client.get("/api/v1/topology?freshness=stale", headers=_auth_headers())
     assert stale_only.status_code == 200
@@ -907,12 +911,38 @@ def test_get_topology_distinguishes_observed_vs_inferred_and_filters_edges(
 
     # Combined filters execute within tenant RLS scope.
     combined = client.get(
-        "/api/v1/topology?source=inferred&min_confidence=0.7&freshness=fresh&relationship_type=calls",
+        "/api/v1/topology?source=inferred&min_confidence=0.7&freshness=unknown&relationship_type=calls",
         headers=_auth_headers(),
     )
     assert combined.status_code == 200
     assert [e["id"] for e in combined.json()["edges"]] == [edge_inf]
     assert all(tid == str(TENANT_A) for tid in cur.rls_tenants)
+
+    # Persisted 00027 provenance & joined freshness_state override fallbacks.
+    si_id = str(uuid4())
+    cur.relationships = [
+        (edge_obs, e_web, e_api, "calls", 0.9, "servicenow", True, "inferred", si_id, "stale"),
+        (
+            edge_snow,
+            e_api,
+            e_db,
+            "depends_on",
+            0.95,
+            "servicenow",
+            False,
+            "observed",
+            si_id,
+            "fresh",
+        ),
+    ]
+    prov_resp = client.get("/api/v1/topology", headers=_auth_headers())
+    assert prov_resp.status_code == 200
+    prov_by_id = {e["id"]: e for e in prov_resp.json()["edges"]}
+    assert prov_by_id[edge_obs]["is_inferred"] is True
+    assert prov_by_id[edge_obs]["evidence_type"] == "inferred"
+    assert prov_by_id[edge_obs]["source_instance_id"] == si_id
+    assert prov_by_id[edge_obs]["freshness_state"] == "stale"
+    assert prov_by_id[edge_snow]["freshness_state"] == "fresh"
 
     # Validation guard on min_confidence range.
     bad_conf = client.get("/api/v1/topology?min_confidence=1.5", headers=_auth_headers())

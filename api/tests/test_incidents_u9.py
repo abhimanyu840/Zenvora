@@ -13,6 +13,7 @@ from app.auth import AuthContext, get_token_verifier, hash_bearer_token
 from app.config import Settings, get_settings
 from app.main import create_app
 from app.routers.incidents import get_problem_store
+from app.routers.saas_completeness import SaasCompletenessStore, get_saas_store
 
 TENANT_A = UUID("00000000-0000-0000-0000-000000000001")
 ACTOR_VIEWER = UUID("00000000-0000-0000-0000-000000000011")
@@ -468,6 +469,8 @@ def _build_client(
     app.dependency_overrides[get_token_verifier] = lambda: InMemoryTokenVerifier(tokens)
     app.dependency_overrides[get_problem_store] = lambda: store
     app.dependency_overrides[get_audit_logger] = lambda: audit
+    mem_saas = SaasCompletenessStore(cfg, use_memory=True)
+    app.dependency_overrides[get_saas_store] = lambda: mem_saas
     return TestClient(app), store, audit
 
 

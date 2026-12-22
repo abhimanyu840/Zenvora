@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -278,5 +279,91 @@ func TestJSONIngestBodyCapAndCPUBudget(t *testing.T) {
 	}
 	if len(events) != 2 || events[1].profile != "json" || events[1].reason != budget.ReasonCPUBudget || events[1].tenantID != tenantID {
 		t.Fatalf("unexpected cpu_budget reject events: %+v", events)
+	}
+}
+
+func TestJSONIngestIdempotencyKeyPropagationAndValidation(t *testing.T) {
+	tenantID := uuid.NewString()
+	otherTenantID := uuid.NewString()
+	rawToken := "hb_live_idemp_a"
+	otherToken := "hb_live_idemp_b"
+
+	verifier := &stubVerifier{
+		tokens: map[string]string{
+			sha256Hex(rawToken):   tenantID,
+			sha256Hex(otherToken): otherTenantID,
+		},
+	}
+	dual := auth.NewDualAuthenticator(verifier)
+	rec := &recordingSink{}
+	h := NewHandler(dual, rec, nil)
+	mux := http.NewServeMux()
+	h.RegisterHTTP(mux)
+
+	payload := `{"host_id":"host-idemp-1","metrics":{"cpu":0.5}}`
+
+	// 1. Absent header -> empty key accepted.
+	reqAbsent := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json", bytes.NewBufferString(payload))
+	reqAbsent.Header.Set("Authorization", "Bearer "+rawToken)
+	wAbsent := httptest.NewRecorder()
+	mux.ServeHTTP(wAbsent, reqAbsent)
+	if wAbsent.Code != http.StatusAccepted {
+		t.Fatalf("absent key status = %d, want 202", wAbsent.Code)
+	}
+	if got := rec.envelopes[0].GetIdempotencyKey(); got != "" {
+		t.Fatalf("absent key propagated as %q, want empty", got)
+	}
+
+	// 2. Valid key -> trimmed and propagated; repeated key preserves exact value.
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json", bytes.NewBufferString(payload))
+		req.Header.Set("Authorization", "Bearer "+rawToken)
+		req.Header.Set("Idempotency-Key", "  req:2026-12/abc_1.0  ")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("valid key attempt %d status = %d, want 202", i, w.Code)
+		}
+	}
+	if rec.envelopes[1].GetIdempotencyKey() != "req:2026-12/abc_1.0" || rec.envelopes[2].GetIdempotencyKey() != "req:2026-12/abc_1.0" {
+		t.Fatalf("unexpected propagated keys: %q, %q", rec.envelopes[1].GetIdempotencyKey(), rec.envelopes[2].GetIdempotencyKey())
+	}
+
+	// 3. Same key under another tenant carries distinct TenantId on envelope.
+	reqOther := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json", bytes.NewBufferString(payload))
+	reqOther.Header.Set("Authorization", "Bearer "+otherToken)
+	reqOther.Header.Set("Idempotency-Key", "req:2026-12/abc_1.0")
+	wOther := httptest.NewRecorder()
+	mux.ServeHTTP(wOther, reqOther)
+	if wOther.Code != http.StatusAccepted {
+		t.Fatalf("other tenant status = %d, want 202", wOther.Code)
+	}
+	if rec.envelopes[3].GetTenantId() != otherTenantID || rec.envelopes[3].GetIdempotencyKey() != "req:2026-12/abc_1.0" {
+		t.Fatalf("unexpected other-tenant envelope: tenant=%q key=%q", rec.envelopes[3].GetTenantId(), rec.envelopes[3].GetIdempotencyKey())
+	}
+
+	// 4. Invalid keys rejected with 400 (empty, whitespace, bad chars, overlength, duplicate header).
+	invalidKeys := []string{"", "   ", "has space", "bad\nline", "bad;char", strings.Repeat("a", MaxIdempotencyKeyLen+1)}
+	before := len(rec.envelopes)
+	for _, k := range invalidKeys {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json", bytes.NewBufferString(payload))
+		req.Header.Set("Authorization", "Bearer "+rawToken)
+		req.Header["Idempotency-Key"] = []string{k}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("invalid key %q status = %d, want 400", k, w.Code)
+		}
+	}
+	reqMulti := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/json", bytes.NewBufferString(payload))
+	reqMulti.Header.Set("Authorization", "Bearer "+rawToken)
+	reqMulti.Header["Idempotency-Key"] = []string{"key-1", "key-2"}
+	wMulti := httptest.NewRecorder()
+	mux.ServeHTTP(wMulti, reqMulti)
+	if wMulti.Code != http.StatusBadRequest {
+		t.Fatalf("multiple Idempotency-Key headers status = %d, want 400", wMulti.Code)
+	}
+	if len(rec.envelopes) != before {
+		t.Fatalf("invalid Idempotency-Key published %d unexpected envelopes", len(rec.envelopes)-before)
 	}
 }
