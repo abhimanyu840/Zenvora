@@ -123,3 +123,67 @@ func TestStaticDevProvider(t *testing.T) {
 		t.Fatalf("expected ErrInvalidPath on traversal, got %v", err)
 	}
 }
+
+func TestSecretRefSafeError_AndRedactSecretError(t *testing.T) {
+	t.Parallel()
+
+	const (
+		tenant   = "tenant-secret-42"
+		ref      = "snmp/border-gw-01"
+		passVal  = "my-ultra-secret-password"
+		tokenVal = "s.vault-token-xyz"
+	)
+
+	// ErrSecretNotFound must match via errors.Is while Unwrap() returns nil and path/ref are stripped.
+	p := NewStaticDevProvider(nil)
+	_, err := p.GetSecret(context.Background(), tenant, ref)
+	if err == nil {
+		t.Fatal("expected ErrSecretNotFound")
+	}
+	if !errors.Is(err, ErrSecretNotFound) {
+		t.Fatalf("expected errors.Is(err, ErrSecretNotFound) == true, got false (%v)", err)
+	}
+	if errors.Unwrap(err) != nil {
+		t.Fatalf("expected errors.Unwrap(err) == nil, got %v", errors.Unwrap(err))
+	}
+	if strings.Contains(err.Error(), tenant) || strings.Contains(err.Error(), ref) || strings.Contains(err.Error(), "tenants/") {
+		t.Fatalf("StaticDevProvider.GetSecret leaked path/ref: %q", err.Error())
+	}
+
+	// VaultKV2Provider 500 error must redact path, ref, and prevent Unwrap().
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"errors":["permission denied on tenants/` + tenant + `/` + ref + ` with ` + passVal + `"]}`))
+	}))
+	defer srv.Close()
+
+	vp, err := NewVaultKV2Provider(srv.URL, tokenVal, "secret")
+	if err != nil {
+		t.Fatalf("NewVaultKV2Provider: %v", err)
+	}
+	_, err = vp.GetSecret(context.Background(), tenant, ref)
+	if err == nil {
+		t.Fatal("expected vault 500 error")
+	}
+	if errors.Unwrap(err) != nil {
+		t.Fatalf("expected Unwrap() == nil on VaultKV2Provider error, got %v", errors.Unwrap(err))
+	}
+	if strings.Contains(err.Error(), ref) || strings.Contains(err.Error(), tenant) || strings.Contains(err.Error(), "tenants/") {
+		t.Fatalf("VaultKV2Provider.GetSecret leaked path/ref: %q", err.Error())
+	}
+
+	// Direct RedactSecretError strips ref, tenant path, and secret values while preserving sentinels.
+	raw := errors.Join(ErrSecretNotFound, errors.New("lookup tenants/"+tenant+"/"+ref+" failed for "+passVal+" and "+tokenVal))
+	safe := RedactSecretError(raw, ref, passVal, tokenVal)
+	if !errors.Is(safe, ErrSecretNotFound) {
+		t.Fatal("expected RedactSecretError to preserve ErrSecretNotFound sentinel")
+	}
+	if errors.Unwrap(safe) != nil {
+		t.Fatalf("expected Unwrap() == nil, got %v", errors.Unwrap(safe))
+	}
+	for _, needle := range []string{tenant, ref, passVal, tokenVal, "tenants/"} {
+		if strings.Contains(safe.Error(), needle) {
+			t.Fatalf("RedactSecretError leaked %q in %q", needle, safe.Error())
+		}
+	}
+}

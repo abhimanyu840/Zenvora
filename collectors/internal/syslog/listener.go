@@ -457,7 +457,12 @@ func (l *Listener) processLog(item logItem) {
 	if l.cfg.Buffer != nil {
 		raw, err := proto.Marshal(env)
 		if err == nil {
-			if err := l.cfg.Buffer.Enqueue(raw); err == nil {
+			meta := sitebuf.RecordMeta{
+				TenantID: l.cfg.TenantID,
+				SourceID: item.srcIP,
+				Priority: sitebuf.PriorityBulk,
+			}
+			if err := l.cfg.Buffer.EnqueueWithMeta(meta, raw); err == nil {
 				l.stats.Enqueued.Add(1)
 			}
 		}

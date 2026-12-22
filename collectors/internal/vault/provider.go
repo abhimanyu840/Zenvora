@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 
 	vaultapi "github.com/hashicorp/vault/api"
 )
+
+const redactedPlaceholder = "[REDACTED]"
+
+var tenantPathPattern = regexp.MustCompile(`tenants/[^\s:;,)'"]+`)
 
 var (
 	// ErrInvalidPath indicates a malformed or unsafe tenant/secret reference.
@@ -16,6 +21,79 @@ var (
 	// ErrSecretNotFound indicates the requested secret does not exist.
 	ErrSecretNotFound = errors.New("secret not found")
 )
+
+// SecretRefSafeError wraps a credential failure with a redacted error message.
+// Unwrap intentionally returns nil so callers cannot inspect underlying errors
+// that may contain Vault paths or secret material, while Is preserves sentinel
+// error matching (such as ErrSecretNotFound and ErrInvalidPath).
+type SecretRefSafeError struct {
+	msg       string
+	sentinels []error
+}
+
+// Error returns the redacted error string.
+func (e *SecretRefSafeError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.msg
+}
+
+// Unwrap intentionally returns nil to block access to raw underlying errors.
+func (e *SecretRefSafeError) Unwrap() error {
+	return nil
+}
+
+// Is reports whether target matches any preserved sentinel error.
+func (e *SecretRefSafeError) Is(target error) bool {
+	if e == nil || target == nil {
+		return false
+	}
+	for _, s := range e.sentinels {
+		if s != nil && errors.Is(s, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// RedactSecretError returns a SecretRefSafeError whose message has secretRef,
+// any tenant Vault path segments (`tenants/...`), and all non-empty secretValues
+// replaced with "[REDACTED]". Unwrap() on the returned error returns nil while
+// errors.Is continues to match ErrSecretNotFound and ErrInvalidPath.
+func RedactSecretError(err error, secretRef string, secretValues ...string) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	if ref := strings.TrimSpace(secretRef); ref != "" {
+		msg = strings.ReplaceAll(msg, ref, redactedPlaceholder)
+	}
+	msg = tenantPathPattern.ReplaceAllString(msg, redactedPlaceholder)
+	for _, val := range secretValues {
+		if val != "" {
+			msg = strings.ReplaceAll(msg, val, redactedPlaceholder)
+		}
+	}
+	var sentinels []error
+	if errors.Is(err, ErrSecretNotFound) {
+		sentinels = append(sentinels, ErrSecretNotFound)
+	}
+	if errors.Is(err, ErrInvalidPath) {
+		sentinels = append(sentinels, ErrInvalidPath)
+	}
+	return &SecretRefSafeError{
+		msg:       msg,
+		sentinels: sentinels,
+	}
+}
+
+func safeNotFoundError() error {
+	return &SecretRefSafeError{
+		msg:       fmt.Sprintf("%s: %s", ErrSecretNotFound.Error(), redactedPlaceholder),
+		sentinels: []error{ErrSecretNotFound},
+	}
+}
 
 // CredentialProvider retrieves per-tenant credentials without exposing secret
 // values in logs or errors.
@@ -96,12 +174,12 @@ func (p *VaultKV2Provider) GetSecret(ctx context.Context, tenantID, secretRef st
 	secret, err := p.client.KVv2(p.mount).Get(ctx, path)
 	if err != nil {
 		if errors.Is(err, vaultapi.ErrSecretNotFound) {
-			return nil, fmt.Errorf("%w: %s", ErrSecretNotFound, path)
+			return nil, safeNotFoundError()
 		}
-		return nil, fmt.Errorf("vault kvv2 get %s: %w", path, err)
+		return nil, RedactSecretError(fmt.Errorf("vault kvv2 get %s: %w", redactedPlaceholder, err), path, secretRef)
 	}
 	if secret == nil || secret.Data == nil {
-		return nil, fmt.Errorf("%w: %s", ErrSecretNotFound, path)
+		return nil, safeNotFoundError()
 	}
 
 	out := make(map[string]string, len(secret.Data))
@@ -168,7 +246,7 @@ func (p *StaticDevProvider) GetSecret(_ context.Context, tenantID, secretRef str
 	entry, ok := p.secrets[path]
 	p.mu.RUnlock()
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrSecretNotFound, path)
+		return nil, safeNotFoundError()
 	}
 	out := make(map[string]string, len(entry))
 	for k, v := range entry {

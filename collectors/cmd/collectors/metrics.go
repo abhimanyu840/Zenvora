@@ -91,14 +91,46 @@ func (m *collectorMetrics) ServeMetrics(w http.ResponseWriter, r *http.Request) 
 }
 
 type collectorReadyStatus struct {
-	Status       string `json:"status"`
-	OwnedTargets int    `json:"owned_targets,omitempty"`
+	Status         string `json:"status"`
+	OwnedTargets   int    `json:"owned_targets,omitempty"`
+	Fenced         bool   `json:"fenced"`
+	SitebufHealthy bool   `json:"sitebuf_healthy"`
+	HAScope        string `json:"ha_scope,omitempty"`
+}
+
+// CollectorReadyState holds bounded-cardinality readiness fields for /readyz.
+// Must never contain high-cardinality or sensitive identifiers (see metrics_test.go).
+type CollectorReadyState struct {
+	Ready          bool
+	OwnedTargets   int
+	Fenced         bool
+	SitebufHealthy bool
+	HAScope        string
 }
 
 // CollectorReadyFunc reports whether collectors are ready and the number of owned targets.
 type CollectorReadyFunc func() (ready bool, ownedTargets int)
 
+// CollectorReadyStateFunc reports full bounded readiness state for /readyz.
+type CollectorReadyStateFunc func() CollectorReadyState
+
 func buildCollectorHealthMux(readyFn CollectorReadyFunc, metrics *collectorMetrics) *http.ServeMux {
+	return buildCollectorHealthMuxWithState(func() CollectorReadyState {
+		ready := true
+		owned := 0
+		if readyFn != nil {
+			ready, owned = readyFn()
+		}
+		return CollectorReadyState{
+			Ready:          ready,
+			OwnedTargets:   owned,
+			Fenced:         false,
+			SitebufHealthy: true,
+		}
+	}, metrics)
+}
+
+func buildCollectorHealthMuxWithState(stateFn CollectorReadyStateFunc, metrics *collectorMetrics) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -114,24 +146,33 @@ func buildCollectorHealthMux(readyFn CollectorReadyFunc, metrics *collectorMetri
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		ready := true
-		owned := 0
-		if readyFn != nil {
-			ready, owned = readyFn()
+		st := CollectorReadyState{
+			Ready:          true,
+			SitebufHealthy: true,
 		}
+		if stateFn != nil {
+			st = stateFn()
+		}
+		ready := st.Ready && !st.Fenced && st.SitebufHealthy
 		w.Header().Set("Content-Type", "application/json")
 		if !ready {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_ = json.NewEncoder(w).Encode(collectorReadyStatus{
-				Status:       "not_ready",
-				OwnedTargets: owned,
+				Status:         "not_ready",
+				OwnedTargets:   st.OwnedTargets,
+				Fenced:         st.Fenced,
+				SitebufHealthy: st.SitebufHealthy,
+				HAScope:        st.HAScope,
 			})
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 		_ = json.NewEncoder(w).Encode(collectorReadyStatus{
-			Status:       "ready",
-			OwnedTargets: owned,
+			Status:         "ready",
+			OwnedTargets:   st.OwnedTargets,
+			Fenced:         st.Fenced,
+			SitebufHealthy: st.SitebufHealthy,
+			HAScope:        st.HAScope,
 		})
 	})
 	if metrics == nil {

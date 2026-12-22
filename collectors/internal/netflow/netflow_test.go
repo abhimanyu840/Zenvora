@@ -316,3 +316,189 @@ func TestListenerBounds(t *testing.T) {
 		t.Fatal(fmt.Sprintf("expected at least 1 record in flowagg, got %d", l.Aggregator().Stats().RecordsIn.Load()))
 	}
 }
+
+func TestFlowAggReconciliationAndLateAndSampled(t *testing.T) {
+	baseTime := time.Unix(1700001000, 0).UTC()
+	agg := NewAggregator(AggregatorConfig{
+		MaxActiveFlows:         4,
+		FlushInterval:          time.Minute,
+		CollapseEphemeralPorts: true,
+		LateTolerance:          30 * time.Second,
+	})
+
+	// Empty stats formula checks.
+	if agg.Stats().ReductionRatio() != 0 {
+		t.Fatalf("expected ReductionRatio=0 with no input, got %f", agg.Stats().ReductionRatio())
+	}
+	if agg.Stats().BytesSaved() != 0 {
+		t.Fatalf("expected BytesSaved=0 with no input, got %d", agg.Stats().BytesSaved())
+	}
+
+	inputs := []FlowRecord{
+		// Normal repeated flow (merges into 1 key)
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "netflow_v5", SrcIP: "10.0.0.1", DstIP: "10.0.0.2", SrcPort: 1001, DstPort: 443, Protocol: 6, Packets: 10, Bytes: 1000, TCPFlags: 0x02, SamplingRate: 1, Timestamp: baseTime},
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "netflow_v5", SrcIP: "10.0.0.1", DstIP: "10.0.0.2", SrcPort: 1001, DstPort: 443, Protocol: 6, Packets: 20, Bytes: 2500, TCPFlags: 0x10, SamplingRate: 1, Timestamp: baseTime.Add(5 * time.Second)},
+		// Sampled flow (SamplingRate > 1; Packets/Bytes preserved verbatim)
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "sflow_v5", SrcIP: "10.0.0.3", DstIP: "10.0.0.4", SrcPort: 1002, DstPort: 80, Protocol: 6, Packets: 100, Bytes: 150000, TCPFlags: 0x18, SamplingRate: 100, Timestamp: baseTime.Add(10 * time.Second)},
+		// Distinct keys to push occupancy >= 80% (4/4)
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "netflow_v9", SrcIP: "10.0.0.5", DstIP: "10.0.0.6", SrcPort: 1003, DstPort: 53, Protocol: 17, Packets: 3, Bytes: 300, SamplingRate: 1, Timestamp: baseTime.Add(20 * time.Second)},
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "ipfix", SrcIP: "10.0.0.7", DstIP: "10.0.0.8", SrcPort: 1004, DstPort: 22, Protocol: 6, Packets: 5, Bytes: 500, SamplingRate: 1, Timestamp: baseTime.Add(40 * time.Second)},
+		// Ephemeral port at >=80% occupancy (collapses SrcPort 45000 -> 0) and is late (>30s behind watermark baseTime+40s)
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "netflow_v5", SrcIP: "10.0.0.9", DstIP: "10.0.0.10", SrcPort: 45000, DstPort: 443, Protocol: 6, Packets: 7, Bytes: 777, SamplingRate: 1, Timestamp: baseTime.Add(-5 * time.Second)},
+		// Overflow record (exceeds MaxActiveFlows=4)
+		{TenantID: "t1", SiteID: "s1", ExporterIP: "192.0.2.1", ProtocolVersion: "netflow_v5", SrcIP: "10.0.0.11", DstIP: "10.0.0.12", SrcPort: 1005, DstPort: 8443, Protocol: 6, Packets: 9, Bytes: 999, SamplingRate: 1, Timestamp: baseTime.Add(41 * time.Second)},
+	}
+
+	var inPackets, inBytes uint64
+	for _, r := range inputs {
+		inPackets += r.Packets
+		inBytes += r.Bytes
+		agg.Add(r)
+	}
+
+	flushed := agg.Flush()
+	var outPackets, outBytes uint64
+	foundLate := false
+	foundSampled := false
+	foundOverflow := false
+	for _, f := range flushed {
+		outPackets += f.Packets
+		outBytes += f.Bytes
+		if f.Late {
+			foundLate = true
+		}
+		if f.SamplingRate == 100 {
+			foundSampled = true
+		}
+		if f.Overflow {
+			foundOverflow = true
+		}
+	}
+
+	if inPackets != outPackets || inBytes != outBytes {
+		t.Fatalf("reconciliation mismatch: in=(%d pkts, %d bytes) out=(%d pkts, %d bytes)", inPackets, inBytes, outPackets, outBytes)
+	}
+	if !foundLate || agg.Stats().LateRecords.Load() != 1 {
+		t.Fatalf("expected 1 late record preserved, foundLate=%v stat=%d", foundLate, agg.Stats().LateRecords.Load())
+	}
+	if !foundSampled || agg.Stats().SampledRecords.Load() != 1 {
+		t.Fatalf("expected 1 sampled record, foundSampled=%v stat=%d", foundSampled, agg.Stats().SampledRecords.Load())
+	}
+	if !foundOverflow || agg.Stats().Overflowed.Load() < 1 {
+		t.Fatalf("expected overflow bucket, foundOverflow=%v stat=%d", foundOverflow, agg.Stats().Overflowed.Load())
+	}
+	if agg.Stats().RecordsOut.Load() != uint64(len(flushed)) {
+		t.Fatalf("RecordsOut mismatch: got %d want %d", agg.Stats().RecordsOut.Load(), len(flushed))
+	}
+
+	wantRatio := float64(agg.Stats().RawBytesIn.Load()) / float64(agg.Stats().AggregatedBytesOut.Load())
+	if agg.Stats().ReductionRatio() != wantRatio {
+		t.Fatalf("ReductionRatio mismatch: got %f want %f", agg.Stats().ReductionRatio(), wantRatio)
+	}
+	wantSaved := int64(agg.Stats().RawBytesIn.Load() - agg.Stats().AggregatedBytesOut.Load())
+	if wantSaved < 0 {
+		wantSaved = 0
+	}
+	if agg.Stats().BytesSaved() != wantSaved {
+		t.Fatalf("BytesSaved mismatch: got %d want %d", agg.Stats().BytesSaved(), wantSaved)
+	}
+}
+
+func TestFlowAggRawModePoliciesAndLockFreeCallback(t *testing.T) {
+	now := time.Unix(1700002000, 0).UTC()
+	makeRec := func(i int) FlowRecord {
+		return FlowRecord{
+			TenantID:        "t1",
+			SiteID:          "s1",
+			ExporterIP:      "192.0.2.1",
+			ProtocolVersion: "netflow_v5",
+			SrcIP:           fmt.Sprintf("10.0.0.%d", i%250),
+			DstIP:           "10.0.1.1",
+			SrcPort:         uint16(1000 + i),
+			DstPort:         443,
+			Protocol:        6,
+			Packets:         1,
+			Bytes:           100,
+			Timestamp:       now,
+		}
+	}
+
+	// Default RawMode is "none".
+	var defaultForwarded int
+	aggNone := NewAggregator(AggregatorConfig{
+		MaxActiveFlows: 10,
+		OnRawFlow:      func(FlowRecord) { defaultForwarded++ },
+	})
+	if aggNone.cfg.RawMode != RawModeNone {
+		t.Fatalf("expected default RawMode=none, got %q", aggNone.cfg.RawMode)
+	}
+	if aggNone.cfg.RawSampleRate != DefaultRawSampleRate {
+		t.Fatalf("expected default RawSampleRate=%d, got %d", DefaultRawSampleRate, aggNone.cfg.RawSampleRate)
+	}
+	if aggNone.cfg.MaxOverflowRawPerWindow != DefaultMaxOverflowRawPerWindow {
+		t.Fatalf("expected default MaxOverflowRawPerWindow=%d, got %d", DefaultMaxOverflowRawPerWindow, aggNone.cfg.MaxOverflowRawPerWindow)
+	}
+	if aggNone.cfg.LateTolerance != DefaultLateTolerance {
+		t.Fatalf("expected default LateTolerance=%v, got %v", DefaultLateTolerance, aggNone.cfg.LateTolerance)
+	}
+	for i := 0; i < 5; i++ {
+		aggNone.Add(makeRec(i))
+	}
+	if defaultForwarded != 0 || aggNone.Stats().RawForwarded.Load() != 0 {
+		t.Fatalf("RawModeNone forwarded %d records, want 0", defaultForwarded)
+	}
+
+	// RawModeAll + lock-free check (calling Len() acquires a.mu; would deadlock if held).
+	var allForwarded int
+	var aggAll *Aggregator
+	aggAll = NewAggregator(AggregatorConfig{
+		MaxActiveFlows: 10,
+		RawMode:        RawModeAll,
+		OnRawFlow: func(FlowRecord) {
+			_ = aggAll.Len()
+			allForwarded++
+		},
+	})
+	for i := 0; i < 7; i++ {
+		aggAll.Add(makeRec(i))
+	}
+	if allForwarded != 7 || aggAll.Stats().RawForwarded.Load() != 7 {
+		t.Fatalf("RawModeAll forwarded %d records, want 7", allForwarded)
+	}
+
+	// RawModeSampled with default rate 100.
+	var sampledForwarded int
+	aggSampled := NewAggregator(AggregatorConfig{
+		MaxActiveFlows: 500,
+		RawMode:        RawModeSampled,
+		OnRawFlow:      func(FlowRecord) { sampledForwarded++ },
+	})
+	for i := 0; i < 250; i++ {
+		aggSampled.Add(makeRec(i))
+	}
+	if sampledForwarded != 3 || aggSampled.Stats().RawForwarded.Load() != 3 {
+		t.Fatalf("RawModeSampled(100) over 250 records forwarded %d, want 3", sampledForwarded)
+	}
+
+	// RawModeOnOverflow capped per window and reset on Flush.
+	var ovForwarded int
+	aggOv := NewAggregator(AggregatorConfig{
+		MaxActiveFlows:          2,
+		RawMode:                 RawModeOnOverflow,
+		MaxOverflowRawPerWindow: 3,
+		OnRawFlow:               func(FlowRecord) { ovForwarded++ },
+	})
+	for i := 0; i < 10; i++ {
+		aggOv.Add(makeRec(i))
+	}
+	if ovForwarded != 3 || aggOv.Stats().RawForwarded.Load() != 3 {
+		t.Fatalf("RawModeOnOverflow cap=3 forwarded %d, want 3", ovForwarded)
+	}
+	_ = aggOv.Flush()
+	for i := 0; i < 10; i++ {
+		aggOv.Add(makeRec(i + 20))
+	}
+	if ovForwarded != 6 || aggOv.Stats().RawForwarded.Load() != 6 {
+		t.Fatalf("RawModeOnOverflow after flush forwarded %d total, want 6", ovForwarded)
+	}
+}

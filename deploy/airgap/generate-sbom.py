@@ -149,6 +149,8 @@ def build_sbom(repo_root: Path) -> dict[str, Any]:
     components.extend(parse_requirements_txt(repo_root / "api" / "requirements.txt"))
     components.extend(parse_package_lock(repo_root / "ui" / "package-lock.json"))
     components.extend(parse_go_mod(repo_root / "gateway" / "go.mod"))
+    components.extend(parse_go_mod(repo_root / "collectors" / "go.mod"))
+    components.extend(parse_go_mod(repo_root / "mapper" / "go.mod"))
 
     return {
         "bomFormat": "CycloneDX",

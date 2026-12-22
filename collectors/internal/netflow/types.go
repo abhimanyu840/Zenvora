@@ -45,14 +45,32 @@ type FlowKey struct {
 	DstAS      uint32
 }
 
+// RawFlowMode controls whether and how raw FlowRecords are forwarded alongside
+// aggregated window summaries.
+type RawFlowMode string
+
+const (
+	// RawModeNone disables raw record forwarding (default per D-55-09).
+	RawModeNone RawFlowMode = "none"
+	// RawModeSampled forwards 1 in RawSampleRate raw records.
+	RawModeSampled RawFlowMode = "sampled"
+	// RawModeAll forwards every raw record.
+	RawModeAll RawFlowMode = "all"
+	// RawModeOnOverflow forwards raw records that hit the __overflow__ bucket
+	// up to MaxOverflowRawPerWindow per aggregation window.
+	RawModeOnOverflow RawFlowMode = "on_overflow"
+)
+
 // AggregatedFlow represents a windowed aggregation of one or more FlowRecords.
 type AggregatedFlow struct {
-	Key       FlowKey
-	Packets   uint64
-	Bytes     uint64
-	FlowCount uint64
-	TCPFlags  uint8
-	FirstSeen time.Time
-	LastSeen  time.Time
-	Overflow  bool
+	Key          FlowKey
+	Packets      uint64
+	Bytes        uint64
+	FlowCount    uint64
+	TCPFlags     uint8
+	SamplingRate uint32
+	FirstSeen    time.Time
+	LastSeen     time.Time
+	Overflow     bool
+	Late         bool
 }

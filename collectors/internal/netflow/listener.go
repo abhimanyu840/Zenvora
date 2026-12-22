@@ -38,17 +38,22 @@ const (
 
 // Config configures a bounded passive NetFlow/IPFIX/sFlow UDP listener.
 type Config struct {
-	Addr           string
-	TenantID       string
-	SiteID         string
-	MaxPacketBytes int
-	PerSourceRPS   float64
-	PerSourceBurst int
-	QueueDepth     int
-	MaxTemplates   int
-	TemplateTTL    time.Duration
-	Aggregator     AggregatorConfig
-	OnFlush        func([]AggregatedFlow)
+	Addr                    string
+	TenantID                string
+	SiteID                  string
+	MaxPacketBytes          int
+	PerSourceRPS            float64
+	PerSourceBurst          int
+	QueueDepth              int
+	MaxTemplates            int
+	TemplateTTL             time.Duration
+	Aggregator              AggregatorConfig
+	RawMode                 RawFlowMode
+	RawSampleRate           uint64
+	MaxOverflowRawPerWindow uint64
+	LateTolerance           time.Duration
+	OnRawFlow               func(FlowRecord)
+	OnFlush                 func([]AggregatedFlow)
 }
 
 // Stats holds atomic self-observability counters for the flow listener.
@@ -106,11 +111,28 @@ func NewListener(cfg Config) (*Listener, error) {
 		cfg.QueueDepth = DefaultQueueDepth
 	}
 
+	aggCfg := cfg.Aggregator
+	if aggCfg.RawMode == "" && cfg.RawMode != "" {
+		aggCfg.RawMode = cfg.RawMode
+	}
+	if aggCfg.RawSampleRate == 0 && cfg.RawSampleRate > 0 {
+		aggCfg.RawSampleRate = cfg.RawSampleRate
+	}
+	if aggCfg.MaxOverflowRawPerWindow == 0 && cfg.MaxOverflowRawPerWindow > 0 {
+		aggCfg.MaxOverflowRawPerWindow = cfg.MaxOverflowRawPerWindow
+	}
+	if aggCfg.LateTolerance <= 0 && cfg.LateTolerance > 0 {
+		aggCfg.LateTolerance = cfg.LateTolerance
+	}
+	if aggCfg.OnRawFlow == nil && cfg.OnRawFlow != nil {
+		aggCfg.OnRawFlow = cfg.OnRawFlow
+	}
+
 	return &Listener{
 		cfg:     cfg,
 		limiter: ratelimit.NewTargetLimiter(cfg.PerSourceRPS, cfg.PerSourceBurst, 100*time.Millisecond, 5*time.Second),
 		cache:   NewTemplateCache(cfg.MaxTemplates, cfg.TemplateTTL),
-		agg:     NewAggregator(cfg.Aggregator),
+		agg:     NewAggregator(aggCfg),
 		queue:   make(chan packetItem, cfg.QueueDepth),
 	}, nil
 }

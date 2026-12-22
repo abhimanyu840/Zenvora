@@ -52,3 +52,27 @@ Audit findings verified on disk:
 - **Positive:** Reusing `sitebuf`, `storagepacks`, `restapi`, `vault`, and `mapper` lets Phase 50–51 focus on `GetBulk`, listeners, flow parsing, consistent-hash ring, and auto-discovery rather than rewriting transport plumbing.
 - **Trade-off:** Site Collector requires elevated/capabilities binding (or non-privileged port remapping via DaemonSet/Service) for UDP `:162` and `:514`.
 - **Trade-off:** Consistent-hash HA ring upgrade remains deferred to Phase 50 runtime implementation; single-replica-per-site deployments continue to use `shard/ring.go:17` safely until then.
+
+## ADR-004 Extension (Phase 55 / 49-18): Lease-Backed Ownership & Monotonic Epoch Fencing
+
+- **Date:** 2026-12-22
+- **Requirements:** `P55-06`, `49-18`, `D-55-04`, `D-55-08`
+- **Decision (`B-6 / Q-55-03`):** Option `a` — eager pre-fence flush on `GracefulRelease`; drop in-flight window and increment `StaleEpochDropped` when already fenced (`IsFenced() == true`) or when epoch validation fails. Do not spool old-epoch records locally.
+
+### Why Consistent Hashing Alone Is Not HA
+
+`ConsistentHashRing` (`collectors/internal/shard/consistent.go`) minimizes target movement during scale-out/scale-in, but it does **not** prevent split-brain polling or stale stateful-window flushes (`flowagg`, `snmptrap`) when two collector replicas temporarily disagree on membership or when a partitioned collector can still reach devices and central gateway.
+
+### Lease & Fencing Contract (`collectors/internal/shard/lease.go`)
+
+1. **Lease-backed ownership (`LeaseStore`):** Every shard/target group lease carries `(Key, OwnerID, Epoch, AcquiredAt, ExpiresAt)`. `Acquire` grants ownership only when absent or expired (`ExpiresAt <= now`), returning `ErrLeaseHeld` if another live owner holds it.
+2. **Monotonic fencing tokens (`Epoch uint64`):** `Epoch` strictly increases per key and never regresses across `Release` or expiry. `Renew`, `Release`, `ValidateFencingEpoch`, and `FencingGuard` reject mismatched owners or older epochs with `ErrStaleEpoch`.
+3. **Graceful rebalance vs. abrupt takeover:**
+   - **Graceful rebalance:** `GracefulRelease(ctx, onDrain)` drains stateful `flowagg`/`snmptrap` windows while still holding the lease, then releases it so the next peer acquires `Epoch + 1` with zero overlap.
+   - **Abrupt takeover:** After a crashed/frozen owner misses renewal past `LeaseTTL`, a healthy peer acquires `Epoch + 1`. Any delayed flush or renewal from the old owner is rejected with `ErrStaleEpoch`.
+4. **Fail-closed partition self-fencing (`TTL - TTL/3`):** `LeaseManager` enforces a safety deadline at `ExpiresAt - LeaseTTL/3`. If a renewal fails or the clock reaches the safety margin, the node immediately drops local ownership, sets `IsFenced() == true`, and invokes `OnFenced`.
+5. **Mid-flush stale-epoch disposition (`B-6 / Q-55-03` Option `a`):** Once fenced or failing `ValidateFencingEpoch`, `FlushWithFencing` and `GracefulRelease` drop the in-flight window without flushing and increment `StaleEpochDropped()` for metrics and `/readyz` audit visibility.
+
+### Scope Boundary (`local_only` — `D-55-08`)
+
+Phase 55 ships **`InMemoryLeaseStore` ONLY** (`local_only`) with **zero new external dependencies** in `collectors/go.mod` (`D-55-01`). It deterministically verifies single-process ownership, monotonic epoch fencing, graceful rebalance, abrupt takeover, and self-fencing contracts offline. Multi-node split-brain HA requires a real distributed `LeaseStore` adapter (e.g., Valkey/Postgres) and `[HUMAN REVIEW]` security sign-off during real-server validation (`docs/validation/real-server-validation-register.md`).
