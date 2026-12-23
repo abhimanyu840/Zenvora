@@ -2,18 +2,20 @@
 gsd_state_version: "1.0"
 milestone: "v2.3 / v3.0 (parallel)"
 milestone_name: "Validation, Hardening & Gap Closure (v2.3) + Canonical Architecture & TCO (v3.0)"
-current_phase: "19a (v2.3) / 54 (v3.0)"
-current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 54 (Stabilization Closeout ZV-FIX-01..07)"
-status: stabilization_closeout_complete
-stopped_at: "Stabilization closeout complete (Plans 54-06 & 54-07) on main (HEAD 8e18c2c + uncommitted working tree); awaiting human approval of 4-commit split before Phase 55; all [HUMAN REVIEW] and real-server gates remain DEFERRED_TO_REAL_SERVER_VALIDATION"
-last_updated: "2026-12-22T00:32:00Z"
-last_activity: 2026-12-22
-last_activity_desc: "Plan 54-06 (Q1 Lite /v1/flows removal, mountFlowsHandler, full api/tests 301 passed + ruff + Go + UI lint all exit 0) & Plan 54-07 closeout reconciliation"
-state_head: 8e18c2c97f077fbd9e2dc863d2d236a313df25ae
+current_phase: "19a (v2.3) / 57 (v3.0)"
+current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 57 (TCO Benchmarks & Release Gate — Stage 1 partial, UAT 6/6 pass)"
+status: phase_57_uat_complete_open_local_failures
+stopped_at: "Phase 55 (576ba11) & Phase 56 (e4cd2d8) committed on main; Phase 57 executed uncommitted on e4cd2d8 (Stage 1: LOCAL_PARTIAL_WITH_OPEN_FAILURES [S1/S6/S8]; Stage 2: NOT_READY; UAT 6/6 pass); EGM drift report + post-execution sync complete"
+last_updated: "2026-12-24T04:05:00Z"
+last_activity: 2026-12-24
+last_activity_desc: "Phase 57 executed (57-01..57-05), UAT 6/6 passed (57-UAT.md), EGM Round 1 + drift report reconciled (docs/designs/2026-12-24_DRIFT_REPORT.md)"
+state_head: e4cd2d8d530a033e4e6669fdec74803b56b761e0
 progress:
   v2_3_phase_19a: "7/7 plans executed, status: human_needed"
-  v3_0_phase_54: "7/7 plans executed (54-01..54-07), stabilization_closeout_complete (awaiting commit approval; 54-VERIFICATION.md human_needed)"
-  phases_55_57: "unexecuted"
+  v3_0_phase_54: "7/7 plans executed (54-01..54-07), committed (6178eef, f24793a, 4cbd153, 25d03bd)"
+  v3_0_phase_55: "committed (576ba11); human/real-server reviews deferred"
+  v3_0_phase_56: "committed (e4cd2d8); human/real-server reviews deferred"
+  v3_0_phase_57: "5/5 plans executed uncommitted on e4cd2d8; UAT 6/6 pass (verified_with_deferred_reviews); Stage 1 LOCAL_PARTIAL_WITH_OPEN_FAILURES (S1, S6, S8)"
 ---
 
 # Project State
@@ -29,12 +31,13 @@ See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 ## Current Position
 
-- **Baseline `HEAD`:** `8e18c2c` (`8e18c2c97f077fbd9e2dc863d2d236a313df25ae`) on `main` (zero closeout commits executed per `D-54-04`).
+- **Baseline `HEAD`:** `e4cd2d8` (`e4cd2d8d530a033e4e6669fdec74803b56b761e0`) on `main`.
 - **`v2.3` Track — Phase 19a (Scale & Gateway Design):** `7 of 7` plans executed (`19a-01..07`; `23/23` must-haves verified); `Status: human_needed` (see `19a-VERIFICATION.md`).
-- **`v3.0` Track — Phase 54 (Handoff Envelope, Lite Spool & Vertical Slice):** `7 of 7` plans executed (`54-01..54-05` + closeout `54-06` & `54-07`); `Status: stabilization_closeout_complete` (all Plan `54-06` automated suites exited `0`; `54-VERIFICATION.md` remains `human_needed`; Q1 / `D-54-02` supersedes the Lite `FlowsWriter` clause of `P54-03`).
-- **Queued Architecture Track:** Phases `55`, `56`, `57` remain unexecuted on disk.
-- **Dirty-Tree Single Source of Truth:** See `docs/validation/stabilization-closeout-report.md`.
-- **Last activity:** 2026-12-22 — Executed Plans `54-06` and `54-07` (Q1 Lite `/v1/flows` removal + `mountFlowsHandler`, full verification battery exit `0`, doc reconciliation, 7-report verification refresh, and closeout report).
+- **`v3.0` Track — Phase 54 (Stabilization Closeout):** Committed (`6178eef`, `f24793a`, `4cbd153`, `25d03bd`).
+- **`v3.0` Track — Phase 55 (Site Collector & WAN Edge):** Committed (`576ba11`); human/real-server reviews deferred.
+- **`v3.0` Track — Phase 56 (Storage Reliability):** Committed (`e4cd2d8`); human/real-server reviews deferred.
+- **`v3.0` Track — Phase 57 (TCO Benchmarks, E2E & Release Gate):** `5/5` plans executed uncommitted on `e4cd2d8`; `57-UAT.md` `6/6` passed (`verified_with_deferred_reviews`); Stage 1 `LOCAL_PARTIAL_WITH_OPEN_FAILURES` (`S1`, `S6`, `S8`); Stage 2 `NOT_READY` / `DEFERRED_TO_REAL_SERVER_VALIDATION`.
+- **Last activity:** 2026-12-24 — Executed Phase 57 (`57-01..57-05`), completed UAT (`57-UAT.md`), and reconciled EGM drift (`docs/designs/2026-12-24_DRIFT_REPORT.md`).
 
 ## Performance Metrics
 

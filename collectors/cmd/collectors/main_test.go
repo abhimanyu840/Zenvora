@@ -230,7 +230,7 @@ func TestFlowBatchToEnvelopeSitebufRoundTrip(t *testing.T) {
 	}
 
 	// Small maxChunkBytes (fits 1 record, overflows on 2nd) forces chunking across multiple Envelope.Events messages.
-	envs, err := flowBatchToEnvelope("t-1", "s-1", flows, 700)
+	envs, err := netflow.FlowBatchToEnvelope("t-1", "s-1", flows, 700)
 	if err != nil {
 		t.Fatalf("flowBatchToEnvelope failed: %v", err)
 	}
@@ -322,5 +322,80 @@ func TestValidateCollectorStartupCompatibility(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "contract version mismatch") {
 		t.Fatalf("mismatched contract version should fail fast, got: %v", err)
+	}
+}
+
+func TestLoadConfigTuningAndQuotaFields(t *testing.T) {
+	// Zero-value defaults when omitted (no breaking change for existing configs).
+	defCfg, err := loadConfig(nil, func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("default loadConfig failed: %v", err)
+	}
+	if defCfg.MaxTenantBytes != 0 || defCfg.MaxSourceBytes != 0 ||
+		defCfg.ControlReserveRatio != 0 || defCfg.HighWaterRatio != 0 || defCfg.LowWaterRatio != 0 {
+		t.Fatalf("expected zero-value sitebuf quota defaults, got %+v", defCfg)
+	}
+	if defCfg.SNMPTrapTransportDupWindow != "" || defCfg.SNMPTrapDedupFlushInterval != "" || defCfg.SNMPTrapMaxDedupEntries != 0 {
+		t.Fatalf("expected zero-value snmptrap tuning defaults, got %+v", defCfg)
+	}
+	if defCfg.FlowRawSampleRate != 0 || defCfg.FlowMaxOverflowRawPerWindow != 0 || defCfg.FlowLateTolerance != "" {
+		t.Fatalf("expected zero-value netflow tuning defaults, got %+v", defCfg)
+	}
+
+	// JSON file parsing + env override precedence.
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "tuning.json")
+	fileJSON := `{
+		"sitebuf_max_tenant_bytes": 16777216,
+		"sitebuf_max_source_bytes": 4194304,
+		"sitebuf_control_reserve_ratio": 0.15,
+		"sitebuf_high_water_ratio": 0.85,
+		"sitebuf_low_water_ratio": 0.60,
+		"snmp_trap_transport_dup_window": "3s",
+		"snmp_trap_dedup_flush_interval": "7s",
+		"snmp_trap_max_dedup_entries": 2048,
+		"flow_raw_sample_rate": 50,
+		"flow_max_overflow_raw_per_window": 250,
+		"flow_late_tolerance": "45s"
+	}`
+	if err := os.WriteFile(cfgPath, []byte(fileJSON), 0o600); err != nil {
+		t.Fatalf("write tuning config: %v", err)
+	}
+
+	cfg, err := loadConfig([]string{"--config", cfgPath}, func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("loadConfig from JSON failed: %v", err)
+	}
+	if cfg.MaxTenantBytes != 16777216 || cfg.MaxSourceBytes != 4194304 ||
+		cfg.ControlReserveRatio != 0.15 || cfg.HighWaterRatio != 0.85 || cfg.LowWaterRatio != 0.60 {
+		t.Fatalf("unexpected sitebuf quota fields: %+v", cfg)
+	}
+	if cfg.SNMPTrapTransportDupWindow != "3s" || cfg.SNMPTrapDedupFlushInterval != "7s" || cfg.SNMPTrapMaxDedupEntries != 2048 {
+		t.Fatalf("unexpected snmptrap tuning fields: %+v", cfg)
+	}
+	if cfg.FlowRawSampleRate != 50 || cfg.FlowMaxOverflowRawPerWindow != 250 || cfg.FlowLateTolerance != "45s" {
+		t.Fatalf("unexpected netflow tuning fields: %+v", cfg)
+	}
+
+	envMap := map[string]string{
+		"SITEBUF_MAX_TENANT_BYTES":         "8388608",
+		"SITEBUF_CONTROL_RESERVE_RATIO":    "0.2",
+		"SNMP_TRAP_MAX_DEDUP_ENTRIES":      "4096",
+		"FLOW_RAW_SAMPLE_RATE":             "25",
+		"FLOW_MAX_OVERFLOW_RAW_PER_WINDOW": "500",
+		"FLOW_LATE_TOLERANCE":              "20s",
+	}
+	envCfg, err := loadConfig([]string{"--config", cfgPath}, func(k string) string { return envMap[k] })
+	if err != nil {
+		t.Fatalf("loadConfig with env overrides failed: %v", err)
+	}
+	if envCfg.MaxTenantBytes != 8388608 || envCfg.ControlReserveRatio != 0.2 || envCfg.MaxSourceBytes != 4194304 {
+		t.Fatalf("env override mismatch for sitebuf fields: %+v", envCfg)
+	}
+	if envCfg.SNMPTrapMaxDedupEntries != 4096 || envCfg.SNMPTrapTransportDupWindow != "3s" {
+		t.Fatalf("env override mismatch for snmptrap fields: %+v", envCfg)
+	}
+	if envCfg.FlowRawSampleRate != 25 || envCfg.FlowMaxOverflowRawPerWindow != 500 || envCfg.FlowLateTolerance != "20s" {
+		t.Fatalf("env override mismatch for netflow fields: %+v", envCfg)
 	}
 }

@@ -26,7 +26,7 @@ Zenvora is a lightweight, hybrid, self-hosted enterprise observability and corre
 | Linters (Linux/CI) | `make lint` | `cargo fmt/clippy`, `go vet`, `ruff`, `npm run lint` |
 | Security audits (CI) | `make audit` | `cargo audit`, `govulncheck`, `pip-audit`, `npm audit` |
 | Rust footprint check | `powershell -ExecutionPolicy Bypass -File scripts\check-agent-footprint.ps1` | Release binary `<= 7 MB`, idle RSS `<= 10 MB` |
-| Local dev stack | `podman compose -f deploy/compose/compose.yml up -d` | Kafka KRaft, ClickHouse, Postgres+pgvector, Valkey, SeaweedFS |
+| Local dev stack | `podman compose -f deploy/compose/compose.yml --profile standard up -d` | Full stack (Kafka KRaft, ClickHouse, Postgres+pgvector, Valkey, SeaweedFS); `--profile lite` excludes Kafka and SeaweedFS |
 
 ## Conventions & Hard Rules
 

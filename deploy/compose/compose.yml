@@ -82,6 +82,8 @@ services:
 
   seaweedfs:
     image: docker.io/chrislusf/seaweedfs:4.56
+    profiles:
+      - standard
     command: ["server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data"]
     ports:
       - "8333:8333"

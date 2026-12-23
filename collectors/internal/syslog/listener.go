@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -64,6 +65,7 @@ type Stats struct {
 	DroppedRateLimit atomic.Uint64
 	DroppedMaxConns  atomic.Uint64
 	DroppedQueue     atomic.Uint64
+	EnqueueErrors    atomic.Uint64
 	Enqueued         atomic.Uint64
 }
 
@@ -462,7 +464,10 @@ func (l *Listener) processLog(item logItem) {
 				SourceID: item.srcIP,
 				Priority: sitebuf.PriorityBulk,
 			}
-			if err := l.cfg.Buffer.EnqueueWithMeta(meta, raw); err == nil {
+			if err := l.cfg.Buffer.EnqueueWithMeta(meta, raw); err != nil {
+				l.stats.EnqueueErrors.Add(1)
+				log.Printf("syslog: sitebuf enqueue error from %s: %v", item.srcIP, err)
+			} else {
 				l.stats.Enqueued.Add(1)
 			}
 		}

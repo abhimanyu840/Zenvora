@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -223,16 +224,51 @@ type WriterMetricsSnapshot struct {
 	LastBatchTimestampS float64 `json:"last_batch_timestamp_seconds"`
 }
 
+// BenchContainer captures a single container snapshot from collect-bench-env.ps1.
+type BenchContainer struct {
+	Name       string  `json:"name"`
+	Status     string  `json:"status"`
+	Health     string  `json:"health"`
+	MemLimitMB float64 `json:"mem_limit_mb"`
+	MemUsageMB float64 `json:"mem_usage_mb"`
+	CPUPct     float64 `json:"cpu_pct"`
+}
+
+// BenchEnv embeds pre-flight environment metadata from scripts/collect-bench-env.ps1.
+type BenchEnv struct {
+	Environment        string           `json:"environment"`
+	TimestampUTC       string           `json:"timestamp_utc"`
+	GitHead            string           `json:"git_head"`
+	CPULogicalCores    int              `json:"cpu_logical_cores"`
+	HostRAMTotalMB     float64          `json:"host_ram_total_mb"`
+	HostRAMFreeMB      float64          `json:"host_ram_free_mb"`
+	WSLConfigPresent   bool             `json:"wslconfig_present"`
+	WSL2MemLimitMB     float64          `json:"wsl2_mem_limit_mb"`
+	WSL2MemLimitSource string           `json:"wsl2_mem_limit_source,omitempty"`
+	ComposeFiles       []string         `json:"compose_files,omitempty"`
+	ComposeProfile     string           `json:"compose_profile,omitempty"`
+	TotalMemLimitMB    float64          `json:"total_mem_limit_mb,omitempty"`
+	WSL2RAMHeadroomOK  bool             `json:"wsl2_ram_headroom_ok"`
+	Containers         []BenchContainer `json:"containers,omitempty"`
+	Warnings           []string         `json:"warnings,omitempty"`
+}
+
 // StageSnapshot captures one point-in-time scrape across gateway, writer, and ClickHouse.
 type StageSnapshot struct {
-	Timestamp             time.Time              `json:"timestamp"`
+	Timestamp             time.Time               `json:"timestamp"`
+	Phase                 string                  `json:"phase,omitempty"` // "probe" | "warmup" | "hold" | "post_drain"
+	StepFraction          float64                 `json:"step_fraction,omitempty"`
+	BaselineRSSMB         float64                 `json:"baseline_rss_mb,omitempty"`
+	PostDrainRSSMB        float64                 `json:"post_drain_rss_mb,omitempty"`
+	PostDrainQueueDepth   float64                 `json:"post_drain_queue_depth,omitempty"`
+	DrainDurationMs       float64                 `json:"drain_duration_ms,omitempty"`
 	Gateway               *GatewayMetricsSnapshot `json:"gateway,omitempty"`
-	GatewayScrapeError    string                 `json:"gateway_scrape_error,omitempty"`
-	Writer                *WriterMetricsSnapshot `json:"writer,omitempty"`
-	WriterScrapeError     string                 `json:"writer_scrape_error,omitempty"`
-	ClickHouseActiveParts uint64                 `json:"clickhouse_active_parts,omitempty"`
-	ClickHouseIngestLagMs float64                `json:"clickhouse_ingest_lag_ms,omitempty"`
-	ClickHouseError       string                 `json:"clickhouse_error,omitempty"`
+	GatewayScrapeError    string                  `json:"gateway_scrape_error,omitempty"`
+	Writer                *WriterMetricsSnapshot  `json:"writer,omitempty"`
+	WriterScrapeError     string                  `json:"writer_scrape_error,omitempty"`
+	ClickHouseActiveParts uint64                  `json:"clickhouse_active_parts,omitempty"`
+	ClickHouseIngestLagMs float64                 `json:"clickhouse_ingest_lag_ms,omitempty"`
+	ClickHouseError       string                  `json:"clickhouse_error,omitempty"`
 }
 
 // PromQLRunResult summarizes concurrent PromQL query runner latencies and error count.
@@ -250,35 +286,171 @@ type PromQLRunResult struct {
 
 // ScaleReport is the secret-free structured JSON output written to --report-path.
 type ScaleReport struct {
-	Mode                     string           `json:"mode"`
-	StartedAt                time.Time        `json:"started_at"`
-	FinishedAt               time.Time        `json:"finished_at"`
-	DurationSeconds          float64          `json:"duration_seconds"`
-	Hosts                    int              `json:"hosts"`
-	TenantsCount             int              `json:"tenants_count"`
-	Workers                  int              `json:"workers"`
-	SamplesPerBatch          int              `json:"samples_per_batch"`
-	TargetRPS                float64          `json:"target_rps,omitempty"`
-	SeriesTarget             int              `json:"series_target,omitempty"`
-	ChurnInterval            string           `json:"churn_interval,omitempty"`
-	SeenSeriesThrashWarning  bool             `json:"seen_series_thrash_warning,omitempty"`
-	SeenSeriesThrashNote     string           `json:"seen_series_thrash_note,omitempty"`
-	AttemptedSamples         uint64           `json:"attempted_samples,omitempty"`
-	AcceptedSamples          uint64           `json:"accepted_samples"`
-	DroppedSamples           uint64           `json:"dropped_samples,omitempty"`
-	SustainedRPS             float64          `json:"sustained_rps"`
-	DropRate                 float64          `json:"drop_rate,omitempty"`
-	IngestP50Ms              float64          `json:"ingest_p50_ms,omitempty"`
-	IngestP95Ms              float64          `json:"ingest_p95_ms,omitempty"`
-	IngestP99Ms              float64          `json:"ingest_p99_ms,omitempty"`
-	ClickHouseVerified       bool             `json:"clickhouse_verified"`
-	ClickHouseDelta          uint64           `json:"clickhouse_delta,omitempty"`
-	ClickHouseActiveParts    uint64           `json:"clickhouse_active_parts,omitempty"`
-	ClickHouseIngestLagMs    float64          `json:"clickhouse_ingest_lag_ms,omitempty"`
-	PromQL                   *PromQLRunResult `json:"promql,omitempty"`
-	Stages                   []StageSnapshot  `json:"stages,omitempty"`
-	Result                   string           `json:"result"`
-	Error                    string           `json:"error,omitempty"`
+	Mode                    string           `json:"mode"`
+	EvidenceLabel           string           `json:"evidence_label"`
+	Outcome                 string           `json:"outcome"` // "PASS" | "FAIL_ZENVORA" | "INCONCLUSIVE_HOST_LIMIT"
+	StepFraction            float64          `json:"step_fraction,omitempty"`
+	Environment             *BenchEnv        `json:"environment,omitempty"`
+	CPUMsPer1kSamples       float64          `json:"cpu_ms_per_1k_samples,omitempty"`
+	RSSMBPer10kSeries       float64          `json:"rss_mb_per_10k_series,omitempty"`
+	StartedAt               time.Time        `json:"started_at"`
+	FinishedAt              time.Time        `json:"finished_at"`
+	DurationSeconds         float64          `json:"duration_seconds"`
+	Hosts                   int              `json:"hosts"`
+	TenantsCount            int              `json:"tenants_count"`
+	Workers                 int              `json:"workers"`
+	SamplesPerBatch         int              `json:"samples_per_batch"`
+	TargetRPS               float64          `json:"target_rps,omitempty"`
+	SeriesTarget            int              `json:"series_target,omitempty"`
+	ChurnInterval           string           `json:"churn_interval,omitempty"`
+	SeenSeriesThrashWarning bool             `json:"seen_series_thrash_warning,omitempty"`
+	SeenSeriesThrashNote    string           `json:"seen_series_thrash_note,omitempty"`
+	AttemptedSamples        uint64           `json:"attempted_samples,omitempty"`
+	AcceptedSamples         uint64           `json:"accepted_samples"`
+	DroppedSamples          uint64           `json:"dropped_samples,omitempty"`
+	SustainedRPS            float64          `json:"sustained_rps"`
+	DropRate                float64          `json:"drop_rate,omitempty"`
+	IngestP50Ms             float64          `json:"ingest_p50_ms,omitempty"`
+	IngestP95Ms             float64          `json:"ingest_p95_ms,omitempty"`
+	IngestP99Ms             float64          `json:"ingest_p99_ms,omitempty"`
+	ClickHouseVerified      bool             `json:"clickhouse_verified"`
+	ClickHouseDelta         uint64           `json:"clickhouse_delta,omitempty"`
+	ClickHouseActiveParts   uint64           `json:"clickhouse_active_parts,omitempty"`
+	ClickHouseIngestLagMs   float64          `json:"clickhouse_ingest_lag_ms,omitempty"`
+	PromQL                  *PromQLRunResult `json:"promql,omitempty"`
+	Stages                  []StageSnapshot  `json:"stages,omitempty"`
+	Result                  string           `json:"result"`
+	Error                   string           `json:"error,omitempty"`
+}
+
+const (
+	OutcomePass                  = "PASS"
+	OutcomeFailZenvora           = "FAIL_ZENVORA"
+	OutcomeInconclusiveHostLimit = "INCONCLUSIVE_HOST_LIMIT"
+	defaultEvidenceLabelLoad     = "LOAD_TESTED"
+)
+
+// ComputeCPUMsPer1kSamples calculates CPU milliseconds per 1,000 accepted samples.
+func ComputeCPUMsPer1kSamples(deltaCPUSeconds float64, acceptedSamples uint64) float64 {
+	if deltaCPUSeconds <= 0 || acceptedSamples == 0 {
+		return 0
+	}
+	return (deltaCPUSeconds * 1000.0) / (float64(acceptedSamples) / 1000.0)
+}
+
+// ComputeRSSMBPer10kSeries calculates steady-state RSS MiB per 10,000 active series.
+func ComputeRSSMBPer10kSeries(steadyRSSBytes uint64, activeSeries int) float64 {
+	if steadyRSSBytes == 0 || activeSeries <= 0 {
+		return 0
+	}
+	return (float64(steadyRSSBytes) / 1048576.0) / (float64(activeSeries) / 10000.0)
+}
+
+// DetectPostDrainLeak checks post_drain stage snapshots across 25% -> 50% step fractions
+// for monotonic growth exceeding 5% in either post_drain_rss_mb or post_drain_queue_depth.
+func DetectPostDrainLeak(stages []StageSnapshot) (bool, string) {
+	var s25, s50 *StageSnapshot
+	for i := range stages {
+		st := &stages[i]
+		if st.Phase != "post_drain" {
+			continue
+		}
+		if math.Abs(st.StepFraction-0.25) < 0.01 {
+			s25 = st
+		} else if math.Abs(st.StepFraction-0.50) < 0.01 {
+			s50 = st
+		}
+	}
+	if s25 == nil || s50 == nil {
+		return false, ""
+	}
+	if s25.PostDrainRSSMB > 0 {
+		rssGrowth := (s50.PostDrainRSSMB - s25.PostDrainRSSMB) / s25.PostDrainRSSMB
+		if rssGrowth > 0.05 {
+			return true, fmt.Sprintf("post_drain_rss_mb grew %.2f%% across 25%%->50%% (%.2f -> %.2f MiB)",
+				rssGrowth*100.0, s25.PostDrainRSSMB, s50.PostDrainRSSMB)
+		}
+	}
+	if s25.PostDrainQueueDepth > 0 {
+		qGrowth := (s50.PostDrainQueueDepth - s25.PostDrainQueueDepth) / s25.PostDrainQueueDepth
+		if qGrowth > 0.05 {
+			return true, fmt.Sprintf("post_drain_queue_depth grew %.2f%% across 25%%->50%% (%.2f -> %.2f)",
+				qGrowth*100.0, s25.PostDrainQueueDepth, s50.PostDrainQueueDepth)
+		}
+	} else if s50.PostDrainQueueDepth > 0 {
+		return true, fmt.Sprintf("post_drain_queue_depth grew from 0 to %.2f across 25%%->50%%", s50.PostDrainQueueDepth)
+	}
+	return false, ""
+}
+
+// ClassifyOutcome implements the Phase 57 3-outcome benchmark matrix.
+func ClassifyOutcome(stages []StageSnapshot, correctnessErr error, hostSaturatedAtFull bool) (string, string) {
+	if correctnessErr != nil {
+		return OutcomeFailZenvora, correctnessErr.Error()
+	}
+	if leaked, reason := DetectPostDrainLeak(stages); leaked {
+		return OutcomeFailZenvora, reason
+	}
+	if hostSaturatedAtFull {
+		return OutcomeInconclusiveHostLimit, "clean 25%/50% post-drain checks followed by host/container saturation at 100%"
+	}
+	return OutcomePass, ""
+}
+
+const (
+	maxBenchEnvFileBytes = 4 << 20 // 4 MiB
+	maxCAPEMFileBytes    = 1 << 20 // 1 MiB
+)
+
+func readFileBounded(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("file %q exceeds limit of %d bytes", path, maxBytes)
+	}
+	return data, nil
+}
+
+func loadBenchEnv(path string) (*BenchEnv, error) {
+	if strings.TrimSpace(path) == "" {
+		return nil, nil
+	}
+	data, err := readFileBounded(path, maxBenchEnvFileBytes)
+	if err != nil {
+		return nil, fmt.Errorf("read env json %q: %w", path, err)
+	}
+	// Strip UTF-8 BOM emitted by Windows PowerShell 5.1 Set-Content -Encoding UTF8.
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	var env BenchEnv
+	if err := json.Unmarshal(data, &env); err != nil {
+		return nil, fmt.Errorf("parse env json %q: %w", path, err)
+	}
+	return &env, nil
+}
+
+func writeBenchmarkReport(path string, report BenchmarkReport) error {
+	if strings.TrimSpace(path) == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create ch-bench report dir: %w", err)
+	}
+	data, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal ch-bench report: %w", err)
+	}
+	data = append(data, '\n')
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write ch-bench report %q: %w", path, err)
+	}
+	return nil
 }
 
 func parsePromLabelValue(labels, key string) string {
@@ -752,11 +924,11 @@ type caSigner struct {
 }
 
 func loadCASigner(caCertPath, caKeyPath string) (*caSigner, error) {
-	caCertPEM, err := os.ReadFile(caCertPath)
+	caCertPEM, err := readFileBounded(caCertPath, maxCAPEMFileBytes)
 	if err != nil {
 		return nil, fmt.Errorf("read CA cert %q: %w", caCertPath, err)
 	}
-	caKeyPEM, err := os.ReadFile(caKeyPath)
+	caKeyPEM, err := readFileBounded(caKeyPath, maxCAPEMFileBytes)
 	if err != nil {
 		return nil, fmt.Errorf("read CA key %q: %w", caKeyPath, err)
 	}
@@ -1185,7 +1357,51 @@ func main() {
 	apiToken := flag.String("api-token", "", "API Bearer token (falls back to ZENVORA_API_TOKEN env; never logged)")
 	promqlP95Max := flag.Duration("promql-p95-max", defaultPromQLMaxP95, "Strict upper bound for PromQL query p95 latency (< promql-p95-max)")
 	tenantIDFlag := flag.String("tenant-id", "", "Optional fixed tenant UUID so mTLS loadgen and API Bearer token share one tenant")
+	envJSONPath := flag.String("env-json", "", "Optional path to scripts/collect-bench-env.ps1 JSON embedded in ScaleReport.Environment")
+	stepFraction := flag.Float64("step-fraction", 0, "Optional step-load fraction tag (e.g. 0.10, 0.25, 0.50, 1.00)")
+	chBench := flag.Bool("ch-bench", false, "Run ClickHouse codec/storage benchmark and exit")
+	chBenchJSON := flag.String("ch-bench-json", "", "Optional path to write BenchmarkReport JSON when --ch-bench is set")
+	chBenchMode := flag.String("ch-bench-mode", "live", "ClickHouse benchmark mode: live|simulated")
+	chBenchRows := flag.Int("ch-bench-rows", 10000, "Row count for --ch-bench")
+	chBenchBatchSize := flag.Int("ch-bench-batch-size", 1000, "Batch size for --ch-bench")
+	chBenchCodec := flag.String("ch-bench-codec", "ZSTD(1)", "Codec for --ch-bench (ZSTD(1) or LZ4)")
+	chBenchAsyncInsert := flag.Bool("ch-bench-async-insert", false, "Enable async_insert during --ch-bench")
 	flag.Parse()
+
+	if *chBench {
+		cfg := CodecComparisonConfig{
+			Rows:        *chBenchRows,
+			BatchSize:   *chBenchBatchSize,
+			AsyncInsert: *chBenchAsyncInsert,
+			Codec:       *chBenchCodec,
+		}
+		var rep BenchmarkReport
+		var err error
+		switch strings.ToLower(strings.TrimSpace(*chBenchMode)) {
+		case "simulated":
+			rep, err = EvaluateSyntheticCompressionRatio(cfg)
+		case "live":
+			benchCtx, benchCancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			rep, err = RunClickHouseBenchmark(benchCtx, *chDSN, cfg)
+			benchCancel()
+		default:
+			log.Fatalf("invalid --ch-bench-mode %q: expected live or simulated", *chBenchMode)
+		}
+		if err != nil {
+			log.Fatalf("clickhouse benchmark failed: %v", err)
+		}
+		if err := writeBenchmarkReport(*chBenchJSON, rep); err != nil {
+			log.Fatalf("write ch-bench json: %v", err)
+		}
+		log.Printf("CH-BENCH PASS: mode=%s evidence=%s codec=%s rows=%d ratio=%.2fx insert_rps=%.0f p95=%.2fms",
+			rep.Mode, rep.EvidenceLabel, rep.Codec, rep.Rows, rep.CompressionRatio, rep.InsertRowsPerSec, rep.QueryP95Ms)
+		return
+	}
+
+	benchEnv, err := loadBenchEnv(*envJSONPath)
+	if err != nil {
+		log.Fatalf("load --env-json: %v", err)
+	}
 
 	resolvedToken := *apiToken
 	if resolvedToken == "" {
@@ -1222,6 +1438,10 @@ func main() {
 	runStart := time.Now().UTC()
 	report := ScaleReport{
 		Mode:            "burst",
+		EvidenceLabel:   defaultEvidenceLabelLoad,
+		Outcome:         OutcomeFailZenvora,
+		StepFraction:    *stepFraction,
+		Environment:     benchEnv,
 		StartedAt:       runStart,
 		Hosts:           *numHosts,
 		TenantsCount:    len(tenants),
@@ -1248,6 +1468,20 @@ func main() {
 		report.FinishedAt = time.Now().UTC()
 		report.DurationSeconds = report.FinishedAt.Sub(report.StartedAt).Seconds()
 		report.Result = status
+		var correctnessErr error
+		if status != "PASS" {
+			if errMsg != "" {
+				correctnessErr = errors.New(errMsg)
+			} else {
+				correctnessErr = errors.New("load benchmark failed")
+			}
+		}
+		hostSaturatedAtFull := *stepFraction >= 1.0 && benchEnv != nil && !benchEnv.WSL2RAMHeadroomOK
+		outcome, outcomeReason := ClassifyOutcome(report.Stages, correctnessErr, hostSaturatedAtFull)
+		report.Outcome = outcome
+		if errMsg == "" && outcomeReason != "" {
+			errMsg = outcomeReason
+		}
 		report.Error = errMsg
 		if err := writeScaleReport(*reportPath, report); err != nil {
 			log.Printf("WARNING: failed to write report %q: %v", *reportPath, err)

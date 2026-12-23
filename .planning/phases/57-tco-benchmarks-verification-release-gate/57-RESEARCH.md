@@ -1,3 +1,5 @@
+> **Superseded (2026-12-24):** This historical research snapshot predates Phases 54–56 and uses stale baseline `ad2a0f7`, legacy evidence labels, and dropped scripts. Use [phase-57-tco-benchmarks-release-gate.md](../../../docs/designs/phase-57-tco-benchmarks-release-gate.md), [57-CONTEXT.md](57-CONTEXT.md), and `57-01-PLAN.md`..`57-05-PLAN.md` as the authoritative Phase 57 sources.
+
 # Phase 57: Reproducible TCO Benchmark Harness, WAN Reduction Proof, Competitive Analysis & Release Readiness - Research
 
 **Researched:** 2026-12-18

@@ -86,8 +86,16 @@ func (u *HTTPObjectUploader) PutObject(ctx context.Context, bucket, key string, 
 	if endpoint == "" {
 		return fmt.Errorf("seaweedfs endpoint is empty")
 	}
-	url := fmt.Sprintf("%s/%s/%s", endpoint, strings.Trim(bucket, "/"), strings.TrimLeft(key, "/"))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))
+	cleanBucket := strings.Trim(bucket, "/")
+	if err := validateS3PathComponent("bucket", cleanBucket, false); err != nil {
+		return err
+	}
+	cleanKey := strings.TrimLeft(key, "/")
+	if err := validateS3PathComponent("key", cleanKey, false); err != nil {
+		return err
+	}
+	reqURL := fmt.Sprintf("%s/%s/%s", endpoint, url.PathEscape(cleanBucket), escapeS3KeyPath(cleanKey))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, reqURL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("create put request: %w", err)
 	}
@@ -98,12 +106,12 @@ func (u *HTTPObjectUploader) PutObject(ctx context.Context, bucket, key string, 
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("put object %s: %w", url, err)
+		return fmt.Errorf("put object %s: %w", reqURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return fmt.Errorf("put object %s: status %d: %s", url, resp.StatusCode, strings.TrimSpace(string(msg)))
+		return fmt.Errorf("put object %s: status %d: %s", reqURL, resp.StatusCode, strings.TrimSpace(string(msg)))
 	}
 	return nil
 }
@@ -262,6 +270,11 @@ func (a *FlowsColdArchiver) ArchiveFlows(ctx context.Context, rows []FlowRecord)
 	if len(rows) == 0 || a.uploader == nil {
 		return nil
 	}
+	for i, r := range rows {
+		if strings.TrimSpace(r.TenantID) == "" {
+			return fmt.Errorf("flow record[%d] tenant_id is empty", i)
+		}
+	}
 
 	a.mu.Lock()
 	for _, r := range rows {
@@ -280,9 +293,6 @@ func (a *FlowsColdArchiver) ArchiveFlows(ctx context.Context, rows []FlowRecord)
 		}
 
 		tid := strings.TrimSpace(r.TenantID)
-		if tid == "" {
-			tid = "unknown"
-		}
 		ts := r.Timestamp.UTC()
 		if ts.IsZero() {
 			ts = time.Now().UTC()
@@ -325,16 +335,22 @@ func (a *FlowsColdArchiver) flushLocked(ctx context.Context) error {
 
 	for pk, buf := range a.buffers {
 		if buf.Len() == 0 {
+			delete(a.buffers, pk)
 			continue
 		}
 		a.partSeq++
-		compressed := enc.EncodeAll(buf.Bytes(), make([]byte, 0, buf.Len()/2+64))
+		bufLen := buf.Len()
+		compressed := enc.EncodeAll(buf.Bytes(), make([]byte, 0, bufLen/2+64))
 		key := fmt.Sprintf("%s/dt=%s/part-%d-%d.jsonl.zst", pk.tenantID, pk.date, time.Now().UTC().UnixNano(), a.partSeq)
 		if err := a.uploader.PutObject(ctx, a.bucket, key, compressed); err != nil {
 			return err
 		}
+		delete(a.buffers, pk)
+		a.bufferBytes -= bufLen
+		if a.bufferBytes < 0 {
+			a.bufferBytes = 0
+		}
 	}
-	a.buffers = make(map[archivePartitionKey]*bytes.Buffer)
 	a.bufferBytes = 0
 	return nil
 }

@@ -1,0 +1,22 @@
+# Opt-in benchmark memory override for deploy/compose/compose.yml.
+# Total mem_limit: 7,424 MiB (standard) / 5,376 MiB (lite, excluding kafka & seaweedfs).
+# Kafka heap ratio: 1024 / 1536 = 66.7% (<= 75%).
+# Usage:
+#   podman compose -f deploy/compose/compose.yml -f deploy/compose/compose.bench.yml --profile standard up -d --wait
+services:
+  kafka:
+    mem_limit: 1536m
+    environment:
+      KAFKA_HEAP_OPTS: "-Xmx1024m -Xms512m"
+
+  clickhouse:
+    mem_limit: 4096m
+
+  postgres:
+    mem_limit: 1024m
+
+  valkey:
+    mem_limit: 256m
+
+  seaweedfs:
+    mem_limit: 512m

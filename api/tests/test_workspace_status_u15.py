@@ -20,7 +20,11 @@ from app.config import (
 from app.main import create_app
 from app.routers import admin as admin_router
 from app.routers import overview as overview_router
-from app.services.health_probe import probe_system_health, sanitize_workspace_status
+from app.services.health_probe import (
+    clear_health_cache,
+    probe_system_health,
+    sanitize_workspace_status,
+)
 
 TENANT_A = uuid4()
 
@@ -474,3 +478,86 @@ def test_operational_runbooks_cover_all_nine_failure_modes() -> None:
     ]
     for runbook_id in expected_runbooks:
         assert f"`{runbook_id}`" in content, f"Runbook {runbook_id} missing from {runbooks_path}"
+
+
+def test_health_probe_ttl_cache_hit_and_clear(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    from app.services import health_probe
+
+    clear_health_cache()
+    calls = {"store": 0}
+
+    class _CountingStore:
+        async def get_ingest_stats(self, tenant_id: UUID) -> dict[str, int]:
+            calls["store"] += 1
+            return {
+                "data_sources_total": calls["store"],
+                "data_sources_enabled": calls["store"],
+            }
+
+    class _DummyConn:
+        def __enter__(self) -> _DummyConn:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def cursor(self) -> _DummyConn:
+            return self
+
+        def execute(self, sql: str) -> None:
+            return None
+
+    class _DummyCH:
+        def command(self, sql: str) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    class _DummySock:
+        def __enter__(self) -> _DummySock:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def sendall(self, data: bytes) -> None:
+            return None
+
+        def recv(self, size: int) -> bytes:
+            return b"+PONG\r\n"
+
+    monkeypatch.setattr(health_probe.psycopg.Connection, "connect", lambda *a, **kw: _DummyConn())
+    monkeypatch.setattr(health_probe.clickhouse_connect, "get_client", lambda *a, **kw: _DummyCH())
+    monkeypatch.setattr(health_probe.socket, "create_connection", lambda *a, **kw: _DummySock())
+
+    settings = replace(
+        get_settings(),
+        pg_app_dsn="postgresql://u:p@127.0.0.1:5432/zenvora",
+        ch_host="127.0.0.1",
+        ch_port=8123,
+        valkey_host="127.0.0.1",
+        valkey_port=6379,
+    )
+    store = _CountingStore()
+
+    async def _run() -> None:
+        first = await probe_system_health(TENANT_A, settings, store, ttl_seconds=5.0)
+        second = await probe_system_health(TENANT_A, settings, store, ttl_seconds=5.0)
+        assert calls["store"] == 1
+        assert first["ingest"]["data_sources_enabled"] == 1
+        assert second["ingest"]["data_sources_enabled"] == 1
+        # Returned payload is a copy so mutation does not corrupt the cache.
+        second["ingest"]["data_sources_enabled"] = 999
+        third = await probe_system_health(TENANT_A, settings, store, ttl_seconds=5.0)
+        assert calls["store"] == 1
+        assert third["ingest"]["data_sources_enabled"] == 1
+
+        clear_health_cache()
+        fourth = await probe_system_health(TENANT_A, settings, store, ttl_seconds=5.0)
+        assert calls["store"] == 2
+        assert fourth["ingest"]["data_sources_enabled"] == 2
+        clear_health_cache()
+
+    asyncio.run(_run())

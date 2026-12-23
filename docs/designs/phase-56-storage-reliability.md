@@ -1,9 +1,9 @@
 # Phase 56: Storage Reliability, Recovery & Operational Safety
 
 *   **Author:** Abhimanyu Kumar
-*   **Status:** Draft
+*   **Status:** Implemented (`e4cd2d8`; human/real-server reviews deferred). See `docs/designs/2026-12-24_DRIFT_REPORT.md` for deferred hardening items (`FlowsColdArchiver` SigV4/manifest/`00005_flows_restored.sql`, `health_probe.py` TTL cache & HTTP fan-out, and `25..35`/`3..15` compat bounds).
 *   **Date:** 2026-12-23
-*   **Baseline Commit:** `576ba11`
+*   **Baseline Commit:** `e4cd2d8` (prior planning baseline: `576ba11`)
 
 --------------------------------------------------------------------------------
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -208,5 +209,89 @@ func TestFlowsColdArchiverValidationErrors(t *testing.T) {
 	}
 	if _, err := archiver.RestoreFlows(ctx, uploader, "tenant-a", day.AddDate(0, 0, 1), day, nil); err == nil {
 		t.Fatal("expected invalid date range rejection")
+	}
+	if err := archiver.ArchiveFlows(ctx, []FlowRecord{{TenantID: "   ", Timestamp: day}}); err == nil {
+		t.Fatal("expected empty tenant_id rejection in ArchiveFlows")
+	}
+}
+
+func TestHTTPObjectUploaderPutObjectEscapesKeyPath(t *testing.T) {
+	var gotEscapedPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotEscapedPath = r.URL.EscapedPath()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	uploader := &HTTPObjectUploader{Endpoint: srv.URL}
+	err := uploader.PutObject(context.Background(), "zenvora-flows-cold", "tenant a/dt=2026-12-20/part #1.jsonl.zst", []byte("data"))
+	if err != nil {
+		t.Fatalf("PutObject failed: %v", err)
+	}
+	want := "/zenvora-flows-cold/tenant%20a/dt=2026-12-20/part%20%231.jsonl.zst"
+	if gotEscapedPath != want {
+		t.Fatalf("escaped path mismatch: got %q, want %q", gotEscapedPath, want)
+	}
+}
+
+type failingOnNthUploader struct {
+	mu      sync.Mutex
+	failAt  int
+	calls   int
+	keys    []string
+	errFail error
+}
+
+func (f *failingOnNthUploader) PutObject(_ context.Context, _, key string, _ []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.calls == f.failAt {
+		return f.errFail
+	}
+	f.keys = append(f.keys, key)
+	return nil
+}
+
+func TestFlowsColdArchiverPartialFlushDeletesSucceededPartitions(t *testing.T) {
+	ctx := context.Background()
+	uploader := &failingOnNthUploader{
+		failAt:  2,
+		errFail: errors.New("injected put failure"),
+	}
+	archiver := NewFlowsColdArchiver(uploader, "zenvora-flows-cold", 1024*1024)
+
+	day1 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	day2 := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	err := archiver.ArchiveFlows(ctx, []FlowRecord{
+		{TenantID: "tenant-a", Timestamp: day1, Bytes: 100, Packets: 1},
+		{TenantID: "tenant-b", Timestamp: day2, Bytes: 200, Packets: 2},
+	})
+	if err != nil {
+		t.Fatalf("ArchiveFlows failed: %v", err)
+	}
+
+	if err := archiver.Flush(ctx); err == nil {
+		t.Fatal("expected first Flush to fail on second partition")
+	}
+	if len(uploader.keys) != 1 {
+		t.Fatalf("expected 1 uploaded key after partial failure, got %d (%v)", len(uploader.keys), uploader.keys)
+	}
+	firstKey := uploader.keys[0]
+
+	// Retry Flush: only the failed partition should remain and be uploaded.
+	if err := archiver.Flush(ctx); err != nil {
+		t.Fatalf("second Flush failed: %v", err)
+	}
+	if len(uploader.keys) != 2 {
+		t.Fatalf("expected 2 total uploaded keys after retry, got %d (%v)", len(uploader.keys), uploader.keys)
+	}
+	if uploader.keys[0] != firstKey {
+		t.Fatalf("unexpected first key mutation")
+	}
+	firstPrefix := strings.SplitN(firstKey, "/", 2)[0]
+	secondPrefix := strings.SplitN(uploader.keys[1], "/", 2)[0]
+	if firstPrefix == secondPrefix {
+		t.Fatalf("first partition was re-uploaded after succeeding: %v", uploader.keys)
 	}
 }

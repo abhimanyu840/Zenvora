@@ -15,6 +15,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const maxBenchRows = 10_000_000
+
 // CodecComparisonConfig controls a ClickHouse storage codec / insert-mode benchmark run.
 type CodecComparisonConfig struct {
 	Rows        int
@@ -23,21 +25,34 @@ type CodecComparisonConfig struct {
 	Codec       string // "ZSTD(1)" or "LZ4"
 }
 
+// EvidenceLabelForBenchmarkMode maps a BenchmarkReport Mode to the Phase 57 8-label taxonomy.
+func EvidenceLabelForBenchmarkMode(mode string) string {
+	switch strings.ToUpper(strings.TrimSpace(mode)) {
+	case "SIMULATED":
+		return "SIMULATED"
+	case "LIVE_COMPOSE":
+		return "LOCAL_INTEGRATION_TESTED"
+	default:
+		return "UNIT_TESTED"
+	}
+}
+
 // BenchmarkReport captures storage compression, insert throughput, query latency,
 // merge pressure (system.parts), and rollup reconciliation metrics.
 type BenchmarkReport struct {
-	Codec             string
-	AsyncInsert       bool
-	Rows              int
-	BytesOnDisk       uint64
-	UncompressedBytes uint64
-	CompressionRatio  float64
-	InsertRowsPerSec  float64
-	QueryP95Ms        float64
-	PartsCount        uint64
-	RollupDeltaPct    float64
-	Mode              string // "SIMULATED" or "LIVE_COMPOSE"
-	Notes             []string
+	Codec             string   `json:"codec"`
+	AsyncInsert       bool     `json:"async_insert"`
+	Rows              int      `json:"rows"`
+	BytesOnDisk       uint64   `json:"bytes_on_disk"`
+	UncompressedBytes uint64   `json:"uncompressed_bytes"`
+	CompressionRatio  float64  `json:"compression_ratio"`
+	InsertRowsPerSec  float64  `json:"insert_rows_per_sec"`
+	QueryP95Ms        float64  `json:"query_p95_ms"`
+	PartsCount        uint64   `json:"parts_count"`
+	RollupDeltaPct    float64  `json:"rollup_delta_pct"`
+	Mode              string   `json:"mode"` // "SIMULATED" or "LIVE_COMPOSE"
+	EvidenceLabel     string   `json:"evidence_label"`
+	Notes             []string `json:"notes,omitempty"`
 }
 
 // RollupTotals holds raw vs rolled-up totals across metrics and flows tables.
@@ -121,19 +136,30 @@ func ReconcileRollupTotals(totals RollupTotals, tolerancePct float64) (RollupRec
 	return res, nil
 }
 
+func validateCodecComparisonConfig(cfg CodecComparisonConfig) (string, error) {
+	codec, err := normalizeCodec(cfg.Codec)
+	if err != nil {
+		return "", err
+	}
+	if cfg.Rows <= 0 {
+		return "", fmt.Errorf("rows must be > 0, got %d", cfg.Rows)
+	}
+	if cfg.Rows > maxBenchRows {
+		return "", fmt.Errorf("rows must be <= %d, got %d", maxBenchRows, cfg.Rows)
+	}
+	if cfg.BatchSize <= 0 {
+		return "", fmt.Errorf("batch size must be > 0, got %d", cfg.BatchSize)
+	}
+	return codec, nil
+}
+
 // EvaluateSyntheticCompressionRatio runs an offline deterministic codec proxy comparison
 // using stdlib compress/flate (BestSpeed for LZ4 proxy, DefaultCompression for ZSTD(1) proxy)
 // over synthetic metrics_samples-shaped payloads so unit tests require no live ClickHouse.
 func EvaluateSyntheticCompressionRatio(cfg CodecComparisonConfig) (BenchmarkReport, error) {
-	codec, err := normalizeCodec(cfg.Codec)
+	codec, err := validateCodecComparisonConfig(cfg)
 	if err != nil {
 		return BenchmarkReport{}, err
-	}
-	if cfg.Rows <= 0 {
-		return BenchmarkReport{}, fmt.Errorf("rows must be > 0, got %d", cfg.Rows)
-	}
-	if cfg.BatchSize <= 0 {
-		return BenchmarkReport{}, fmt.Errorf("batch size must be > 0, got %d", cfg.BatchSize)
 	}
 
 	// Build deterministic synthetic rows mirroring metrics_samples columns:
@@ -192,6 +218,7 @@ func EvaluateSyntheticCompressionRatio(cfg CodecComparisonConfig) (BenchmarkRepo
 		PartsCount:        parts,
 		RollupDeltaPct:    0,
 		Mode:              "SIMULATED",
+		EvidenceLabel:     EvidenceLabelForBenchmarkMode("SIMULATED"),
 		Notes: []string{
 			"Offline proxy using stdlib compress/flate (BestSpeed ~ LZ4, DefaultCompression ~ ZSTD(1)); does not measure live ClickHouse Gorilla/Delta/T64/ZSTD(1) codecs or merge tree parts.",
 		},
@@ -202,15 +229,9 @@ func EvaluateSyntheticCompressionRatio(cfg CodecComparisonConfig) (BenchmarkRepo
 // (system.parts), query-latency, and rollup-reconciliation benchmark against dsn.
 // It creates and drops a temporary table and never modifies existing migrations.
 func RunClickHouseBenchmark(ctx context.Context, dsn string, cfg CodecComparisonConfig) (BenchmarkReport, error) {
-	codec, err := normalizeCodec(cfg.Codec)
+	codec, err := validateCodecComparisonConfig(cfg)
 	if err != nil {
 		return BenchmarkReport{}, err
-	}
-	if cfg.Rows <= 0 {
-		return BenchmarkReport{}, fmt.Errorf("rows must be > 0, got %d", cfg.Rows)
-	}
-	if cfg.BatchSize <= 0 {
-		return BenchmarkReport{}, fmt.Errorf("batch size must be > 0, got %d", cfg.BatchSize)
 	}
 	if strings.TrimSpace(dsn) == "" {
 		return BenchmarkReport{}, fmt.Errorf("clickhouse dsn is empty")
@@ -336,6 +357,7 @@ func RunClickHouseBenchmark(ctx context.Context, dsn string, cfg CodecComparison
 		QueryP95Ms:        latencies[p95Idx],
 		PartsCount:        partsCount,
 		Mode:              "LIVE_COMPOSE",
+		EvidenceLabel:     EvidenceLabelForBenchmarkMode("LIVE_COMPOSE"),
 	}
 
 	// Best-effort reconciliation against production tables when present.
@@ -344,8 +366,13 @@ func RunClickHouseBenchmark(ctx context.Context, dsn string, cfg CodecComparison
 		report.Notes = append(report.Notes, fmt.Sprintf("rollup reconciliation skipped: %v", err))
 	} else {
 		rec, err := ReconcileRollupTotals(totals, 0.5)
-		if err == nil {
+		if err != nil {
+			report.Notes = append(report.Notes, fmt.Sprintf("rollup reconciliation error: %v", err))
+		} else {
 			report.RollupDeltaPct = rec.MaxDeltaPct
+			if !rec.WithinTolerance {
+				report.Notes = append(report.Notes, fmt.Sprintf("rollup delta %.2f%% exceeds 0.50%% tolerance", rec.MaxDeltaPct))
+			}
 		}
 	}
 

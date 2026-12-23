@@ -137,13 +137,13 @@ This document defines the 9 production failure runbooks for Zenvora ingestion, s
 ## 7. `schema_mismatch` — Migration Drift or Incompatible Payload / Mapping Schema
 
 - **Severity:** High
-- **Scope:** PostgreSQL Goose migrations (`storage/migrations/postgres/00001..00027`), ClickHouse migrations (`storage/migrations/clickhouse/00001..00004`), Universal JSON mapper profiles (`mapper/`).
+- **Scope:** PostgreSQL Goose migrations (`storage/postgres/migrations/00001..00027`), ClickHouse migrations (`storage/clickhouse/migrations/00001..00004`), Universal JSON mapper profiles (`mapper/`).
 - **Detection Signals:**
   - Gateway/API logs: Postgres `UndefinedColumn` / `UndefinedTable`, ClickHouse `UNKNOWN_IDENTIFIER` / `TYPE_MISMATCH`, or Universal JSON `cel-go` mapping validation errors.
   - `GET /readyz`: `503 {"status":"not_ready"}` on startup or after an incomplete upgrade.
   - Gateway `/metrics`: spike in `zenvora_pipeline_gateway_ingest_requests_total{result="error"}` or `zenvora_pipeline_gateway_sink_errors_total`.
 - **Immediate Triage & Mitigation:**
-  1. Check applied migration versions in Postgres (`goose_db_version`) and ClickHouse (`schema_migrations`) against the deployed binary version.
+  1. Check applied migration versions in Postgres (`goose_db_version`) and ClickHouse (`goose_db_version`) against the deployed binary version.
   2. If a recent upgrade missed migrations, run the idempotent migration job before resuming writes.
   3. If a custom JSON profile pack caused mapping failures, validate the profile via `POST /api/v1/telemetry/profiles/test` and roll back the offending profile version.
   4. Do **not** manually alter column types in production without matching migration scripts.

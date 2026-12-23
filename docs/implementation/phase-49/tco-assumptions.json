@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.0",
+  "generated_date": "2026-12-24",
+  "currency": "USD",
+  "estate_tiers_hosts": [50, 1000, 10000],
+  "profiles": {
+    "lite": {
+      "kafka_enabled": false,
+      "seaweedfs_enabled": false,
+      "max_recommended_hosts": 500,
+      "base_vcpu": 4,
+      "base_ram_gb": 8,
+      "vcpu_per_1k_hosts": 4.0,
+      "ram_gb_per_1k_hosts": 16.0
+    },
+    "distributed": {
+      "kafka_enabled": true,
+      "seaweedfs_enabled": true,
+      "max_recommended_hosts": 10000,
+      "base_vcpu": 12,
+      "base_ram_gb": 32,
+      "vcpu_per_1k_hosts": 8.0,
+      "ram_gb_per_1k_hosts": 32.0
+    }
+  },
+  "zenvora_unit_costs": {
+    "vcpu_monthly_usd": {
+      "value": 30.0,
+      "source_date": "2026-12-24",
+      "source": "internal_assumption",
+      "confidence": "ESTIMATED"
+    },
+    "ram_gb_monthly_usd": {
+      "value": 4.0,
+      "source_date": "2026-12-24",
+      "source": "internal_assumption",
+      "confidence": "ESTIMATED"
+    },
+    "nvme_gb_monthly_usd": {
+      "value": 0.12,
+      "source_date": "2026-12-24",
+      "source": "internal_assumption",
+      "confidence": "ESTIMATED"
+    },
+    "object_gb_monthly_usd": {
+      "value": 0.023,
+      "source_date": "2026-12-24",
+      "source": "internal_assumption",
+      "confidence": "ESTIMATED"
+    },
+    "wan_egress_gb_usd": {
+      "value": 0.05,
+      "source_date": "2026-12-24",
+      "source": "internal_assumption",
+      "confidence": "ESTIMATED"
+    },
+    "fte_annual_loaded_usd": {
+      "value": 160000.0,
+      "source_date": "2026-12-24",
+      "source": "internal_assumption",
+      "confidence": "ESTIMATED"
+    }
+  },
+  "retention_days": {
+    "metrics_raw": 30,
+    "metrics_rollups": 365,
+    "logs": 14,
+    "events": 90,
+    "traces": 7,
+    "flows_hot": 7,
+    "flows_cold": 180
+  },
+  "modeled_signals_per_host_day_mb": {
+    "metrics_raw": 12,
+    "logs": 50,
+    "events": 5,
+    "traces": 25,
+    "flows_raw": 40
+  },
+  "default_compression_ratio": 8.0,
+  "default_wan_reduction_ratio": 1.0,
+  "ops_fte_by_tier": {
+    "50": 0.25,
+    "1000": 0.5,
+    "10000": 1.5
+  },
+  "competitors": [
+    {
+      "name": "LogicMonitor",
+      "confidence": "PUBLICLY_VERIFIED",
+      "source_date": "2026-12-16",
+      "source_url": "ai-workspace/competitor-replacement-research.md",
+      "unit_label": "Hybrid Unit (HU)/host/month",
+      "price_per_unit_month_low": 16.0,
+      "price_per_unit_month_high": 53.0,
+      "notes": "Public HU list range $16.00-$53.00/HU/mo across tiers (PaaS billed at ~7 HUs). Baseline row uses midpoint ($34.50/host/mo, licensing-only SaaS floor)."
+    },
+    {
+      "name": "ScienceLogic SL1",
+      "confidence": "ESTIMATED",
+      "source_date": "2026-12-16",
+      "source_url": "ai-workspace/competitor-replacement-research.md",
+      "price_per_unit_month_low": null,
+      "price_per_unit_month_high": null,
+      "notes": "Per-device/node monthly subscription with separate automation/AI tiers; no public rate card. Breakeven thresholds emitted instead of guessed pricing."
+    },
+    {
+      "name": "IBM SevOne",
+      "confidence": "UNKNOWN",
+      "source_date": "2026-12-16",
+      "source_url": "ai-workspace/competitor-replacement-research.md",
+      "notes": "Custom enterprise capex/opex per object/interface and flow GB/hr; no public rate card. Compare private quote against 1x/5x breakeven thresholds."
+    },
+    {
+      "name": "BigPanda",
+      "confidence": "UNKNOWN",
+      "source_date": "2026-12-16",
+      "source_url": "ai-workspace/competitor-replacement-research.md",
+      "notes": "Annual SaaS subscription tiered by event/alert ingestion volume; no public rate card. Compare private quote against 1x/5x breakeven thresholds."
+    },
+    {
+      "name": "Moogsoft",
+      "confidence": "UNKNOWN",
+      "source_date": "2026-12-16",
+      "source_url": "ai-workspace/competitor-replacement-research.md",
+      "notes": "Event-volume / Dell APEX enterprise packaging; no public rate card. Compare private quote against 1x/5x breakeven thresholds."
+    }
+  ]
+}

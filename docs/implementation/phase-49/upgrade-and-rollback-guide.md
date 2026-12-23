@@ -1,6 +1,6 @@
 # Zenvora Upgrade, Migration, and Rollback Guide
 
-**Baseline commit:** `576ba11`  
+**Baseline commit:** `e4cd2d8` (Phase 56 committed; Phase 57 rollback table names updated on disk)  
 **Requirement:** `P56-06` (Startup Schema/Version Compatibility, Staged Rollout, and Profile Transitions)  
 **Scope:** PostgreSQL (`00001..00027`), ClickHouse (`00001..00004`), SeaweedFS cold archives, Control Plane API (`api/`), Ingestion Gateway (`gateway/`), Site Collectors (`collectors/`), and `lite` <-> `standard` <-> `distributed` deployment profiles.
 
@@ -39,11 +39,11 @@ FROM goose_db_version
 WHERE is_applied = 1;
 
 -- Freeze critical telemetry tables prior to DDL changes
-ALTER TABLE zenvora.metrics_raw FREEZE WITH NAME 'pre_upgrade_snapshot';
-ALTER TABLE zenvora.logs_raw FREEZE WITH NAME 'pre_upgrade_snapshot';
-ALTER TABLE zenvora.events_raw FREEZE WITH NAME 'pre_upgrade_snapshot';
+ALTER TABLE zenvora.metrics_samples FREEZE WITH NAME 'pre_upgrade_snapshot';
+ALTER TABLE zenvora.logs FREEZE WITH NAME 'pre_upgrade_snapshot';
+ALTER TABLE zenvora.events FREEZE WITH NAME 'pre_upgrade_snapshot';
 ALTER TABLE zenvora.flows_raw FREEZE WITH NAME 'pre_upgrade_snapshot';
-ALTER TABLE zenvora.traces_raw FREEZE WITH NAME 'pre_upgrade_snapshot';
+ALTER TABLE zenvora.otel_traces FREEZE WITH NAME 'pre_upgrade_snapshot';
 ```
 
 Copy `/var/lib/clickhouse/shadow/pre_upgrade_snapshot` to durable off-host backup storage before proceeding.
@@ -68,7 +68,7 @@ Zenvora enforces **expand-and-contract** schema evolution so that rolling binary
 3. **Never edit applied migration SQL files:** All migrations are compiled into `storage/` via `go:embed` (`storage/embed.go`). Fixes must ship as forward migrations (`00028+` for Postgres, `00005+` for ClickHouse).
 4. **Fail-closed startup enforcement:** Services refuse to start if the datastore schema version falls outside their supported `[min, max]` window.
 
-### 2.2 Startup Compatibility Matrix (HEAD `576ba11`)
+### 2.2 Startup Compatibility Matrix (HEAD `e4cd2d8`)
 
 | Component | Check Implementation | Datastore / Contract | Current HEAD | Supported Range | Break-Glass Override |
 |---|---|---|---|---|---|

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import copy
+import os
 import socket
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -21,6 +24,17 @@ QUEUE_LAG_UNAVAILABLE_SECONDS = 300.0
 SPOOL_BYTES_DEGRADED = 64 * 1024 * 1024  # 64 MiB
 SPOOL_BYTES_UNAVAILABLE = 512 * 1024 * 1024  # 512 MiB
 
+DEFAULT_CACHE_TTL_SECONDS = 5.0
+_MAX_HEALTH_CACHE_ENTRIES = 256
+_HEALTH_CACHE: dict[
+    tuple[str, str, str, str, int, str, int], tuple[float, dict[str, Any]]
+] = {}
+
+
+def clear_health_cache() -> None:
+    """Clear the in-process health probe TTL cache."""
+    _HEALTH_CACHE.clear()
+
 
 def _non_negative_float(value: Any) -> float:
     try:
@@ -37,9 +51,35 @@ def _non_negative_int(value: Any) -> int:
 
 
 async def probe_system_health(
-    tenant_id: UUID, settings: Settings, store: Any
+    tenant_id: UUID,
+    settings: Settings,
+    store: Any,
+    *,
+    ttl_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Run bounded real-time health probes against PostgreSQL, ClickHouse, Valkey, and ingest."""
+    if ttl_seconds is None:
+        effective_ttl = (
+            0.0 if os.environ.get("PYTEST_CURRENT_TEST") else DEFAULT_CACHE_TTL_SECONDS
+        )
+    else:
+        effective_ttl = max(0.0, float(ttl_seconds))
+
+    cache_key = (
+        str(tenant_id),
+        settings.deployment_profile,
+        settings.pg_app_dsn,
+        settings.ch_host,
+        settings.ch_port,
+        settings.valkey_host,
+        settings.valkey_port,
+    )
+    if effective_ttl > 0.0:
+        cached = _HEALTH_CACHE.get(cache_key)
+        if cached is not None:
+            cached_at, cached_payload = cached
+            if (time.monotonic() - cached_at) < effective_ttl:
+                return copy.deepcopy(cached_payload)
 
     def _check_pg() -> dict[str, Any]:
         with psycopg.Connection.connect(settings.pg_app_dsn, connect_timeout=2) as conn:
@@ -108,7 +148,7 @@ async def probe_system_health(
         if all(x.get("status") == "healthy" for x in (pg_res, ch_res, vk_res))
         else "degraded"
     )
-    return {
+    result = {
         "status": overall,
         "checked_at": datetime.now(UTC).isoformat(),
         "profile": settings.deployment_profile,
@@ -119,6 +159,17 @@ async def probe_system_health(
         },
         "ingest": ingest_stats,
     }
+    if effective_ttl > 0.0:
+        now = time.monotonic()
+        if len(_HEALTH_CACHE) >= _MAX_HEALTH_CACHE_ENTRIES:
+            cutoff = now - effective_ttl
+            expired = [k for k, (ts, _) in _HEALTH_CACHE.items() if ts <= cutoff]
+            for k in expired:
+                _HEALTH_CACHE.pop(k, None)
+            if len(_HEALTH_CACHE) >= _MAX_HEALTH_CACHE_ENTRIES:
+                _HEALTH_CACHE.clear()
+        _HEALTH_CACHE[cache_key] = (now, copy.deepcopy(result))
+    return result
 
 
 def _map_component_status(raw_status: Any) -> WorkspaceComponentHealth:

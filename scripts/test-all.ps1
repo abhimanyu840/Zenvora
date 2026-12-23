@@ -34,7 +34,7 @@ try {
     Write-Host "=== [3/4] Python (pytest) ==="
     $PyBin = if (Test-Path "api\.venv\Scripts\python.exe") { "api\.venv\Scripts\python.exe" } else { "python" }
     $env:PYTHONPATH = ".;api"
-    & $PyBin -m pytest api/tests connectors/tests ai/tests -q
+    & $PyBin -m pytest api/tests connectors/tests ai/tests scripts/tests -q
     if ($LASTEXITCODE -ne 0) { throw "Python pytest failed ($LASTEXITCODE)" }
 
     Write-Host "=== [4/4] Frontend UI (vitest) ==="

@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -294,5 +298,158 @@ func TestVerifySoakCounts(t *testing.T) {
 	}
 	if err := verifySoakCounts(100_000, 100_001); err == nil {
 		t.Fatal("expected mismatch error on extra row")
+	}
+}
+
+func TestPhase57UnitRatios(t *testing.T) {
+	cpuRatio := ComputeCPUMsPer1kSamples(2.5, 5000)
+	if cpuRatio != 500.0 {
+		t.Fatalf("expected cpu_ms_per_1k_samples=500.0, got %.2f", cpuRatio)
+	}
+	if got := ComputeCPUMsPer1kSamples(1.0, 0); got != 0 {
+		t.Fatalf("expected 0 for zero samples, got %f", got)
+	}
+	if got := ComputeCPUMsPer1kSamples(0, 1000); got != 0 {
+		t.Fatalf("expected 0 for zero cpu, got %f", got)
+	}
+
+	rssRatio := ComputeRSSMBPer10kSeries(50*1048576, 20000)
+	if rssRatio != 25.0 {
+		t.Fatalf("expected rss_mb_per_10k_series=25.0, got %.2f", rssRatio)
+	}
+	if got := ComputeRSSMBPer10kSeries(1048576, 0); got != 0 {
+		t.Fatalf("expected 0 for zero series, got %f", got)
+	}
+}
+
+func TestPhase57OutcomeMatrixAndPostDrainLeak(t *testing.T) {
+	cleanStages := []StageSnapshot{
+		{Phase: "post_drain", StepFraction: 0.25, BaselineRSSMB: 100, PostDrainRSSMB: 102, PostDrainQueueDepth: 10},
+		{Phase: "post_drain", StepFraction: 0.50, BaselineRSSMB: 100, PostDrainRSSMB: 105, PostDrainQueueDepth: 10},
+	}
+	if leaked, _ := DetectPostDrainLeak(cleanStages); leaked {
+		t.Fatal("expected clean <=5% post-drain delta not to flag leak")
+	}
+	if outcome, _ := ClassifyOutcome(cleanStages, nil, false); outcome != OutcomePass {
+		t.Fatalf("expected PASS, got %s", outcome)
+	}
+	if outcome, _ := ClassifyOutcome(cleanStages, nil, true); outcome != OutcomeInconclusiveHostLimit {
+		t.Fatalf("expected INCONCLUSIVE_HOST_LIMIT, got %s", outcome)
+	}
+	if outcome, _ := ClassifyOutcome(cleanStages, errors.New("tenant leak"), false); outcome != OutcomeFailZenvora {
+		t.Fatalf("expected FAIL_ZENVORA on correctness error, got %s", outcome)
+	}
+
+	rssLeakStages := []StageSnapshot{
+		{Phase: "post_drain", StepFraction: 0.25, PostDrainRSSMB: 100, PostDrainQueueDepth: 5},
+		{Phase: "post_drain", StepFraction: 0.50, PostDrainRSSMB: 108, PostDrainQueueDepth: 5},
+	}
+	if leaked, reason := DetectPostDrainLeak(rssLeakStages); !leaked || !strings.Contains(reason, "post_drain_rss_mb") {
+		t.Fatalf("expected RSS leak detection, got leaked=%v reason=%q", leaked, reason)
+	}
+	if outcome, _ := ClassifyOutcome(rssLeakStages, nil, true); outcome != OutcomeFailZenvora {
+		t.Fatalf("expected FAIL_ZENVORA to take precedence over host saturation, got %s", outcome)
+	}
+
+	queueLeakStages := []StageSnapshot{
+		{Phase: "post_drain", StepFraction: 0.25, PostDrainRSSMB: 100, PostDrainQueueDepth: 10},
+		{Phase: "post_drain", StepFraction: 0.50, PostDrainRSSMB: 100, PostDrainQueueDepth: 12},
+	}
+	if leaked, reason := DetectPostDrainLeak(queueLeakStages); !leaked || !strings.Contains(reason, "post_drain_queue_depth") {
+		t.Fatalf("expected queue leak detection, got leaked=%v reason=%q", leaked, reason)
+	}
+}
+
+func TestPhase57JSONTagsAndEvidenceLabels(t *testing.T) {
+	if got := EvidenceLabelForBenchmarkMode("SIMULATED"); got != "SIMULATED" {
+		t.Fatalf("expected SIMULATED, got %s", got)
+	}
+	if got := EvidenceLabelForBenchmarkMode("LIVE_COMPOSE"); got != "LOCAL_INTEGRATION_TESTED" {
+		t.Fatalf("expected LOCAL_INTEGRATION_TESTED, got %s", got)
+	}
+
+	simRep, err := EvaluateSyntheticCompressionRatio(CodecComparisonConfig{
+		Rows:      100,
+		BatchSize: 50,
+		Codec:     "ZSTD(1)",
+	})
+	if err != nil {
+		t.Fatalf("EvaluateSyntheticCompressionRatio failed: %v", err)
+	}
+	if simRep.EvidenceLabel != "SIMULATED" {
+		t.Fatalf("expected simulated evidence label, got %q", simRep.EvidenceLabel)
+	}
+	chBytes, err := json.Marshal(simRep)
+	if err != nil {
+		t.Fatalf("marshal BenchmarkReport: %v", err)
+	}
+	var chMap map[string]any
+	if err := json.Unmarshal(chBytes, &chMap); err != nil {
+		t.Fatalf("unmarshal BenchmarkReport map: %v", err)
+	}
+	for _, key := range []string{
+		"codec", "async_insert", "rows", "bytes_on_disk", "uncompressed_bytes",
+		"compression_ratio", "insert_rows_per_sec", "query_p95_ms", "parts_count",
+		"rollup_delta_pct", "mode", "evidence_label",
+	} {
+		if _, ok := chMap[key]; !ok {
+			t.Errorf("BenchmarkReport JSON missing snake_case key %q", key)
+		}
+	}
+
+	scaleRep := ScaleReport{
+		Mode:              "burst",
+		EvidenceLabel:     "LOAD_TESTED",
+		Outcome:           OutcomePass,
+		StepFraction:      0.50,
+		CPUMsPer1kSamples: 12.5,
+		RSSMBPer10kSeries: 8.2,
+		Environment: &BenchEnv{
+			Environment:       "LOCAL_WINDOWS_PODMAN",
+			WSL2RAMHeadroomOK: true,
+		},
+		Stages: []StageSnapshot{
+			{
+				Phase:               "post_drain",
+				StepFraction:        0.50,
+				BaselineRSSMB:       100,
+				PostDrainRSSMB:      101,
+				PostDrainQueueDepth: 0,
+				DrainDurationMs:     450,
+			},
+		},
+		Result: "PASS",
+	}
+	scBytes, err := json.Marshal(scaleRep)
+	if err != nil {
+		t.Fatalf("marshal ScaleReport: %v", err)
+	}
+	var scMap map[string]any
+	if err := json.Unmarshal(scBytes, &scMap); err != nil {
+		t.Fatalf("unmarshal ScaleReport map: %v", err)
+	}
+	for _, key := range []string{
+		"evidence_label", "outcome", "step_fraction", "environment",
+		"cpu_ms_per_1k_samples", "rss_mb_per_10k_series", "stages",
+	} {
+		if _, ok := scMap[key]; !ok {
+			t.Errorf("ScaleReport JSON missing snake_case key %q", key)
+		}
+	}
+}
+
+func TestLoadBenchEnvStripsUTF8BOM(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bench-env.json")
+	raw := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"environment":"LOCAL_WINDOWS_PODMAN","cpu_logical_cores":12,"wsl2_ram_headroom_ok":true}`)...)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatalf("write temp env json: %v", err)
+	}
+	env, err := loadBenchEnv(path)
+	if err != nil {
+		t.Fatalf("loadBenchEnv failed on UTF-8 BOM: %v", err)
+	}
+	if env == nil || env.Environment != "LOCAL_WINDOWS_PODMAN" || env.CPULogicalCores != 12 || !env.WSL2RAMHeadroomOK {
+		t.Fatalf("unexpected parsed BenchEnv: %+v", env)
 	}
 }

@@ -40,7 +40,6 @@ import (
 	"google.golang.org/grpc/credentials"
 	_ "google.golang.org/grpc/encoding/gzip"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -48,7 +47,6 @@ const (
 	defaultHealthListen      = "127.0.0.1:8082"
 	defaultSitebufMaxBytes   = int64(64 << 20) // 64 MiB
 	defaultSitebufMaxItem    = int64(4 << 20)  // 4 MiB
-	defaultFlowChunkBytes    = int(defaultSitebufMaxItem / 2)
 	defaultDrainInterval     = 2 * time.Second
 	haScopeLocalOnly         = "local_only"
 )
@@ -130,16 +128,24 @@ type SiteCollectorConfig struct {
 	TargetSyncIntervalSeconds int `json:"target_sync_interval_seconds,omitempty"`
 	MaxConcurrentJobs         int `json:"max_concurrent_jobs,omitempty"`
 
-	SitebufDir        string `json:"sitebuf_dir,omitempty"`
-	SitebufEnableGzip bool   `json:"sitebuf_enable_gzip,omitempty"`
+	SitebufDir          string  `json:"sitebuf_dir,omitempty"`
+	SitebufEnableGzip   bool    `json:"sitebuf_enable_gzip,omitempty"`
+	MaxTenantBytes      int64   `json:"sitebuf_max_tenant_bytes,omitempty"`
+	MaxSourceBytes      int64   `json:"sitebuf_max_source_bytes,omitempty"`
+	ControlReserveRatio float64 `json:"sitebuf_control_reserve_ratio,omitempty"`
+	HighWaterRatio      float64 `json:"sitebuf_high_water_ratio,omitempty"`
+	LowWaterRatio       float64 `json:"sitebuf_low_water_ratio,omitempty"`
 
 	APIURL   string `json:"api_url,omitempty"`
 	APIToken string `json:"api_token,omitempty"`
 
-	SNMPTrapEnabled     bool                        `json:"snmp_trap_enabled,omitempty"`
-	SNMPTrapAddr        string                      `json:"snmp_trap_addr,omitempty"`
-	SNMPTrapDedupWindow string                      `json:"snmp_trap_dedup_window,omitempty"`
-	SNMPTrapMappings    []universalpack.TrapMapping `json:"snmp_trap_mappings,omitempty"`
+	SNMPTrapEnabled            bool                        `json:"snmp_trap_enabled,omitempty"`
+	SNMPTrapAddr               string                      `json:"snmp_trap_addr,omitempty"`
+	SNMPTrapDedupWindow        string                      `json:"snmp_trap_dedup_window,omitempty"`
+	SNMPTrapTransportDupWindow string                      `json:"snmp_trap_transport_dup_window,omitempty"`
+	SNMPTrapDedupFlushInterval string                      `json:"snmp_trap_dedup_flush_interval,omitempty"`
+	SNMPTrapMaxDedupEntries    int                         `json:"snmp_trap_max_dedup_entries,omitempty"`
+	SNMPTrapMappings           []universalpack.TrapMapping `json:"snmp_trap_mappings,omitempty"`
 
 	SyslogEnabled bool   `json:"syslog_enabled,omitempty"`
 	SyslogUDPAddr string `json:"syslog_udp_addr,omitempty"`
@@ -148,12 +154,15 @@ type SiteCollectorConfig struct {
 	SyslogTLSCert string `json:"syslog_tls_cert,omitempty"`
 	SyslogTLSKey  string `json:"syslog_tls_key,omitempty"`
 
-	FlowCollectorEnabled       bool   `json:"flow_collector_enabled,omitempty"`
-	FlowCollectorAddr          string `json:"flow_collector_addr,omitempty"`
-	FlowMaxActive              int    `json:"flow_max_active,omitempty"`
-	FlowFlushIntervalSeconds   int    `json:"flow_flush_interval_seconds,omitempty"`
-	FlowCollapseEphemeralPorts bool   `json:"flow_collapse_ephemeral_ports,omitempty"`
-	FlowRawMode                string `json:"flow_raw_mode,omitempty"`
+	FlowCollectorEnabled        bool   `json:"flow_collector_enabled,omitempty"`
+	FlowCollectorAddr           string `json:"flow_collector_addr,omitempty"`
+	FlowMaxActive               int    `json:"flow_max_active,omitempty"`
+	FlowFlushIntervalSeconds    int    `json:"flow_flush_interval_seconds,omitempty"`
+	FlowCollapseEphemeralPorts  bool   `json:"flow_collapse_ephemeral_ports,omitempty"`
+	FlowRawMode                 string `json:"flow_raw_mode,omitempty"`
+	FlowRawSampleRate           uint64 `json:"flow_raw_sample_rate,omitempty"`
+	FlowMaxOverflowRawPerWindow uint64 `json:"flow_max_overflow_raw_per_window,omitempty"`
+	FlowLateTolerance           string `json:"flow_late_tolerance,omitempty"`
 
 	AutodiscoveryEnabled    bool            `json:"autodiscovery_enabled,omitempty"`
 	AutodiscoveryPolicyJSON json.RawMessage `json:"autodiscovery_policy_json,omitempty"`
@@ -277,10 +286,18 @@ func loadConfig(args []string, getenv func(string) string) (*SiteCollectorConfig
 
 	applyEnvStr(getenv, "SITEBUF_DIR", &cfg.SitebufDir)
 	applyEnvBool(getenv, "SITEBUF_ENABLE_GZIP", &cfg.SitebufEnableGzip)
+	applyEnvInt64(getenv, "SITEBUF_MAX_TENANT_BYTES", &cfg.MaxTenantBytes)
+	applyEnvInt64(getenv, "SITEBUF_MAX_SOURCE_BYTES", &cfg.MaxSourceBytes)
+	applyEnvFloat64(getenv, "SITEBUF_CONTROL_RESERVE_RATIO", &cfg.ControlReserveRatio)
+	applyEnvFloat64(getenv, "SITEBUF_HIGH_WATER_RATIO", &cfg.HighWaterRatio)
+	applyEnvFloat64(getenv, "SITEBUF_LOW_WATER_RATIO", &cfg.LowWaterRatio)
 
 	applyEnvBool(getenv, "SNMP_TRAP_ENABLED", &cfg.SNMPTrapEnabled)
 	applyEnvStr(getenv, "SNMP_TRAP_ADDR", &cfg.SNMPTrapAddr)
 	applyEnvStr(getenv, "SNMP_TRAP_DEDUP_WINDOW", &cfg.SNMPTrapDedupWindow)
+	applyEnvStr(getenv, "SNMP_TRAP_TRANSPORT_DUP_WINDOW", &cfg.SNMPTrapTransportDupWindow)
+	applyEnvStr(getenv, "SNMP_TRAP_DEDUP_FLUSH_INTERVAL", &cfg.SNMPTrapDedupFlushInterval)
+	applyEnvInt(getenv, "SNMP_TRAP_MAX_DEDUP_ENTRIES", &cfg.SNMPTrapMaxDedupEntries)
 	if rawMappings := strings.TrimSpace(getenv("SNMP_TRAP_MAPPINGS_JSON")); rawMappings != "" {
 		var mappings []universalpack.TrapMapping
 		if err := json.Unmarshal([]byte(rawMappings), &mappings); err != nil {
@@ -302,6 +319,9 @@ func loadConfig(args []string, getenv func(string) string) (*SiteCollectorConfig
 	applyEnvInt(getenv, "FLOW_FLUSH_INTERVAL_SECONDS", &cfg.FlowFlushIntervalSeconds)
 	applyEnvBool(getenv, "FLOW_COLLAPSE_EPHEMERAL_PORTS", &cfg.FlowCollapseEphemeralPorts)
 	applyEnvStr(getenv, "FLOW_RAW_MODE", &cfg.FlowRawMode)
+	applyEnvUint64(getenv, "FLOW_RAW_SAMPLE_RATE", &cfg.FlowRawSampleRate)
+	applyEnvUint64(getenv, "FLOW_MAX_OVERFLOW_RAW_PER_WINDOW", &cfg.FlowMaxOverflowRawPerWindow)
+	applyEnvStr(getenv, "FLOW_LATE_TOLERANCE", &cfg.FlowLateTolerance)
 
 	applyEnvBool(getenv, "AUTODISCOVERY_ENABLED", &cfg.AutodiscoveryEnabled)
 	if rawPolicy := strings.TrimSpace(getenv("AUTODISCOVERY_POLICY_JSON")); rawPolicy != "" {
@@ -420,100 +440,6 @@ func initLeaseManager(cfg *SiteCollectorConfig) (*shard.LeaseManager, string, er
 	return lm, haScopeLocalOnly, nil
 }
 
-// flowBatchToEnvelope encodes aggregated flows into ingestv1.Envelope.Events (EventBatch)
-// protobufs chunked to <= maxChunkBytes (defaults to MaxItemBytes / 2 = 2 MiB).
-func flowBatchToEnvelope(tenantID, siteID string, flows []netflow.AggregatedFlow, maxChunkBytes int) ([]*ingestv1.Envelope, error) {
-	if len(flows) == 0 {
-		return nil, nil
-	}
-	if maxChunkBytes <= 0 {
-		maxChunkBytes = defaultFlowChunkBytes
-	}
-	hostID := strings.TrimSpace(siteID)
-	if hostID == "" {
-		hostID = "site-collector"
-	}
-
-	now := time.Now().UTC()
-	newEnv := func() *ingestv1.Envelope {
-		ts := timestamppb.New(now)
-		return &ingestv1.Envelope{
-			TenantId:         tenantID,
-			HostId:           hostID,
-			SchemaVersion:    1,
-			SentAt:           ts,
-			SourceId:         hostID,
-			CollectionMethod: "netflow",
-			ObservedAt:       ts,
-			CollectedAt:      ts,
-			Payload: &ingestv1.Envelope_Events{
-				Events: &ingestv1.EventBatch{
-					Events: make([]*ingestv1.EventRecord, 0, 16),
-				},
-			},
-		}
-	}
-
-	var out []*ingestv1.Envelope
-	cur := newEnv()
-
-	for i, f := range flows {
-		ts := f.LastSeen
-		if ts.IsZero() {
-			ts = now
-		}
-		source := f.Key.ExporterIP
-		if source == "" {
-			source = hostID
-		}
-		rec := &ingestv1.EventRecord{
-			EventId:   fmt.Sprintf("flow-%d-%d", ts.UnixNano(), i),
-			Timestamp: timestamppb.New(ts),
-			Source:    source,
-			EventType: "netflow_aggregate",
-			Severity:  "info",
-			Summary:   fmt.Sprintf("netflow %s:%d -> %s:%d proto=%d bytes=%d pkts=%d", f.Key.SrcIP, f.Key.SrcPort, f.Key.DstIP, f.Key.DstPort, f.Key.Protocol, f.Bytes, f.Packets),
-			Attributes: map[string]string{
-				"site_id":       siteID,
-				"exporter_ip":   f.Key.ExporterIP,
-				"src_ip":        f.Key.SrcIP,
-				"dst_ip":        f.Key.DstIP,
-				"src_port":      strconv.Itoa(int(f.Key.SrcPort)),
-				"dst_port":      strconv.Itoa(int(f.Key.DstPort)),
-				"protocol":      strconv.Itoa(int(f.Key.Protocol)),
-				"packets":       strconv.FormatUint(f.Packets, 10),
-				"bytes":         strconv.FormatUint(f.Bytes, 10),
-				"flow_count":    strconv.FormatUint(f.FlowCount, 10),
-				"tcp_flags":     strconv.Itoa(int(f.TCPFlags)),
-				"sampling_rate": strconv.FormatUint(uint64(f.SamplingRate), 10),
-				"overflow":      strconv.FormatBool(f.Overflow),
-				"late":          strconv.FormatBool(f.Late),
-			},
-		}
-
-		batch := cur.GetEvents()
-		batch.Events = append(batch.Events, rec)
-		if proto.Size(cur) > maxChunkBytes {
-			if len(batch.Events) == 1 {
-				return nil, fmt.Errorf("single flow record exceeds max chunk size %d bytes", maxChunkBytes)
-			}
-			// Pop the record that overflowed and flush current chunk.
-			batch.Events = batch.Events[:len(batch.Events)-1]
-			out = append(out, cur)
-			cur = newEnv()
-			cur.GetEvents().Events = append(cur.GetEvents().Events, rec)
-			if proto.Size(cur) > maxChunkBytes {
-				return nil, fmt.Errorf("single flow record exceeds max chunk size %d bytes", maxChunkBytes)
-			}
-		}
-	}
-
-	if len(cur.GetEvents().Events) > 0 {
-		out = append(out, cur)
-	}
-	return out, nil
-}
-
 func ingestSendOptions(enableGzip bool) []grpc.CallOption {
 	if enableGzip {
 		return []grpc.CallOption{grpc.UseCompressor("gzip")}
@@ -570,10 +496,15 @@ func main() {
 	var diskBuf *sitebuf.DiskBuffer
 	if sitebufDir := strings.TrimSpace(cfg.SitebufDir); sitebufDir != "" {
 		db, err := sitebuf.Open(sitebuf.Config{
-			Dir:          sitebufDir,
-			MaxBytes:     defaultSitebufMaxBytes,
-			MaxItemBytes: defaultSitebufMaxItem,
-			EnableGzip:   cfg.SitebufEnableGzip,
+			Dir:                 sitebufDir,
+			MaxBytes:            defaultSitebufMaxBytes,
+			MaxItemBytes:        defaultSitebufMaxItem,
+			MaxTenantBytes:      cfg.MaxTenantBytes,
+			MaxSourceBytes:      cfg.MaxSourceBytes,
+			ControlReserveRatio: cfg.ControlReserveRatio,
+			HighWaterRatio:      cfg.HighWaterRatio,
+			LowWaterRatio:       cfg.LowWaterRatio,
+			EnableGzip:          cfg.SitebufEnableGzip,
 		})
 		if err != nil {
 			log.Fatalf("init sitebuf %s: %v", sitebufDir, err)
@@ -702,12 +633,15 @@ func main() {
 	var trapLn *snmptrap.Listener
 	if cfg.SNMPTrapEnabled {
 		ln, err := snmptrap.NewListener(snmptrap.Config{
-			Addr:        cfg.SNMPTrapAddr,
-			TenantID:    cfg.TenantID,
-			SiteID:      cfg.SiteID,
-			DedupWindow: parseDurationOrSeconds(cfg.SNMPTrapDedupWindow, snmptrap.DefaultDedupWindow),
-			Mappings:    cfg.SNMPTrapMappings,
-			Buffer:      diskBuf,
+			Addr:               cfg.SNMPTrapAddr,
+			TenantID:           cfg.TenantID,
+			SiteID:             cfg.SiteID,
+			DedupWindow:        parseDurationOrSeconds(cfg.SNMPTrapDedupWindow, snmptrap.DefaultDedupWindow),
+			TransportDupWindow: parseDurationOrSeconds(cfg.SNMPTrapTransportDupWindow, snmptrap.DefaultTransportDupWindow),
+			DedupFlushInterval: parseDurationOrSeconds(cfg.SNMPTrapDedupFlushInterval, snmptrap.DefaultDedupFlushInterval),
+			MaxDedupEntries:    cfg.SNMPTrapMaxDedupEntries,
+			Mappings:           cfg.SNMPTrapMappings,
+			Buffer:             diskBuf,
 		})
 		if err != nil {
 			log.Fatalf("init snmptrap listener: %v", err)
@@ -768,10 +702,13 @@ func main() {
 			TenantID: cfg.TenantID,
 			SiteID:   cfg.SiteID,
 			Aggregator: netflow.AggregatorConfig{
-				MaxActiveFlows:         cfg.FlowMaxActive,
-				FlushInterval:          time.Duration(cfg.FlowFlushIntervalSeconds) * time.Second,
-				CollapseEphemeralPorts: cfg.FlowCollapseEphemeralPorts,
-				RawMode:                netflow.RawFlowMode(cfg.FlowRawMode),
+				MaxActiveFlows:          cfg.FlowMaxActive,
+				FlushInterval:           time.Duration(cfg.FlowFlushIntervalSeconds) * time.Second,
+				CollapseEphemeralPorts:  cfg.FlowCollapseEphemeralPorts,
+				RawMode:                 netflow.RawFlowMode(cfg.FlowRawMode),
+				RawSampleRate:           cfg.FlowRawSampleRate,
+				MaxOverflowRawPerWindow: cfg.FlowMaxOverflowRawPerWindow,
+				LateTolerance:           parseDurationOrSeconds(cfg.FlowLateTolerance, netflow.DefaultLateTolerance),
 			},
 			OnFlush: func(flows []netflow.AggregatedFlow) {
 				if len(flows) == 0 || diskBuf == nil {
@@ -781,7 +718,7 @@ func main() {
 					leaseMgr.RecordStaleEpochDrop()
 					return
 				}
-				envs, err := flowBatchToEnvelope(cfg.TenantID, cfg.SiteID, flows, defaultFlowChunkBytes)
+				envs, err := netflow.FlowBatchToEnvelope(cfg.TenantID, cfg.SiteID, flows, netflow.DefaultFlowChunkBytes)
 				if err != nil {
 					log.Printf("encode flow batch envelope: %v", err)
 					return
@@ -1130,6 +1067,36 @@ func applyEnvInt(getenv func(string) string, key string, dst *int) {
 	}
 	if n, err := strconv.Atoi(v); err == nil {
 		*dst = n
+	}
+}
+
+func applyEnvInt64(getenv func(string) string, key string, dst *int64) {
+	v := strings.TrimSpace(getenv(key))
+	if v == "" {
+		return
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		*dst = n
+	}
+}
+
+func applyEnvUint64(getenv func(string) string, key string, dst *uint64) {
+	v := strings.TrimSpace(getenv(key))
+	if v == "" {
+		return
+	}
+	if n, err := strconv.ParseUint(v, 10, 64); err == nil {
+		*dst = n
+	}
+}
+
+func applyEnvFloat64(getenv func(string) string, key string, dst *float64) {
+	v := strings.TrimSpace(getenv(key))
+	if v == "" {
+		return
+	}
+	if f, err := strconv.ParseFloat(v, 64); err == nil {
+		*dst = f
 	}
 }
 

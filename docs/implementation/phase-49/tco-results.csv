@@ -1,0 +1,37 @@
+profile,hosts,vendor,confidence,source_date,licensing_usd_mo,hardware_usd_mo,storage_usd_mo,wan_usd_mo,operations_usd_mo,total_usd_mo,per_host_usd_mo,savings_multiple_vs_zenvora,breakeven_1x_usd_host_mo,breakeven_5x_usd_host_mo
+distributed,50,Zenvora,ESTIMATED,2026-12-24,0.00,526.00,2.47,0.34,3333.33,3862.14,77.24,1.00,,
+distributed,50,BigPanda,UNKNOWN,2026-12-16,,,,,,,,,77.24,386.21
+distributed,50,IBM SevOne,UNKNOWN,2026-12-16,,,,,,,,,77.24,386.21
+distributed,50,LogicMonitor,PUBLICLY_VERIFIED,2026-12-16,1725.00,0.00,0.00,0.00,0.00,1725.00,34.50,0.45,,
+distributed,50,Moogsoft,UNKNOWN,2026-12-16,,,,,,,,,77.24,386.21
+distributed,50,ScienceLogic SL1,ESTIMATED,2026-12-16,,,,,,,,,77.24,386.21
+distributed,1000,Zenvora,ESTIMATED,2026-12-24,0.00,856.00,49.41,6.71,6666.67,7578.79,7.58,1.00,,
+distributed,1000,BigPanda,UNKNOWN,2026-12-16,,,,,,,,,7.58,37.89
+distributed,1000,IBM SevOne,UNKNOWN,2026-12-16,,,,,,,,,7.58,37.89
+distributed,1000,LogicMonitor,PUBLICLY_VERIFIED,2026-12-16,34500.00,0.00,0.00,0.00,0.00,34500.00,34.50,4.55,,
+distributed,1000,Moogsoft,UNKNOWN,2026-12-16,,,,,,,,,7.58,37.89
+distributed,1000,ScienceLogic SL1,ESTIMATED,2026-12-16,,,,,,,,,7.58,37.89
+distributed,10000,Zenvora,ESTIMATED,2026-12-24,0.00,4168.00,494.09,67.13,20000.00,24729.22,2.47,1.00,,
+distributed,10000,BigPanda,UNKNOWN,2026-12-16,,,,,,,,,2.47,12.36
+distributed,10000,IBM SevOne,UNKNOWN,2026-12-16,,,,,,,,,2.47,12.36
+distributed,10000,LogicMonitor,PUBLICLY_VERIFIED,2026-12-16,345000.00,0.00,0.00,0.00,0.00,345000.00,34.50,13.95,,
+distributed,10000,Moogsoft,UNKNOWN,2026-12-16,,,,,,,,,2.47,12.36
+distributed,10000,ScienceLogic SL1,ESTIMATED,2026-12-16,,,,,,,,,2.47,12.36
+lite,50,Zenvora,ESTIMATED,2026-12-24,0.00,186.00,1.46,0.34,3333.33,3521.13,70.42,1.00,,
+lite,50,BigPanda,UNKNOWN,2026-12-16,,,,,,,,,70.42,352.11
+lite,50,IBM SevOne,UNKNOWN,2026-12-16,,,,,,,,,70.42,352.11
+lite,50,LogicMonitor,PUBLICLY_VERIFIED,2026-12-16,1725.00,0.00,0.00,0.00,0.00,1725.00,34.50,0.49,,
+lite,50,Moogsoft,UNKNOWN,2026-12-16,,,,,,,,,70.42,352.11
+lite,50,ScienceLogic SL1,ESTIMATED,2026-12-16,,,,,,,,,70.42,352.11
+lite,1000,Zenvora,ESTIMATED,2026-12-24,0.00,336.00,29.29,6.71,6666.67,7038.67,7.04,1.00,,
+lite,1000,BigPanda,UNKNOWN,2026-12-16,,,,,,,,,7.04,35.19
+lite,1000,IBM SevOne,UNKNOWN,2026-12-16,,,,,,,,,7.04,35.19
+lite,1000,LogicMonitor,PUBLICLY_VERIFIED,2026-12-16,34500.00,0.00,0.00,0.00,0.00,34500.00,34.50,4.90,,
+lite,1000,Moogsoft,UNKNOWN,2026-12-16,,,,,,,,,7.04,35.19
+lite,1000,ScienceLogic SL1,ESTIMATED,2026-12-16,,,,,,,,,7.04,35.19
+lite,10000,Zenvora,ESTIMATED,2026-12-24,0.00,1992.00,292.89,67.13,20000.00,22352.02,2.24,1.00,,
+lite,10000,BigPanda,UNKNOWN,2026-12-16,,,,,,,,,2.24,11.18
+lite,10000,IBM SevOne,UNKNOWN,2026-12-16,,,,,,,,,2.24,11.18
+lite,10000,LogicMonitor,PUBLICLY_VERIFIED,2026-12-16,345000.00,0.00,0.00,0.00,0.00,345000.00,34.50,15.43,,
+lite,10000,Moogsoft,UNKNOWN,2026-12-16,,,,,,,,,2.24,11.18
+lite,10000,ScienceLogic SL1,ESTIMATED,2026-12-16,,,,,,,,,2.24,11.18
