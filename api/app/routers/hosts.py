@@ -10,7 +10,7 @@ from typing import Any, Literal, Protocol, TypeVar
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from app.audit import AuditLogger, get_audit_logger
@@ -37,6 +37,11 @@ class HostsListResponse(BaseModel):
     tenant_id: str
     window: Literal["15m", "1h", "6h", "24h"]
     hosts: list[HostSummary]
+    total: int = 0
+    limit: int = 200
+    offset: int = 0
+    truncated: bool = False
+    freshness: str = "fresh"
 
 
 class MaintenanceWindowCreate(BaseModel):
@@ -660,6 +665,8 @@ def _enrich_hosts(
 async def list_hosts(
     window: Literal["15m", "1h", "6h", "24h"] = "1h",
     include_simulated: bool = False,
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0, le=50000),
     auth: AuthContext = Depends(require_permission("hosts:read")),  # noqa: B008
     storage: TelemetryStorage = Depends(get_telemetry_storage),  # noqa: B008
     meta_store: HostsMetadataStore = Depends(get_hosts_metadata_store),  # noqa: B008
@@ -670,10 +677,20 @@ async def list_hosts(
         include_simulated=include_simulated,
     )
     enrichment = await meta_store.get_fleet_enrichment(auth.tenant_id)
+    enriched = _enrich_hosts(hosts, enrichment)
+    total = len(enriched)
+    page = enriched[offset : offset + limit]
+    truncated = (offset + len(page)) < total
+    freshness = "fresh" if total > 0 else "unavailable"
     return HostsListResponse(
         tenant_id=str(auth.tenant_id),
         window=window,
-        hosts=_enrich_hosts(hosts, enrichment),
+        hosts=page,
+        total=total,
+        limit=limit,
+        offset=offset,
+        truncated=truncated,
+        freshness=freshness,
     )
 
 

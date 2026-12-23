@@ -35,6 +35,9 @@ _T = TypeVar("_T")
 
 _MAX_CSV_BYTES = 256 * 1024  # 256 KiB
 _MAX_CSV_ROWS = 500
+# [HUMAN REVIEW] SUP-01 (T-56-10): Hard byte cap on POST /api/v1/admin/diagnostics/bundle.
+MAX_DIAGNOSTICS_BUNDLE_BYTES = 256 * 1024  # 256 KiB
+_MAX_REDACT_DEPTH = 8
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 _ROLE_DESCRIPTIONS: dict[str, str] = {
@@ -285,13 +288,22 @@ def _is_airgap_endpoint(provider: str, endpoint_url: str) -> bool:
         return False
 
 
-def _redact_value(value: Any) -> Any:
-    """[HUMAN REVIEW] SUP-01: Recursively mask PII/secrets from diagnostics bundle."""
+def _redact_value(
+    value: Any, *, max_depth: int = _MAX_REDACT_DEPTH, _depth: int = 0
+) -> Any:
+    """[HUMAN REVIEW] SUP-01: Recursively mask PII/secrets in diagnostics with depth cap."""
     if isinstance(value, str):
         return mask_pii(value).masked_text
     if isinstance(value, list):
-        return [_redact_value(item) for item in value]
+        if _depth >= max_depth:
+            return "[TRUNCATED_DEPTH]"
+        return [
+            _redact_value(item, max_depth=max_depth, _depth=_depth + 1)
+            for item in value
+        ]
     if isinstance(value, dict):
+        if _depth >= max_depth:
+            return "[TRUNCATED_DEPTH]"
         redacted: dict[str, Any] = {}
         for k, v in value.items():
             key_lower = str(k).lower()
@@ -301,9 +313,70 @@ def _redact_value(value: Any) -> Any:
             ):
                 redacted[k] = "[REDACTED]"
             else:
-                redacted[k] = _redact_value(v)
+                redacted[k] = _redact_value(v, max_depth=max_depth, _depth=_depth + 1)
         return redacted
     return value
+
+
+def _serialized_bundle_bytes(bundle: dict[str, Any]) -> int:
+    return len(json.dumps(bundle, default=str).encode("utf-8"))
+
+
+def _bound_diagnostics_bundle(
+    bundle: dict[str, Any], max_bytes: int = MAX_DIAGNOSTICS_BUNDLE_BYTES
+) -> tuple[dict[str, Any], bool, int]:
+    """[HUMAN REVIEW] SUP-01 (T-56-10): Enforce deterministic byte cap on diagnostics bundle.
+
+    Preserves system_health intact while trimming verbose tenant_settings first,
+    then runtime_config, and only summarizes system_health if still over budget.
+    """
+    size = _serialized_bundle_bytes(bundle)
+    if size <= max_bytes:
+        return bundle, False, size
+
+    bounded = dict(bundle)
+    # Stage 1: trim tenant_settings first so system_health remains intact.
+    if "tenant_settings" in bounded:
+        bounded["tenant_settings"] = {
+            "_truncated": True,
+            "reason": "exceeded_max_bytes",
+        }
+        size = _serialized_bundle_bytes(bounded)
+        if size <= max_bytes:
+            return bounded, True, size
+
+    # Stage 2: trim runtime_config if still over budget.
+    if "runtime_config" in bounded:
+        bounded["runtime_config"] = {
+            "_truncated": True,
+            "reason": "exceeded_max_bytes",
+        }
+        size = _serialized_bundle_bytes(bounded)
+        if size <= max_bytes:
+            return bounded, True, size
+
+    # Stage 3: compact system_health to top-level status summary.
+    sh = bounded.get("system_health")
+    if isinstance(sh, dict):
+        bounded["system_health"] = {
+            "status": sh.get("status", "unknown"),
+            "checked_at": sh.get("checked_at"),
+            "profile": sh.get("profile"),
+            "_truncated": True,
+        }
+    else:
+        bounded["system_health"] = {"_truncated": True}
+    size = _serialized_bundle_bytes(bounded)
+    if size <= max_bytes:
+        return bounded, True, size
+
+    # Stage 4: minimal safe envelope fallback.
+    minimal = {
+        "generated_at": bounded.get("generated_at"),
+        "tenant_id": bounded.get("tenant_id"),
+        "_truncated": True,
+    }
+    return minimal, True, _serialized_bundle_bytes(minimal)
 
 
 def _verify_license_hmac(
@@ -1713,15 +1786,23 @@ async def create_diagnostics_bundle(
         "system_health": health,
     }
     redacted_bundle = _redact_value(raw_bundle)
+    bounded_bundle, truncated, size_bytes = _bound_diagnostics_bundle(
+        redacted_bundle, MAX_DIAGNOSTICS_BUNDLE_BYTES
+    )
     await audit.log(
         auth.tenant_id,
         auth.actor_id,
         "admin.diagnostics.bundle",
         "diagnostics",
         str(auth.tenant_id),
-        {"redacted": True},
+        {"redacted": True, "truncated": truncated, "size_bytes": size_bytes},
     )
-    return {"bundle": redacted_bundle}
+    return {
+        "bundle": bounded_bundle,
+        "truncated": truncated,
+        "size_bytes": size_bytes,
+        "max_bytes": MAX_DIAGNOSTICS_BUNDLE_BYTES,
+    }
 
 
 @router.get("/system-info")

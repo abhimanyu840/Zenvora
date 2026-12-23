@@ -401,11 +401,18 @@ class WorkspaceComponentStatus(BaseModel):
     detail: str
 
 
+class QueueSpoolStatus(BaseModel):
+    queue_lag_seconds: float = 0.0
+    spool_bytes: int = 0
+    dropped_records: int = 0
+
+
 class WorkspaceStatusResponse(BaseModel):
     overall_status: WorkspaceComponentHealth
     checked_at: str
     version: str
     components: list[WorkspaceComponentStatus] = Field(default_factory=list)
+    queue_spool: QueueSpoolStatus = Field(default_factory=QueueSpoolStatus)
     profile: str = "standard"
     capabilities: dict[str, bool] = Field(default_factory=dict)
     topology_limits: dict[str, int] = Field(default_factory=dict)

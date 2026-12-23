@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -608,6 +610,145 @@ func TestMountFlowsHandlerProfiles(t *testing.T) {
 			}
 			if !tc.wantMount && mountedCount != 0 {
 				t.Fatalf("expected 0 listeners mounted for %s, got %d", tc.name, mountedCount)
+			}
+		})
+	}
+}
+
+func TestRegisterReadyzCheckerStatesAndHealthzNonRecursive(t *testing.T) {
+	cases := []struct {
+		name        string
+		checker     ReadinessChecker
+		wantCode    int
+		wantStatus  string
+		wantFailing []string
+	}{
+		{
+			name:       "nil checker defaults to ready",
+			checker:    nil,
+			wantCode:   http.StatusOK,
+			wantStatus: "ready",
+		},
+		{
+			name: "ready state",
+			checker: func(ctx context.Context) (string, []string) {
+				return "ready", nil
+			},
+			wantCode:   http.StatusOK,
+			wantStatus: "ready",
+		},
+		{
+			name: "degraded state returns 200 with failing list",
+			checker: func(ctx context.Context) (string, []string) {
+				return "degraded", []string{"valkey"}
+			},
+			wantCode:    http.StatusOK,
+			wantStatus:  "degraded",
+			wantFailing: []string{"valkey"},
+		},
+		{
+			name: "not_ready state returns 503 with failing list",
+			checker: func(ctx context.Context) (string, []string) {
+				return "not_ready", []string{"postgres", "clickhouse"}
+			},
+			wantCode:    http.StatusServiceUnavailable,
+			wantStatus:  "not_ready",
+			wantFailing: []string{"postgres", "clickhouse"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			checkerCalls := 0
+			var wrapped ReadinessChecker
+			if tc.checker != nil {
+				wrapped = func(ctx context.Context) (string, []string) {
+					checkerCalls++
+					return tc.checker(ctx)
+				}
+			}
+
+			mux := http.NewServeMux()
+			registerHealthz(mux)
+			registerReadyz(mux, wrapped)
+
+			// /healthz must succeed without invoking the readiness checker (zero recursion).
+			hRec := httptest.NewRecorder()
+			mux.ServeHTTP(hRec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+			if hRec.Code != http.StatusOK {
+				t.Fatalf("GET /healthz status = %d, want 200", hRec.Code)
+			}
+			if checkerCalls != 0 {
+				t.Fatalf("GET /healthz invoked ReadinessChecker %d times, want 0", checkerCalls)
+			}
+
+			// Non-GET rejected on /readyz.
+			assertStatus(t, mux, http.MethodPost, "/readyz", http.StatusMethodNotAllowed)
+
+			// GET /readyz reflects checker state.
+			rRec := httptest.NewRecorder()
+			mux.ServeHTTP(rRec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+			if rRec.Code != tc.wantCode {
+				t.Fatalf("GET /readyz status = %d, want %d (body=%q)", rRec.Code, tc.wantCode, rRec.Body.String())
+			}
+			var payload readyStatus
+			if err := json.Unmarshal(rRec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("decode /readyz JSON: %v (body=%q)", err, rRec.Body.String())
+			}
+			if payload.Status != tc.wantStatus {
+				t.Fatalf("/readyz status = %q, want %q", payload.Status, tc.wantStatus)
+			}
+			if len(payload.Failing) != len(tc.wantFailing) {
+				t.Fatalf("/readyz failing = %v, want %v", payload.Failing, tc.wantFailing)
+			}
+			for i := range tc.wantFailing {
+				if payload.Failing[i] != tc.wantFailing[i] {
+					t.Fatalf("/readyz failing[%d] = %q, want %q", i, payload.Failing[i], tc.wantFailing[i])
+				}
+			}
+		})
+	}
+}
+
+func TestPostgresSchemaVersionCompatibility(t *testing.T) {
+	if err := checkPostgresSchemaVersion(context.Background(), nil, minPGSchemaVersion, maxPGSchemaVersion); err != nil {
+		t.Fatalf("nil pgPool should skip schema check, got: %v", err)
+	}
+	if !shouldSkipSchemaCheck(func(k string) string {
+		if k == "ZENVORA_SKIP_SCHEMA_CHECK" {
+			return "true"
+		}
+		return ""
+	}) {
+		t.Fatal("expected ZENVORA_SKIP_SCHEMA_CHECK=true to skip")
+	}
+	if shouldSkipSchemaCheck(func(string) string { return "" }) {
+		t.Fatal("expected unset ZENVORA_SKIP_SCHEMA_CHECK not to skip")
+	}
+
+	cases := []struct {
+		name    string
+		current int
+		wantErr string
+	}{
+		{name: "min compatible", current: 25},
+		{name: "head compatible", current: 27},
+		{name: "max compatible", current: 35},
+		{name: "uninitialized", current: 0, wantErr: "missing or uninitialized"},
+		{name: "behind minimum", current: 24, wantErr: "behind minimum"},
+		{name: "ahead incompatible", current: 36, wantErr: "ahead of maximum"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := evaluatePostgresSchemaVersion(tc.current, minPGSchemaVersion, maxPGSchemaVersion)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("evaluatePostgresSchemaVersion(%d) unexpected error: %v", tc.current, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("evaluatePostgresSchemaVersion(%d) = %v, want error containing %q", tc.current, err, tc.wantErr)
 			}
 		})
 	}

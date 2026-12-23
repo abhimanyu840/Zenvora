@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -34,6 +35,11 @@ import (
 	"google.golang.org/grpc/credentials"
 	_ "google.golang.org/grpc/encoding/gzip"
 	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+const (
+	minPGSchemaVersion = 25
+	maxPGSchemaVersion = 35
 )
 
 func main() {
@@ -114,6 +120,9 @@ func main() {
 			log.Fatalf("initialize postgres token pool: %v", err)
 		}
 		defer pgPool.Close()
+		if err := checkPostgresSchemaVersion(ctx, pgPool, minPGSchemaVersion, maxPGSchemaVersion); err != nil {
+			log.Fatalf("postgres schema compatibility check failed: %v", err)
+		}
 		tokenVerifier = auth.NewPostgresTokenVerifier(pgPool)
 	}
 	dualAuth := auth.NewDualAuthenticator(tokenVerifier, auth.WithCacheTTLFromEnv())
@@ -418,4 +427,59 @@ func envOrDefault(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func shouldSkipSchemaCheck(getenv func(string) string) bool {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	v := strings.ToLower(strings.TrimSpace(getenv("ZENVORA_SKIP_SCHEMA_CHECK")))
+	return v == "1" || v == "true" || v == "yes"
+}
+
+func evaluatePostgresSchemaVersion(current, minVersion, maxVersion int) error {
+	if current <= 0 {
+		return fmt.Errorf(
+			"postgres schema version is missing or uninitialized (goose_db_version=%d; expected %d..%d): run `migrate up --target postgres` before starting gateway",
+			current, minVersion, maxVersion,
+		)
+	}
+	if current < minVersion {
+		return fmt.Errorf(
+			"postgres schema version %d is behind minimum supported version %d (supported range %d..%d): run `migrate up --target postgres` before starting gateway",
+			current, minVersion, minVersion, maxVersion,
+		)
+	}
+	if current > maxVersion {
+		return fmt.Errorf(
+			"postgres schema version %d is ahead of maximum supported version %d (supported range %d..%d): upgrade gateway binary or follow docs/implementation/phase-49/upgrade-and-rollback-guide.md",
+			current, maxVersion, minVersion, maxVersion,
+		)
+	}
+	return nil
+}
+
+// checkPostgresSchemaVersion validates that PostgreSQL goose_db_version falls
+// within [minVersion, maxVersion]. It is a no-op when pgPool is nil or when
+// ZENVORA_SKIP_SCHEMA_CHECK=true.
+func checkPostgresSchemaVersion(ctx context.Context, pgPool *pgxpool.Pool, minVersion, maxVersion int) error {
+	if pgPool == nil || shouldSkipSchemaCheck(os.Getenv) {
+		return nil
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	var current int
+	err := pgPool.QueryRow(
+		queryCtx,
+		"SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied = true",
+	).Scan(&current)
+	if err != nil {
+		return fmt.Errorf("query postgres goose_db_version: %w (run `migrate up --target postgres` or set ZENVORA_SKIP_SCHEMA_CHECK=true)", err)
+	}
+	if err := evaluatePostgresSchemaVersion(current, minVersion, maxVersion); err != nil {
+		return err
+	}
+	log.Printf("gateway postgres schema compatibility verified (goose_db_version=%d, range=%d..%d)", current, minVersion, maxVersion)
+	return nil
 }

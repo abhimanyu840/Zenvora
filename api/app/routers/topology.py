@@ -130,6 +130,7 @@ class TopologyResponse(BaseModel):
     nodes: list[TopologyNode]
     edges: list[TopologyEdge]
     incidents: list[CorrelatedIncidentSummary]
+    freshness: str = "fresh"
 
 
 class CmdbDiffEntity(BaseModel):
@@ -821,6 +822,7 @@ def get_topology_store(settings: Settings = Depends(get_settings)) -> TopologySt
 @router.get("/topology", response_model=TopologyResponse)
 async def get_topology(
     limit: int = Query(default=500, ge=1, le=2000),
+    offset: int = Query(default=0, ge=0, le=10000),
     include_storage: bool = Query(default=True),
     source: str | None = Query(default=None, min_length=1, max_length=128),
     min_confidence: float | None = Query(default=None, ge=0.0, le=1.0),
@@ -835,22 +837,31 @@ async def get_topology(
         )
     else:
         response = await store.get_topology(auth.tenant_id, limit=limit)
-    if (
+    nodes = response.nodes
+    edges = response.edges
+    if offset > 0 or len(nodes) > limit:
+        nodes = nodes[offset : offset + limit]
+        node_ids = {n.id for n in nodes}
+        edges = [e for e in edges if e.source in node_ids and e.target in node_ids]
+    if not (
         source is None
         and min_confidence is None
         and freshness is None
         and relationship_type is None
     ):
-        return response
+        edges = _filter_edges(
+            edges,
+            source=source,
+            min_confidence=min_confidence,
+            freshness=freshness,
+            relationship_type=relationship_type,
+        )
+    resolved_freshness = "fresh" if nodes else "unavailable"
     return response.model_copy(
         update={
-            "edges": _filter_edges(
-                response.edges,
-                source=source,
-                min_confidence=min_confidence,
-                freshness=freshness,
-                relationship_type=relationship_type,
-            )
+            "nodes": nodes,
+            "edges": edges,
+            "freshness": resolved_freshness,
         }
     )
 

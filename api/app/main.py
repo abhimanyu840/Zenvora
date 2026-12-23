@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import socket
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import clickhouse_connect
@@ -46,11 +47,27 @@ from app.routers import telemetry_profiles as telemetry_profiles_router
 from app.routers import topology as topology_router
 from app.routers import traces as traces_router
 from app.routers import webhooks_alerts as webhooks_alerts_router
+from app.schema_compat import check_schema_compatibility, should_skip_schema_check
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
-    app = FastAPI(title="Zenvora Control Plane", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if not should_skip_schema_check():
+            await asyncio.to_thread(
+                check_schema_compatibility,
+                cfg.pg_app_dsn,
+                cfg.ch_host,
+                ch_port=cfg.ch_port,
+                ch_user=cfg.ch_user,
+                ch_password=cfg.ch_password,
+                ch_db=cfg.ch_db,
+            )
+        yield
+
+    app = FastAPI(title="Zenvora Control Plane", version="0.1.0", lifespan=lifespan)
     app.state.settings = cfg
     app.state.sse_poll_interval_seconds = cfg.sse_poll_interval_seconds
 

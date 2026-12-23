@@ -16,12 +16,15 @@ from app.audit import get_audit_logger
 from app.auth import AuthContext, get_token_verifier, hash_bearer_token
 from app.config import Settings, get_settings
 from app.main import create_app
+from app.routers import admin as admin_router
 from app.routers.admin import (
+    MAX_DIAGNOSTICS_BUNDLE_BYTES,
     CsvImportResponse,
     LicenseStatusResponse,
     PiiMaskingRules,
     TenantSettingsPayload,
     TenantSummary,
+    _redact_value,
     get_admin_store,
 )
 from app.routers.enterprise import get_enterprise_store
@@ -758,3 +761,102 @@ def test_u12_12_resolution_contract_and_reject_undo_audit() -> None:
     actions = {e["action"] for e in audit_logger.events}
     assert "resolution.candidate.reject" in actions
     assert "resolution.candidate.undo" in actions
+
+
+def test_diagnostics_bundle_bounded_size_and_truncation(monkeypatch: Any) -> None:
+    client, audit_logger, admin_store, _, _ = _make_client()
+    headers = {"Authorization": "Bearer admin-tok"}
+
+    async def _normal_health(tenant_id: UUID, settings: Settings, store: Any) -> dict[str, Any]:
+        return {
+            "status": "healthy",
+            "checked_at": "2026-12-23T00:00:00Z",
+            "profile": "standard",
+            "components": {
+                "postgres": {"status": "healthy"},
+                "clickhouse": {"status": "healthy"},
+                "valkey": {"status": "healthy"},
+            },
+            "ingest": {
+                "data_sources_total": 2,
+                "data_sources_enabled": 2,
+                "queue_lag_seconds": 0.0,
+                "spool_bytes": 0,
+                "dropped_records": 0,
+            },
+        }
+
+    monkeypatch.setattr(admin_router, "_probe_system_health", _normal_health)
+
+    # 1. Normal bundle fits within MAX_DIAGNOSTICS_BUNDLE_BYTES.
+    resp_ok = client.post("/api/v1/admin/diagnostics/bundle", headers=headers)
+    assert resp_ok.status_code == 200
+    body_ok = resp_ok.json()
+    assert body_ok["truncated"] is False
+    assert body_ok["max_bytes"] == MAX_DIAGNOSTICS_BUNDLE_BYTES
+    assert 0 < body_ok["size_bytes"] <= MAX_DIAGNOSTICS_BUNDLE_BYTES
+    assert body_ok["bundle"]["system_health"]["status"] == "healthy"
+    assert any(e["action"] == "admin.diagnostics.bundle" for e in audit_logger.events)
+
+    # 2. Oversized tenant_settings trims tenant_settings first, keeping system_health intact.
+    admin_store.settings_by_tenant[str(TENANT_A)]["notification_defaults"] = {
+        "oversized_blob": "A" * (MAX_DIAGNOSTICS_BUNDLE_BYTES + 32_768),
+        "api_key": "secret-should-be-masked",
+    }
+    resp_trim_settings = client.post("/api/v1/admin/diagnostics/bundle", headers=headers)
+    assert resp_trim_settings.status_code == 200
+    body_trim = resp_trim_settings.json()
+    assert body_trim["truncated"] is True
+    assert body_trim["max_bytes"] == MAX_DIAGNOSTICS_BUNDLE_BYTES
+    assert body_trim["size_bytes"] <= MAX_DIAGNOSTICS_BUNDLE_BYTES
+    assert body_trim["bundle"]["tenant_settings"]["_truncated"] is True
+    assert body_trim["bundle"]["system_health"]["status"] == "healthy"
+    assert "components" in body_trim["bundle"]["system_health"]
+    assert "secret-should-be-masked" not in json.dumps(body_trim)
+
+    # 3. Oversized system_health also stays strictly <= MAX_DIAGNOSTICS_BUNDLE_BYTES.
+    async def _huge_health(tenant_id: UUID, settings: Settings, store: Any) -> dict[str, Any]:
+        return {
+            "status": "degraded",
+            "checked_at": "2026-12-23T00:00:00Z",
+            "profile": "standard",
+            "components": {"blob": "B" * (MAX_DIAGNOSTICS_BUNDLE_BYTES + 16_384)},
+        }
+
+    monkeypatch.setattr(admin_router, "_probe_system_health", _huge_health)
+    resp_trim_health = client.post("/api/v1/admin/diagnostics/bundle", headers=headers)
+    assert resp_trim_health.status_code == 200
+    body_huge = resp_trim_health.json()
+    assert body_huge["truncated"] is True
+    assert body_huge["size_bytes"] <= MAX_DIAGNOSTICS_BUNDLE_BYTES
+    assert body_huge["bundle"]["system_health"]["_truncated"] is True
+    assert body_huge["bundle"]["system_health"]["status"] == "degraded"
+
+
+def test_redact_value_masks_secrets_pii_and_caps_recursion_depth() -> None:
+    nested: dict[str, Any] = {"leaf": "ok"}
+    for idx in range(12):
+        nested = {f"level_{idx}": nested}
+
+    sample = {
+        "password": "p1",
+        "client_secret": "s1",
+        "auth_token": "t1",
+        "pg_dsn": "postgresql://u:p@h/db",
+        "api_key": "k1",
+        "private_key": "pem1",
+        "note": "contact ops@example.com from 10.20.30.40",
+        "deep": nested,
+    }
+    redacted = _redact_value(sample)
+    for secret_key in (
+        "password",
+        "client_secret",
+        "auth_token",
+        "pg_dsn",
+        "api_key",
+        "private_key",
+    ):
+        assert redacted[secret_key] == "[REDACTED]"
+    assert "ops@example.com" not in redacted["note"]
+    assert "[TRUNCATED_DEPTH]" in json.dumps(redacted["deep"])

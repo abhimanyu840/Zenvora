@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -116,7 +117,12 @@ def test_workspace_status_allows_all_authenticated_roles(
     assert body["checked_at"] == "2026-12-13T00:00:00Z"
     assert body["version"] == "0.1.0"
     ids = [c["id"] for c in body["components"]]
-    assert ids == ["postgres", "clickhouse", "valkey", "ingestion"]
+    assert ids == ["postgres", "clickhouse", "valkey", "ingestion", "queue_spool"]
+    assert body["queue_spool"] == {
+        "queue_lag_seconds": 0.0,
+        "spool_bytes": 0,
+        "dropped_records": 0,
+    }
 
 
 def test_workspace_status_sanitizes_failures_and_never_leaks_internals(
@@ -322,3 +328,149 @@ def test_workspace_status_reports_profile_capabilities(
 def test_profile_capabilities_rejects_invalid_profile() -> None:
     with pytest.raises(ValueError, match="ZENVORA_DEPLOYMENT_PROFILE"):
         profile_capabilities("invalid")
+
+
+@pytest.mark.parametrize(
+    (
+        "scenario",
+        "components",
+        "ingest",
+        "expected_overall",
+        "expected_component_id",
+        "expected_component_status",
+    ),
+    [
+        (
+            "clickhouse_unavailable",
+            {
+                "postgres": {"status": "healthy"},
+                "clickhouse": {"status": "unhealthy", "error": "ConnectionRefusedError"},
+                "valkey": {"status": "healthy"},
+            },
+            {
+                "data_sources_total": 2,
+                "data_sources_enabled": 2,
+                "queue_lag_seconds": 5.0,
+                "spool_bytes": 1024,
+                "dropped_records": 0,
+            },
+            "degraded",
+            "clickhouse",
+            "unavailable",
+        ),
+        (
+            "queue_full_dropping",
+            {
+                "postgres": {"status": "healthy"},
+                "clickhouse": {"status": "healthy"},
+                "valkey": {"status": "healthy"},
+            },
+            {
+                "data_sources_total": 2,
+                "data_sources_enabled": 2,
+                "queue_lag_seconds": 45.0,
+                "spool_bytes": 10 * 1024 * 1024,
+                "dropped_records": 120,
+            },
+            "degraded",
+            "queue_spool",
+            "degraded",
+        ),
+        (
+            "disk_full_or_replay_stuck",
+            {
+                "postgres": {"status": "healthy"},
+                "clickhouse": {"status": "healthy"},
+                "valkey": {"status": "healthy"},
+            },
+            {
+                "data_sources_total": 2,
+                "data_sources_enabled": 2,
+                "queue_lag_seconds": 600.0,
+                "spool_bytes": 600 * 1024 * 1024,
+                "dropped_records": 5000,
+            },
+            "degraded",
+            "queue_spool",
+            "unavailable",
+        ),
+        (
+            "stale_sync_or_source_unreachable",
+            {
+                "postgres": {"status": "healthy"},
+                "clickhouse": {"status": "healthy"},
+                "valkey": {"status": "healthy"},
+            },
+            {
+                "data_sources_total": 3,
+                "data_sources_enabled": 0,
+                "queue_lag_seconds": 0.0,
+                "spool_bytes": 0,
+                "dropped_records": 0,
+            },
+            "healthy",
+            "ingestion",
+            "degraded",
+        ),
+        (
+            "all_core_stores_unavailable",
+            {
+                "postgres": {"status": "unhealthy", "error": "TimeoutError"},
+                "clickhouse": {"status": "unhealthy", "error": "TimeoutError"},
+                "valkey": {"status": "unhealthy", "error": "TimeoutError"},
+            },
+            {
+                "data_sources_total": 0,
+                "data_sources_enabled": 0,
+                "queue_lag_seconds": 0.0,
+                "spool_bytes": 0,
+                "dropped_records": 0,
+            },
+            "unavailable",
+            "queue_spool",
+            "unavailable",
+        ),
+    ],
+)
+def test_workspace_status_failure_simulations(
+    scenario: str,
+    components: dict[str, dict[str, Any]],
+    ingest: dict[str, Any],
+    expected_overall: str,
+    expected_component_id: str,
+    expected_component_status: str,
+) -> None:
+    res = sanitize_workspace_status(
+        {
+            "status": "degraded",
+            "checked_at": "2026-12-23T00:00:00Z",
+            "components": components,
+            "ingest": ingest,
+        }
+    )
+    assert res["overall_status"] == expected_overall, scenario
+    by_id = {c["id"]: c for c in res["components"]}
+    assert by_id[expected_component_id]["status"] == expected_component_status, scenario
+    assert res["queue_spool"]["queue_lag_seconds"] == float(ingest["queue_lag_seconds"])
+    assert res["queue_spool"]["spool_bytes"] == int(ingest["spool_bytes"])
+    assert res["queue_spool"]["dropped_records"] == int(ingest["dropped_records"])
+
+
+def test_operational_runbooks_cover_all_nine_failure_modes() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    runbooks_path = repo_root / "docs" / "implementation" / "phase-49" / "operational-runbooks.md"
+    assert runbooks_path.is_file(), f"Missing runbooks document: {runbooks_path}"
+    content = runbooks_path.read_text(encoding="utf-8")
+    expected_runbooks = [
+        "source_unreachable",
+        "auth_expired",
+        "queue_full",
+        "clickhouse_unavailable",
+        "disk_full",
+        "replay_stuck",
+        "schema_mismatch",
+        "collector_split_brain",
+        "stale_sync",
+    ]
+    for runbook_id in expected_runbooks:
+        assert f"`{runbook_id}`" in content, f"Runbook {runbook_id} missing from {runbooks_path}"

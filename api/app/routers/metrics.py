@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
@@ -31,6 +31,8 @@ class MetricsQueryResponse(BaseModel):
     metric_name: str
     window: Literal["15m", "1h", "6h"]
     points: list[MetricPoint]
+    truncated: bool = False
+    freshness: str = "fresh"
 
 
 @router.get("/query", response_model=MetricsQueryResponse)
@@ -38,6 +40,7 @@ async def query_metrics(
     metric_name: str = "system.cpu.utilization",
     host_id: str | None = None,
     window: Literal["15m", "1h", "6h"] = "15m",
+    limit: int = Query(default=1000, ge=1, le=10000),
     auth: AuthContext = Depends(require_permission("metrics:read")),  # noqa: B008
     storage: TelemetryStorage = Depends(get_telemetry_storage),  # noqa: B008
 ) -> MetricsQueryResponse:
@@ -47,11 +50,16 @@ async def query_metrics(
         host_id=host_id,
         window_minutes=_WINDOW_MINUTES[window],
     )
+    truncated = len(points) > limit
+    capped_points = points[:limit]
+    freshness = "fresh" if capped_points else "unavailable"
     return MetricsQueryResponse(
         tenant_id=str(auth.tenant_id),
         metric_name=metric_name,
         window=window,
-        points=points,
+        points=capped_points,
+        truncated=truncated,
+        freshness=freshness,
     )
 
 

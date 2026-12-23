@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -13,9 +15,41 @@ import clickhouse_connect
 from clickhouse_connect.driver.exceptions import DatabaseError as ClickHouseDatabaseError
 from clickhouse_connect.driver.httputil import get_pool_manager
 from fastapi import Depends, HTTPException, status
+from prometheus_client import REGISTRY, Counter, Histogram
 from pydantic import BaseModel, Field
 
 from app.config import Settings, get_settings
+
+logger = logging.getLogger("zenvora.storage")
+SLOW_QUERY_THRESHOLD_SECONDS = 0.5
+
+
+def _get_or_create_histogram(
+    name: str, documentation: str, labelnames: tuple[str, ...]
+) -> Histogram:
+    existing = getattr(REGISTRY, "_names_to_collectors", {}).get(name)
+    if isinstance(existing, Histogram):
+        return existing
+    return Histogram(name, documentation, labelnames=labelnames)
+
+
+def _get_or_create_counter(name: str, documentation: str, labelnames: tuple[str, ...]) -> Counter:
+    existing = getattr(REGISTRY, "_names_to_collectors", {}).get(name)
+    if isinstance(existing, Counter):
+        return existing
+    return Counter(name, documentation, labelnames=labelnames)
+
+
+CH_QUERY_DURATION_SECONDS = _get_or_create_histogram(
+    "zenvora_clickhouse_query_duration_seconds",
+    "ClickHouse query execution duration in seconds",
+    ("operation",),
+)
+CH_SLOW_QUERIES_TOTAL = _get_or_create_counter(
+    "zenvora_clickhouse_slow_queries_total",
+    "Total ClickHouse queries exceeding slow query threshold",
+    ("operation",),
+)
 
 _QUERY_SERIES_SQL = """
 SELECT
@@ -362,6 +396,8 @@ class ClickHouseTelemetryStorage:
                 detail="Telemetry query engine busy; retry shortly",
                 headers={"Retry-After": "2"},
             ) from exc
+        operation = getattr(fn, "__name__", "unknown")
+        start = time.perf_counter()
         try:
             return await asyncio.to_thread(fn, *args)
         except ClickHouseDatabaseError as exc:
@@ -374,6 +410,15 @@ class ClickHouseTelemetryStorage:
                 ) from exc
             raise
         finally:
+            elapsed = time.perf_counter() - start
+            CH_QUERY_DURATION_SECONDS.labels(operation=operation).observe(elapsed)
+            if elapsed >= SLOW_QUERY_THRESHOLD_SECONDS:
+                CH_SLOW_QUERIES_TOTAL.labels(operation=operation).inc()
+                logger.warning(
+                    "slow_clickhouse_query operation=%s duration_ms=%.1f",
+                    operation,
+                    elapsed * 1000.0,
+                )
             self._QUERY_SLOTS.release()
 
     async def _execute_query(

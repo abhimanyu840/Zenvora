@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -127,6 +128,43 @@ func (c listenerConfig) resolvedLiveHTTPAddr() string {
 	return c.otlpHTTPAddr
 }
 
+// ReadinessChecker reports the standardized readiness state ("ready", "degraded",
+// or "not_ready") and any failing dependency names without self-monitoring recursion.
+type ReadinessChecker func(ctx context.Context) (status string, failing []string)
+
+// readyStatus represents the bounded, secret-free /readyz payload.
+type readyStatus struct {
+	Status       string   `json:"status"`
+	QueueBackend string   `json:"queue_backend,omitempty"`
+	Failing      []string `json:"failing,omitempty"`
+}
+
+func writeReadyzResponse(w http.ResponseWriter, status, queueBackend string, failing []string) {
+	w.Header().Set("Content-Type", "application/json")
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "", "ready", "healthy":
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(readyStatus{
+			Status:       "ready",
+			QueueBackend: queueBackend,
+		})
+	case "degraded":
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(readyStatus{
+			Status:       "degraded",
+			QueueBackend: queueBackend,
+			Failing:      failing,
+		})
+	default:
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(readyStatus{
+			Status:       "not_ready",
+			QueueBackend: queueBackend,
+			Failing:      failing,
+		})
+	}
+}
+
 func registerHealthz(mux *http.ServeMux) {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -136,6 +174,24 @@ func registerHealthz(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+}
+
+// registerReadyz mounts GET /readyz using a non-recursive ReadinessChecker.
+// Returns 200 {"status":"ready"}, 200 {"status":"degraded","failing":[...]},
+// or 503 {"status":"not_ready","failing":[...]}. Nil checker defaults to ready.
+func registerReadyz(mux *http.ServeMux, checker ReadinessChecker) {
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		status := "ready"
+		var failing []string
+		if checker != nil {
+			status, failing = checker(r.Context())
+		}
+		writeReadyzResponse(w, status, "", failing)
 	})
 }
 

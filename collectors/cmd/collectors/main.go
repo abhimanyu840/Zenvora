@@ -44,13 +44,36 @@ import (
 )
 
 const (
-	defaultHealthListen    = "127.0.0.1:8082"
-	defaultSitebufMaxBytes = int64(64 << 20) // 64 MiB
-	defaultSitebufMaxItem  = int64(4 << 20)  // 4 MiB
-	defaultFlowChunkBytes  = int(defaultSitebufMaxItem / 2)
-	defaultDrainInterval   = 2 * time.Second
-	haScopeLocalOnly       = "local_only"
+	collectorContractVersion = "v1"
+	defaultHealthListen      = "127.0.0.1:8082"
+	defaultSitebufMaxBytes   = int64(64 << 20) // 64 MiB
+	defaultSitebufMaxItem    = int64(4 << 20)  // 4 MiB
+	defaultFlowChunkBytes    = int(defaultSitebufMaxItem / 2)
+	defaultDrainInterval     = 2 * time.Second
+	haScopeLocalOnly         = "local_only"
 )
+
+// validateCollectorStartupCompatibility verifies that the collector binary's
+// wire/schema contract matches ZENVORA_EXPECTED_CONTRACT_VERSION (defaults to "v1").
+// Collectors carry no direct database drivers (SEC-11), so compatibility is
+// enforced at the gateway/control-plane contract boundary before dialing.
+func validateCollectorStartupCompatibility(getenv func(string) string) error {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	expected := strings.TrimSpace(getenv("ZENVORA_EXPECTED_CONTRACT_VERSION"))
+	if expected == "" {
+		expected = collectorContractVersion
+	}
+	if expected != collectorContractVersion {
+		return fmt.Errorf(
+			"collector contract version mismatch: binary supports %q, ZENVORA_EXPECTED_CONTRACT_VERSION requires %q (upgrade collectors binary or align contract version per docs/implementation/phase-49/upgrade-and-rollback-guide.md)",
+			collectorContractVersion,
+			expected,
+		)
+	}
+	return nil
+}
 
 // [HUMAN REVIEW] Security/reliability-critical Site Collector entrypoint wiring:
 // - SHARD_LEASE_ENABLED=true requires explicit SHARD_LEASE_ALLOW_LOCAL_ONLY=true (InMemoryLeaseStore).
@@ -513,6 +536,11 @@ func parseDurationOrSeconds(raw string, fallback time.Duration) time.Duration {
 }
 
 func main() {
+	if err := validateCollectorStartupCompatibility(os.Getenv); err != nil {
+		log.Fatalf("startup compatibility check failed: %v", err)
+	}
+	log.Printf("collectors startup compatibility verified (contract_version=%s)", collectorContractVersion)
+
 	cfg, err := loadConfig(os.Args[1:], os.Getenv)
 	if err != nil {
 		log.Fatalf("load config: %v", err)

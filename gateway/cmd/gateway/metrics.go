@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -257,16 +256,10 @@ func (m *gatewayMetrics) ServeMetrics(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
-// readyStatus represents the bounded, secret-free /readyz payload.
-type readyStatus struct {
-	Status       string `json:"status"`
-	QueueBackend string `json:"queue_backend,omitempty"`
-}
-
 // ReadyFunc reports whether the gateway is ready to serve traffic and its queue backend name.
 type ReadyFunc func() (ready bool, queueBackend string)
 
-func registerReadyz(mux *http.ServeMux, readyFn ReadyFunc) {
+func registerReadyzFromFunc(mux *http.ServeMux, readyFn ReadyFunc) {
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -277,26 +270,17 @@ func registerReadyz(mux *http.ServeMux, readyFn ReadyFunc) {
 		if readyFn != nil {
 			ready, backend = readyFn()
 		}
-		w.Header().Set("Content-Type", "application/json")
 		if !ready {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_ = json.NewEncoder(w).Encode(readyStatus{
-				Status:       "not_ready",
-				QueueBackend: backend,
-			})
+			writeReadyzResponse(w, "not_ready", backend, nil)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(readyStatus{
-			Status:       "ready",
-			QueueBackend: backend,
-		})
+		writeReadyzResponse(w, "ready", backend, nil)
 	})
 }
 
 func registerObservability(mux *http.ServeMux, readyFn ReadyFunc, metrics *gatewayMetrics) {
 	registerHealthz(mux)
-	registerReadyz(mux, readyFn)
+	registerReadyzFromFunc(mux, readyFn)
 	if metrics == nil {
 		metrics = newGatewayMetrics()
 	}

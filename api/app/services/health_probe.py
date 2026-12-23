@@ -16,6 +16,25 @@ from app.config import Settings, profile_capabilities
 
 WorkspaceComponentHealth = Literal["healthy", "degraded", "unavailable"]
 
+QUEUE_LAG_DEGRADED_SECONDS = 30.0
+QUEUE_LAG_UNAVAILABLE_SECONDS = 300.0
+SPOOL_BYTES_DEGRADED = 64 * 1024 * 1024  # 64 MiB
+SPOOL_BYTES_UNAVAILABLE = 512 * 1024 * 1024  # 512 MiB
+
+
+def _non_negative_float(value: Any) -> float:
+    try:
+        return max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _non_negative_int(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
 
 async def probe_system_health(
     tenant_id: UUID, settings: Settings, store: Any
@@ -64,13 +83,25 @@ async def probe_system_health(
 
     if store is not None:
         try:
-            ingest_stats = await asyncio.wait_for(
+            raw_ingest_stats = await asyncio.wait_for(
                 store.get_ingest_stats(tenant_id), timeout=3.0
             )
         except Exception:  # noqa: BLE001
-            ingest_stats = {"data_sources_total": 0, "data_sources_enabled": 0}
+            raw_ingest_stats = {}
     else:
-        ingest_stats = {"data_sources_total": 0, "data_sources_enabled": 0}
+        raw_ingest_stats = {}
+
+    base_stats = raw_ingest_stats if isinstance(raw_ingest_stats, dict) else {}
+    ingest_stats: dict[str, Any] = {
+        "data_sources_total": _non_negative_int(base_stats.get("data_sources_total")),
+        "data_sources_enabled": _non_negative_int(base_stats.get("data_sources_enabled")),
+        "queue_lag_seconds": _non_negative_float(base_stats.get("queue_lag_seconds")),
+        "spool_bytes": _non_negative_int(base_stats.get("spool_bytes")),
+        "dropped_records": _non_negative_int(base_stats.get("dropped_records")),
+    }
+    for k, v in base_stats.items():
+        if k not in ingest_stats:
+            ingest_stats[k] = v
 
     overall = (
         "healthy"
@@ -125,7 +156,11 @@ def sanitize_workspace_status(
     vk_status = _map_component_status((raw_components.get("valkey") or {}).get("status"))
 
     ingest = raw_health.get("ingest") or {}
-    enabled_sources = int(ingest.get("data_sources_enabled") or 0)
+    enabled_sources = _non_negative_int(ingest.get("data_sources_enabled"))
+    queue_lag_seconds = _non_negative_float(ingest.get("queue_lag_seconds"))
+    spool_bytes = _non_negative_int(ingest.get("spool_bytes"))
+    dropped_records = _non_negative_int(ingest.get("dropped_records"))
+
     if pg_status == "unavailable":
         ingest_status: WorkspaceComponentHealth = "unavailable"
         ingest_detail = "Metadata store unreachable"
@@ -136,6 +171,30 @@ def sanitize_workspace_status(
     else:
         ingest_status = "degraded"
         ingest_detail = "0 enabled data sources"
+
+    core_statuses = (pg_status, ch_status, vk_status)
+    queue_summary_text = (
+        f"Lag {queue_lag_seconds:.0f}s, spool {spool_bytes}B, dropped {dropped_records}"
+    )
+    if all(s == "unavailable" for s in core_statuses):
+        queue_status: WorkspaceComponentHealth = "unavailable"
+        queue_detail = "Core stores unreachable"
+    elif (
+        queue_lag_seconds >= QUEUE_LAG_UNAVAILABLE_SECONDS
+        or spool_bytes >= SPOOL_BYTES_UNAVAILABLE
+    ):
+        queue_status = "unavailable"
+        queue_detail = queue_summary_text
+    elif (
+        dropped_records > 0
+        or queue_lag_seconds >= QUEUE_LAG_DEGRADED_SECONDS
+        or spool_bytes >= SPOOL_BYTES_DEGRADED
+    ):
+        queue_status = "degraded"
+        queue_detail = queue_summary_text
+    else:
+        queue_status = "healthy"
+        queue_detail = queue_summary_text
 
     components: list[dict[str, str]] = [
         {
@@ -162,13 +221,18 @@ def sanitize_workspace_status(
             "status": ingest_status,
             "detail": ingest_detail,
         },
+        {
+            "id": "queue_spool",
+            "name": "Queue & Spool",
+            "status": queue_status,
+            "detail": queue_detail,
+        },
     ]
 
-    core_statuses = (pg_status, ch_status, vk_status)
-    if all(s == "healthy" for s in core_statuses):
-        overall_status: WorkspaceComponentHealth = "healthy"
-    elif all(s == "unavailable" for s in core_statuses):
-        overall_status = "unavailable"
+    if all(s == "unavailable" for s in core_statuses):
+        overall_status: WorkspaceComponentHealth = "unavailable"
+    elif all(s == "healthy" for s in core_statuses) and queue_status == "healthy":
+        overall_status = "healthy"
     else:
         overall_status = "degraded"
 
@@ -180,6 +244,11 @@ def sanitize_workspace_status(
         "checked_at": checked_at,
         "version": version,
         "components": components,
+        "queue_spool": {
+            "queue_lag_seconds": queue_lag_seconds,
+            "spool_bytes": spool_bytes,
+            "dropped_records": dropped_records,
+        },
         "profile": profile_info["profile"],
         "capabilities": profile_info["capabilities"],
         "topology_limits": profile_info["topology_limits"],

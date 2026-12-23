@@ -301,3 +301,26 @@ func TestIngestSendOptionsGzip(t *testing.T) {
 		t.Fatalf("expected 1 gzip call option when enabled, got %d", len(opts))
 	}
 }
+
+func TestValidateCollectorStartupCompatibility(t *testing.T) {
+	if err := validateCollectorStartupCompatibility(func(string) string { return "" }); err != nil {
+		t.Fatalf("default contract version should pass, got: %v", err)
+	}
+	if err := validateCollectorStartupCompatibility(func(k string) string {
+		if k == "ZENVORA_EXPECTED_CONTRACT_VERSION" {
+			return "v1"
+		}
+		return ""
+	}); err != nil {
+		t.Fatalf("matching contract version v1 should pass, got: %v", err)
+	}
+	err := validateCollectorStartupCompatibility(func(k string) string {
+		if k == "ZENVORA_EXPECTED_CONTRACT_VERSION" {
+			return "v2"
+		}
+		return ""
+	})
+	if err == nil || !strings.Contains(err.Error(), "contract version mismatch") {
+		t.Fatalf("mismatched contract version should fail fast, got: %v", err)
+	}
+}
