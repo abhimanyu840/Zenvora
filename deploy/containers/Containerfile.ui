@@ -1,0 +1,28 @@
+# Repo-root build context required: podman build -f deploy/containers/Containerfile.ui .
+FROM docker.io/library/node:24-alpine AS builder
+WORKDIR /src/ui
+
+COPY ui/package.json ui/package-lock.json ./
+COPY ui/packages/design-system/package.json ./packages/design-system/
+COPY ui/packages/shell/package.json ./packages/shell/
+COPY ui/packages/mfe-metrics/package.json ./packages/mfe-metrics/
+COPY ui/packages/mfe-hosts/package.json ./packages/mfe-hosts/
+COPY ui/packages/mfe-logs/package.json ./packages/mfe-logs/
+COPY ui/packages/mfe-alerts/package.json ./packages/mfe-alerts/
+COPY ui/packages/mfe-incidents/package.json ./packages/mfe-incidents/
+COPY ui/packages/mfe-topology/package.json ./packages/mfe-topology/
+COPY ui/packages/mfe-admin/package.json ./packages/mfe-admin/
+COPY ui/packages/mfe-connections/package.json ./packages/mfe-connections/
+COPY ui/packages/mfe-dashboards/package.json ./packages/mfe-dashboards/
+COPY ui/packages/mfe-service-health/package.json ./packages/mfe-service-health/
+COPY ui/packages/mfe-storage/package.json ./packages/mfe-storage/
+COPY ui/packages/mfe-traces/package.json ./packages/mfe-traces/
+RUN npm ci
+
+COPY ui ./
+RUN npm run build
+
+FROM docker.io/library/caddy:2-alpine
+COPY deploy/compose/reverse-proxy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /src/ui/dist /srv/ui
+EXPOSE 443

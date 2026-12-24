@@ -48,7 +48,7 @@ try {
     try {
         & go run ./cmd/migrate up
         if ($LASTEXITCODE -ne 0) { throw "migrate up failed ($LASTEXITCODE)" }
-        & go run ./cmd/migrate seed
+        & go run ./cmd/migrate seed --allow-dev-seed
         if ($LASTEXITCODE -ne 0) { throw "migrate seed failed ($LASTEXITCODE)" }
     } finally {
         Pop-Location

@@ -89,7 +89,7 @@ pub struct AgentConfig {
 impl AgentConfig {
     pub fn from_env_and_args() -> Self {
         let mut cfg = Self {
-            gateway_addr: env_or("ZENVORA_GATEWAY_ADDR", "https://127.0.0.1:4317"),
+            gateway_addr: env_or("ZENVORA_GATEWAY_ADDR", "https://127.0.0.1:9443"),
             domain_name: env_or("ZENVORA_DOMAIN_NAME", "localhost"),
             tenant_id: env_or("ZENVORA_TENANT_ID", "00000000-0000-0000-0000-000000000001"),
             host_id: env_or("ZENVORA_HOST_ID", "local-host"),

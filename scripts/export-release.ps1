@@ -237,7 +237,7 @@ Lightweight, hybrid, self-hosted enterprise observability and correlation platfo
 2. Run migrations and seed initial tenant:
    ````powershell
    .\bin\zenvora-migrate.exe up
-   .\bin\zenvora-migrate.exe seed
+   .\bin\zenvora-migrate.exe seed --allow-dev-seed
    ````
 3. Generate mTLS certificates (never reuse dev keys in production):
    ````powershell

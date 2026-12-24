@@ -25,7 +25,7 @@ echo "[api-e2e] 1. Starting compose stack (standard profile)..."
 $COMPOSE_CMD -f "$REPO_ROOT/deploy/compose/compose.yml" --profile standard up -d --wait
 
 echo "[api-e2e] 2. Running storage migrations & seed..."
-(cd "$REPO_ROOT/storage" && go run ./cmd/migrate up && go run ./cmd/migrate seed)
+(cd "$REPO_ROOT/storage" && go run ./cmd/migrate up && ZENVORA_ENV=dev go run ./cmd/migrate seed)
 (cd "$REPO_ROOT/gateway" && go run ./cmd/pki --out-dir ../deploy/certs --tenant-id 11111111-1111-1111-1111-111111111111 --host-id tenantA-host-01)
 
 PYTHON_BIN="$REPO_ROOT/api/.venv/bin/python"

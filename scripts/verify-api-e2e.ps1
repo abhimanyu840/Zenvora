@@ -21,7 +21,7 @@ Write-Host "[api-e2e] 2. Running storage migrations & seed..."
 Push-Location (Join-Path $RepoRoot "storage")
 try {
     & go run ./cmd/migrate up
-    & go run ./cmd/migrate seed
+    & go run ./cmd/migrate seed --allow-dev-seed
 } finally { Pop-Location }
 
 Push-Location (Join-Path $RepoRoot "gateway")

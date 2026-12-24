@@ -1,0 +1,23 @@
+# Repo-root build context required: podman build -f deploy/containers/Containerfile.api .
+# Includes sibling runtime packages ai/ and connectors/ imported by api/app/routers/*.
+FROM docker.io/library/python:3.11-slim AS builder
+WORKDIR /wheels
+COPY api/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+FROM docker.io/library/python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app:/app/api
+
+RUN groupadd -r -g 10001 zenvora && useradd -r -u 10001 -g zenvora zenvora
+WORKDIR /app
+
+COPY --from=builder /install /usr/local
+COPY api ./api
+COPY ai ./ai
+COPY connectors ./connectors
+
+USER zenvora
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

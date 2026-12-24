@@ -2,20 +2,21 @@
 gsd_state_version: "1.0"
 milestone: "v2.3 / v3.0 (parallel)"
 milestone_name: "Validation, Hardening & Gap Closure (v2.3) + Canonical Architecture & TCO (v3.0)"
-current_phase: "19a (v2.3) / 57 (v3.0)"
-current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 57 (TCO Benchmarks & Release Gate — Stage 1 partial, UAT 6/6 pass)"
-status: phase_57_uat_complete_open_local_failures
-stopped_at: "Phase 55 (576ba11) & Phase 56 (e4cd2d8) committed on main; Phase 57 executed uncommitted on e4cd2d8 (Stage 1: LOCAL_PARTIAL_WITH_OPEN_FAILURES [S1/S6/S8]; Stage 2: NOT_READY; UAT 6/6 pass); EGM drift report + post-execution sync complete"
-last_updated: "2026-12-24T04:05:00Z"
+current_phase: "19a (v2.3) / 58 (v3.0)"
+current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 58 (Hosted Deployment & Pilot Readiness — executed, UAT verified_local_with_deferred_live_validation)"
+status: phase_58_uat_verified_local_with_deferred_live_validation
+stopped_at: "Phase 55 (576ba11), Phase 56 (e4cd2d8), Phase 57 (06ef7ba) committed on main; Phase 58 (58-01..58-05) executed uncommitted, EGM review/drift reconciled (docs/designs/2026-12-24_DRIFT_REPORT.md, goldfish_review_report.md), and 58-UAT.md completed (7/7 local pass, 2 exceptions [S6, S8], 4 deferred [OQ-1..OQ-4, Stage 1, Stage 2a/2b/2c, HUMAN REVIEW] -> DEFERRED_TO_REAL_SERVER_VALIDATION)"
+last_updated: "2026-12-24T00:45:00Z"
 last_activity: 2026-12-24
-last_activity_desc: "Phase 57 executed (57-01..57-05), UAT 6/6 passed (57-UAT.md), EGM Round 1 + drift report reconciled (docs/designs/2026-12-24_DRIFT_REPORT.md)"
-state_head: e4cd2d8d530a033e4e6669fdec74803b56b761e0
+last_activity_desc: "Phase 58 UAT (58-UAT.md) completed: 7/7 local checks passed post-EGM drift fixes; Stage 1/2, OQ-1..OQ-4, S6, S8, and [HUMAN REVIEW] remain DEFERRED_TO_REAL_SERVER_VALIDATION"
+state_head: 06ef7bab6c5b0ba1b784afdbec28da7e9c2578c0
 progress:
   v2_3_phase_19a: "7/7 plans executed, status: human_needed"
   v3_0_phase_54: "7/7 plans executed (54-01..54-07), committed (6178eef, f24793a, 4cbd153, 25d03bd)"
-  v3_0_phase_55: "committed (576ba11); human/real-server reviews deferred"
+  v3_0_phase_55: "committed (576ba11); human/real-server reviews deferred (merged into register rows 10a..10f)"
   v3_0_phase_56: "committed (e4cd2d8); human/real-server reviews deferred"
-  v3_0_phase_57: "5/5 plans executed uncommitted on e4cd2d8; UAT 6/6 pass (verified_with_deferred_reviews); Stage 1 LOCAL_PARTIAL_WITH_OPEN_FAILURES (S1, S6, S8)"
+  v3_0_phase_57: "committed (06ef7ba); UAT 6/6 pass (verified_with_deferred_reviews); Stage 1 S1/S6/S8 re-run under Phase 58 Gate 0"
+  v3_0_phase_58: "5/5 plans executed (58-01..58-05, uncommitted on 06ef7ba); EGM review/drift reconciled; 58-UAT.md completed (verified_local_with_deferred_live_validation; Stage 1/2 & OQ-1..OQ-4 DEFERRED_TO_REAL_SERVER_VALIDATION)"
 ---
 
 # Project State
@@ -31,13 +32,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 ## Current Position
 
-- **Baseline `HEAD`:** `e4cd2d8` (`e4cd2d8d530a033e4e6669fdec74803b56b761e0`) on `main`.
+- **Baseline `HEAD`:** `06ef7ba` (`06ef7bab6c5b0ba1b784afdbec28da7e9c2578c0`) on `main`.
 - **`v2.3` Track — Phase 19a (Scale & Gateway Design):** `7 of 7` plans executed (`19a-01..07`; `23/23` must-haves verified); `Status: human_needed` (see `19a-VERIFICATION.md`).
 - **`v3.0` Track — Phase 54 (Stabilization Closeout):** Committed (`6178eef`, `f24793a`, `4cbd153`, `25d03bd`).
-- **`v3.0` Track — Phase 55 (Site Collector & WAN Edge):** Committed (`576ba11`); human/real-server reviews deferred.
+- **`v3_0` Track — Phase 55 (Site Collector & WAN Edge):** Committed (`576ba11`); 6 `[HUMAN REVIEW]` items (`T-55-01..10`) merged into `docs/validation/real-server-validation-register.md` rows `10a..10f` (`DEFERRED_TO_REAL_SERVER_VALIDATION`).
 - **`v3.0` Track — Phase 56 (Storage Reliability):** Committed (`e4cd2d8`); human/real-server reviews deferred.
-- **`v3.0` Track — Phase 57 (TCO Benchmarks, E2E & Release Gate):** `5/5` plans executed uncommitted on `e4cd2d8`; `57-UAT.md` `6/6` passed (`verified_with_deferred_reviews`); Stage 1 `LOCAL_PARTIAL_WITH_OPEN_FAILURES` (`S1`, `S6`, `S8`); Stage 2 `NOT_READY` / `DEFERRED_TO_REAL_SERVER_VALIDATION`.
-- **Last activity:** 2026-12-24 — Executed Phase 57 (`57-01..57-05`), completed UAT (`57-UAT.md`), and reconciled EGM drift (`docs/designs/2026-12-24_DRIFT_REPORT.md`).
+- **`v3.0` Track — Phase 57 (TCO Benchmarks, E2E & Release Gate):** Committed (`06ef7ba`); `57-UAT.md` `6/6` passed (`verified_with_deferred_reviews`).
+- **`v3.0` Track — Phase 58 (Hosted Deployment & Pilot Readiness):** `5 of 5` plans executed (`58-01..58-05`, uncommitted on `06ef7ba`); EGM drift review (`docs/designs/2026-12-24_DRIFT_REPORT.md`) and Goldfish fixes (`goldfish_review_report.md`) reconciled; `58-UAT.md` completed (`verified_local_with_deferred_live_validation`: `7` local checks `pass`, `2` exceptions [`S6` `EXCEPTION_PENDING_PACKAGE_APPROVAL`, `S8` `1/264` Newman latency flake `661ms` vs `<500ms`], `4` deferred [`OQ-1..OQ-4`, Stage 1 Linux VM, Stage 2a/2b/2c pilot, `[HUMAN REVIEW]`]). Stage 1 & Stage 2 verdicts remain `DEFERRED_TO_REAL_SERVER_VALIDATION` (`docs/validation/phase-58-pilot-report.md`).
+- **Last activity:** 2026-12-24 — Completed non-interactive Phase 58 UAT (`58-UAT.md`) after Plans `58-01..58-05` and EGM/Goldfish drift reconciliation; updated `.planning/STATE.md` (no git commit).
 
 ## Performance Metrics
 

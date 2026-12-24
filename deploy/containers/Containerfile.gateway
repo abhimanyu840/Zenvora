@@ -1,0 +1,25 @@
+# Repo-root build context required: podman build -f deploy/containers/Containerfile.gateway .
+# Aligns with gateway/go.mod replace directives (../mapper, ../proto/gen/go, ../storage).
+FROM docker.io/library/golang:1.26-alpine AS builder
+WORKDIR /src
+
+COPY proto/gen/go ./proto/gen/go
+COPY mapper ./mapper
+COPY storage ./storage
+COPY gateway ./gateway
+
+WORKDIR /src/gateway
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gateway ./cmd/gateway \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/pki ./cmd/pki
+
+FROM docker.io/library/alpine:3.21
+RUN addgroup -S zenvora && adduser -S -G zenvora -u 10001 zenvora \
+    && mkdir -p /var/lib/zenvora/spool /etc/zenvora/pki \
+    && chown -R zenvora:zenvora /var/lib/zenvora
+
+COPY --from=builder /out/gateway /usr/local/bin/gateway
+COPY --from=builder /out/pki /usr/local/bin/pki
+
+USER zenvora
+EXPOSE 9443 4317 4318 8081
+ENTRYPOINT ["/usr/local/bin/gateway"]

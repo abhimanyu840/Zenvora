@@ -19,7 +19,7 @@ podman compose -f "$COMPOSE_FILE" up -d --wait postgres clickhouse
 echo "[phase5] 2. Running storage migrations, idempotent seed, and Postgres Phase 5 RLS + immutability tests..."
 (cd "$ROOT_DIR/storage" && {
   go run ./cmd/migrate up || { sleep 5; go run ./cmd/migrate up; }
-  go run ./cmd/migrate seed
+  ZENVORA_ENV=dev go run ./cmd/migrate seed
   go test -race -v ./postgres/...
 })
 

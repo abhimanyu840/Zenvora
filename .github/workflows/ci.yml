@@ -141,8 +141,8 @@ jobs:
         working-directory: storage
         run: |
           go run ./cmd/migrate up
-          go run ./cmd/migrate seed
-          go run ./cmd/migrate seed
+          ZENVORA_ENV=dev go run ./cmd/migrate seed
+          ZENVORA_ENV=dev go run ./cmd/migrate seed
           go test -race -v ./...
 
   rust:

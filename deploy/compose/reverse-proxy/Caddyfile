@@ -1,0 +1,28 @@
+{$ZENVORA_SITE_ADDRESS::443} {
+	encode gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Unbuffered SSE live metric stream (keep /readyz internal-only).
+	handle /api/v1/metrics/stream {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	# API reverse proxy.
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Static React SPA.
+	handle {
+		root * /srv/ui
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -91,16 +91,18 @@ def _parse_open_box_mode(raw: str | None) -> str:
     return "off"
 
 
-def _parse_valkey_endpoint() -> tuple[str, int]:
+def _parse_valkey_endpoint() -> tuple[str, int, str]:
     raw_url = os.environ.get("ZENVORA_VALKEY_URL", "").strip()
     default_host = os.environ.get("ZENVORA_VALKEY_HOST", "127.0.0.1").strip() or "127.0.0.1"
     default_port = int(os.environ.get("ZENVORA_VALKEY_PORT", "6379"))
+    env_password = os.environ.get("ZENVORA_VALKEY_PASSWORD", "").strip()
     if raw_url:
         parsed = urlparse(raw_url if "://" in raw_url else f"redis://{raw_url}")
         host = parsed.hostname or default_host
         port = parsed.port or default_port
-        return host, port
-    return default_host, default_port
+        password = parsed.password if parsed.password is not None else env_password
+        return host, port, password
+    return default_host, default_port, env_password
 
 
 @dataclass(frozen=True)
@@ -114,6 +116,7 @@ class Settings:
     cors_origins: list[str]
     valkey_host: str = "127.0.0.1"
     valkey_port: int = 6379
+    valkey_password: str = ""
     sse_poll_interval_seconds: float = 1.5
     gateway_live_url: str = "http://127.0.0.1:4318"
     gateway_live_internal_key: str = ""
@@ -134,7 +137,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        valkey_host, valkey_port = _parse_valkey_endpoint()
+        valkey_host, valkey_port, valkey_password = _parse_valkey_endpoint()
         return cls(
             pg_app_dsn=os.environ.get(
                 "ZENVORA_PG_APP_DSN",
@@ -147,6 +150,7 @@ class Settings:
             ch_db=os.environ.get("ZENVORA_CH_DB", "zenvora"),
             valkey_host=valkey_host,
             valkey_port=valkey_port,
+            valkey_password=valkey_password,
             cors_origins=_parse_csv(
                 os.environ.get(
                     "ZENVORA_CORS_ORIGINS",

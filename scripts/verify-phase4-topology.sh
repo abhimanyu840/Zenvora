@@ -23,7 +23,7 @@ podman compose -f "$COMPOSE_FILE" --profile standard up -d --wait
 echo "[phase4] 2. Running storage migrations, idempotent seed, and Postgres RLS tests..."
 (cd "$ROOT_DIR/storage" && {
   go run ./cmd/migrate up || { sleep 5; go run ./cmd/migrate up; }
-  go run ./cmd/migrate seed
+  ZENVORA_ENV=dev go run ./cmd/migrate seed
   go test -race -v ./postgres/...
 })
 

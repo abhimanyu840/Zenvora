@@ -159,6 +159,7 @@
 - [ ] **Phase 55: Shared Agentless Runtime, Site Collector WAN Buffering, Edge Reduction & Fenced HA** (`P55-01..P55-06` / `49-13`..`49-18`)
 - [ ] **Phase 56: ClickHouse Storage Efficiency, Cold-Archive Restore, Local-First Query Budgets, Security & Operations** (`P56-01..P56-06` / `49-22`..`49-27`)
 - [ ] **Phase 57: Reproducible TCO Benchmark Harness, WAN Reduction Proof, Competitive Analysis & Release Readiness** (`P57-01..P57-07` / `49-28`..`49-34`)
+- [ ] **Phase 58: Hosted Deployment & Real-Server Pilot Readiness** (`P58-G0`, `P58-S1`, `P58-S2`, per [phase-58-hosted-deployment-pilot-readiness.md](../docs/designs/phase-58-hosted-deployment-pilot-readiness.md))
 
 ### Phase 17: Agent on Linux & Packaging
 **Goal:** Deliver multi-architecture Linux (`x86_64` + `aarch64`) static `musl` and `glibc` verification, `.deb`/`.rpm`/`.tar.gz` + hardened `systemd` and Windows WiX MSI packaging, reproducible containerized Linux RSS/CPU competitor benchmarks, hard CI footprint gates (`<= 7 MiB` binary, `<= 10 MiB` idle RSS), Ed25519-signed canary auto-update with startup health-check rollback, SQLite `ENOSPC`/corruption recovery tests, mTLS agent self-observability, fleet rollout ring API/UI integration in `api/` and `mfe-hosts`, `#![forbid(unsafe_code)]` + transitive `unsafe` audit, and complete deletion of direct DB sinks from `agent/`.
@@ -283,3 +284,18 @@
   - [ ] `57-03-PLAN.md` — `collectors/internal/netflow/wan_bench_test.go`, `collectors/cmd/wan-bench/main.go` & `wan-efficiency-proof.md` (Wave 2)
   - [ ] `57-04-PLAN.md` — 5-competitor sensitivity model in `scripts/tco_calculator.py` + tests & `tco-results.md` (Wave 3)
   - [ ] `57-05-PLAN.md` — `scripts/verify-phase57-matrix.ps1` (17-scenario E2E matrix), independent non-author review (`49-33`) & `[HUMAN REVIEW]` `phase-49-completion-report.md` + Phase 58 backlog (Wave 4)
+
+### Phase 58: Hosted Deployment & Real-Server Pilot Readiness
+**Goal:** Close Pre-Entry Gate 0 (`S1`, `S6`, `S8`, `.planning/STATE.md` sync, and unified `[HUMAN REVIEW]` register classification), finish the remaining Stage 1 surgical fixes (`gateway/cmd/pki`, `storage/cmd/migrate`, `deploy/agent/zenvora-agent.service`, `agent/crates/agent-core`), `scripts/bootstrap-hosted-lite.sh`, and Hosted Lite operational runbook on top of the remediated `B-1..B-5` foundation, then execute evidence-gated Stage 1 (`HOSTED_READY`) and outbound-first Stage 2 (`PILOT_VALIDATED`) validation on real Linux and pilot infrastructure without fabricating missing hardware or human sign-offs.
+**Depends on:** Phase 57
+**Requirements:** P58-G0, P58-S1, P58-S2
+**Success Criteria** (what must be TRUE):
+  1. Pre-Entry Gate 0 closes or records approved exceptions for Phase 57 Stage 1 (`S1`, `S6`, `S8`), reconciles `.planning/STATE.md`, and merges/classifies Phase 55's 6 `[HUMAN REVIEW]` items (`T-55-01..10`) plus `#2a`/`#2b` in `docs/validation/real-server-validation-register.md`.
+  2. Remaining Stage 1 code fixes (`gateway/cmd/pki`, `storage/cmd/migrate`, `deploy/agent/zenvora-agent.service`, `agent/crates/agent-core/src/lib.rs`), `scripts/bootstrap-hosted-lite.sh`, and `docs/operations/hosted-lite-deployment-guide.md` pass all local unit/static/footprint checks.
+  3. Live Linux VM validation (`HOSTED_READY`) and outbound-first pilot validation (`PILOT_VALIDATED` — real Linux host + real SNMP/Brocade target) are strictly separated, human-gated, and recorded in `docs/validation/phase-58-pilot-report.md` (or honestly reported `BLOCKED` / `DEFERRED_TO_REAL_SERVER_VALIDATION` when external infra/review is unavailable).
+**Plans:** 5 plans (4 waves)
+  - [ ] `58-01-PLAN.md` — Pre-Entry Gate 0 closeout: Phase 55 `[HUMAN REVIEW]` merge (`T-55-01..10`), `#2a`/`#2b` split, `STATE.md` sync, blocking `S6` `jsonschema` approval + `OQ-1..OQ-4`, and `S1`/`S6`/`S8` execution (Wave 1)
+  - [ ] `58-02-PLAN.md` — `gateway/cmd/pki/main.go` hosted modes (`--mode`, `--ca-dir`, `--days`, SANs, `0600` keys) + `main_test.go`, `zenvora-agent.service`, `agent.env.example`, and `agent-core/src/lib.rs:92` default `:9443` (Wave 2)
+  - [ ] `58-03-PLAN.md` — Fail-closed `migrate seed` + idempotent `bootstrap-hosted` (`token_prefix` `zv_<8-hex>`, `0600` `--token-out`, safe SQL quoting) + `bootstrap_test.go` + all 12 `migrate seed` callers (Wave 2)
+  - [ ] `58-04-PLAN.md` — `scripts/bootstrap-hosted-lite.sh` (`--entrypoint /usr/local/bin/pki`, dynamic `GATEWAY_UID`/`GATEWAY_GID` `10001:101`, `0750` `${PKI_DIR}`, `--user 0:0` `bootstrap-hosted`, internal `/readyz`), `docs/operations/hosted-lite-deployment-guide.md`, and local Compose/Valkey/SSE checks (Wave 3)
+  - [ ] `58-05-PLAN.md` — Human-gated Stage 1 live Linux VM (`HOSTED_READY`), Stage 2 outbound pilot (`2a` Linux host, `2b` SNMP/Brocade two-tier, `2c` UI/SSE/alert), and honest `docs/validation/phase-58-pilot-report.md` (Wave 4)

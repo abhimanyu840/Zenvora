@@ -21,7 +21,7 @@ echo "[scale] 1. Starting Podman Compose (standard profile)..."
 podman compose -f "$COMPOSE_FILE" --profile standard up -d --wait
 
 echo "[scale] 2. Running storage migrations and idempotent seed..."
-(cd "$ROOT_DIR/storage" && go run ./cmd/migrate up && go run ./cmd/migrate seed)
+(cd "$ROOT_DIR/storage" && go run ./cmd/migrate up && ZENVORA_ENV=dev go run ./cmd/migrate seed)
 
 echo "[scale] 3. Generating dev mTLS PKI into deploy/certs/..."
 (cd "$ROOT_DIR/gateway" && go run ./cmd/pki --out-dir ../deploy/certs --tenant-id "$TENANT_ID" --host-id "$HOST_ID")

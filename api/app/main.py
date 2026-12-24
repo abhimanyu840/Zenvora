@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import socket
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
@@ -174,9 +173,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 client.close()
 
         def _check_valkey() -> bool:
-            with socket.create_connection((cfg.valkey_host, cfg.valkey_port), timeout=1.5) as s:
-                s.sendall(b"*1\r\n$4\r\nPING\r\n")
-                return b"PONG" in s.recv(64)
+            from app.services.health_probe import check_valkey_sync
+
+            return check_valkey_sync(
+                cfg.valkey_host,
+                cfg.valkey_port,
+                cfg.valkey_password,
+                timeout=1.5,
+            )
 
         results = await asyncio.gather(
             asyncio.to_thread(_check_pg),

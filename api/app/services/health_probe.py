@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import os
 import socket
 import time
@@ -27,8 +28,31 @@ SPOOL_BYTES_UNAVAILABLE = 512 * 1024 * 1024  # 512 MiB
 DEFAULT_CACHE_TTL_SECONDS = 5.0
 _MAX_HEALTH_CACHE_ENTRIES = 256
 _HEALTH_CACHE: dict[
-    tuple[str, str, str, str, int, str, int], tuple[float, dict[str, Any]]
+    tuple[str, str, str, str, int, str, int, str], tuple[float, dict[str, Any]]
 ] = {}
+
+
+def check_valkey_sync(
+    host: str,
+    port: int,
+    password: str = "",
+    timeout: float = 1.5,
+) -> bool:
+    """Ping Valkey over RESP2, authenticating with AUTH when password is set."""
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        if password:
+            pw_bytes = password.encode("utf-8")
+            pw_len = str(len(pw_bytes)).encode("ascii")
+            cmd = b"*2\r\n$4\r\nAUTH\r\n$" + pw_len + b"\r\n" + pw_bytes + b"\r\n"
+            sock.sendall(cmd)
+            auth_resp = sock.recv(128)
+            if not auth_resp.startswith(b"+OK"):
+                return False
+        sock.sendall(b"*1\r\n$4\r\nPING\r\n")
+        ping_resp = sock.recv(64)
+        return ping_resp.startswith(b"+PONG") or (
+            b"PONG" in ping_resp and not ping_resp.startswith(b"-")
+        )
 
 
 def clear_health_cache() -> None:
@@ -65,6 +89,11 @@ async def probe_system_health(
     else:
         effective_ttl = max(0.0, float(ttl_seconds))
 
+    pw_fp = (
+        hashlib.sha256(settings.valkey_password.encode("utf-8")).hexdigest()[:12]
+        if settings.valkey_password
+        else ""
+    )
     cache_key = (
         str(tenant_id),
         settings.deployment_profile,
@@ -73,6 +102,7 @@ async def probe_system_health(
         settings.ch_port,
         settings.valkey_host,
         settings.valkey_port,
+        pw_fp,
     )
     if effective_ttl > 0.0:
         cached = _HEALTH_CACHE.get(cache_key)
@@ -103,10 +133,12 @@ async def probe_system_health(
             client.close()
 
     def _check_valkey() -> dict[str, Any]:
-        addr = (settings.valkey_host, settings.valkey_port)
-        with socket.create_connection(addr, timeout=1.5) as sock:
-            sock.sendall(b"*1\r\n$4\r\nPING\r\n")
-            ok = b"PONG" in sock.recv(64)
+        ok = check_valkey_sync(
+            settings.valkey_host,
+            settings.valkey_port,
+            settings.valkey_password,
+            timeout=1.5,
+        )
         return {"status": "healthy" if ok else "degraded"}
 
     async def _bounded(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:

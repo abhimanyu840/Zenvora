@@ -1,0 +1,17 @@
+# Repo-root build context required: podman build -f deploy/containers/Containerfile.migrate .
+# Aligns with storage/go.mod replace directive (../proto/gen/go).
+FROM docker.io/library/golang:1.26-alpine AS builder
+WORKDIR /src
+
+COPY proto/gen/go ./proto/gen/go
+COPY storage ./storage
+
+WORKDIR /src/storage
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+
+FROM docker.io/library/alpine:3.21
+RUN addgroup -S zenvora && adduser -S -G zenvora -u 10001 zenvora
+COPY --from=builder /out/migrate /usr/local/bin/migrate
+
+USER zenvora
+ENTRYPOINT ["/usr/local/bin/migrate"]

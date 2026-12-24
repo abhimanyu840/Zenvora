@@ -37,12 +37,14 @@ kubectl -n "${NAMESPACE}" exec statefulset/zenvora-clickhouse -- \
 ## 2. PostgreSQL + pgvector (`tenants`, `hosts`, `alerts`, `incidents`, `topology`, `embeddings`)
 
 ### Backup (`pg_dump` custom format)
+> **WARNING (`FORCE ROW LEVEL SECURITY`):** Always run `pg_dump` / `pg_restore` as `zenvora_migrator` (which holds `BYPASSRLS`), **never** as `zenvora_app` (`NOBYPASSRLS`). Running `pg_dump` as `zenvora_app` silently exports **zero rows** from RLS-protected tables.
+
 ```bash
 NAMESPACE=zenvora
 BACKUP_DATE=$(date -u +%Y%m%dT%H%M%SZ)
 
 kubectl -n "${NAMESPACE}" exec statefulset/zenvora-postgres -- \
-  pg_dump -U zenvora_app -d zenvora -Fc --no-owner > "./zenvora-pg-${BACKUP_DATE}.dump"
+  pg_dump -U zenvora_migrator -d zenvora -Fc --no-owner > "./zenvora-pg-${BACKUP_DATE}.dump"
 sha256sum "./zenvora-pg-${BACKUP_DATE}.dump" > "./zenvora-pg-${BACKUP_DATE}.dump.sha256"
 ```
 
@@ -50,7 +52,7 @@ sha256sum "./zenvora-pg-${BACKUP_DATE}.dump" > "./zenvora-pg-${BACKUP_DATE}.dump
 ```bash
 sha256sum -c "./zenvora-pg-${BACKUP_DATE}.dump.sha256"
 kubectl -n "${NAMESPACE}" exec -i statefulset/zenvora-postgres -- \
-  pg_restore -U zenvora_app -d zenvora --clean --if-exists < "./zenvora-pg-${BACKUP_DATE}.dump"
+  pg_restore -U zenvora_migrator -d zenvora --clean --if-exists < "./zenvora-pg-${BACKUP_DATE}.dump"
 ```
 
 ---
