@@ -8,12 +8,14 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${1:-$ROOT_DIR/dist}"
 
-if command -v docker >/dev/null 2>&1; then
-  CTR="docker"
+if [[ -n "${CTR:-}" ]]; then
+  CTR="$CTR"
 elif command -v podman >/dev/null 2>&1; then
   CTR="podman"
+elif command -v docker >/dev/null 2>&1; then
+  CTR="docker"
 else
-  echo "[pkg-verify] ERROR: neither docker nor podman found in PATH" >&2
+  echo "[pkg-verify] ERROR: neither podman nor docker found in PATH" >&2
   exit 1
 fi
 

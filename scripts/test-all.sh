@@ -20,7 +20,7 @@ PY_BIN="python3"
 if [[ -x "api/.venv/bin/python" ]]; then
   PY_BIN="api/.venv/bin/python"
 fi
-PYTHONPATH=".:api" "$PY_BIN" -m pytest api/tests connectors/tests ai/tests -q
+PYTHONPATH=".:api" "$PY_BIN" -m pytest api/tests connectors/tests ai/tests scripts/tests -q
 
 echo "=== [4/4] Frontend UI (vitest) ==="
 npm --prefix ui test

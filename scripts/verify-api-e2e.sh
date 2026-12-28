@@ -13,12 +13,15 @@ GW_OTLP_PORT="${GW_OTLP_PORT:-14317}"
 JWKS_PORT="${JWKS_PORT:-18089}"
 QUICK="${QUICK:-0}"
 
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  COMPOSE_CMD="docker compose"
+if [[ -n "${COMPOSE_CMD:-}" ]]; then
+  COMPOSE_CMD="$COMPOSE_CMD"
 elif command -v podman >/dev/null 2>&1; then
   COMPOSE_CMD="podman compose"
-else
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   COMPOSE_CMD="docker compose"
+else
+  echo "[api-e2e] ERROR: neither podman nor docker found in PATH" >&2
+  exit 1
 fi
 
 echo "[api-e2e] 1. Starting compose stack (standard profile)..."
