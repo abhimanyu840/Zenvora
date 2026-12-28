@@ -162,6 +162,95 @@ export interface DashboardLiveData {
   seriesByMetric: Record<string, DashboardMetricPoint[]>;
   fetchedAt: string | null;
   partialErrors?: string[];
+  widgetResults?: Record<string, DashboardWidgetQueryResult>;
+  rateHint?: string | null;
+}
+
+export const MAX_WIDGETS_PER_DASHBOARD = 24;
+export const MAX_QUERIES_PER_WIDGET = 4;
+export const MAX_SERIES_PER_CHART = 20;
+export const MAX_RATE_WINDOW_SECONDS = 6 * 3600;
+
+export type WidgetQueryStatus =
+  | 'ok'
+  | 'empty'
+  | 'partial'
+  | 'error'
+  | 'limit_exceeded'
+  | 'disabled';
+
+export interface DashboardQueryMatcher {
+  label: string;
+  op: '=' | '!=' | '=~' | '!~';
+  value: string;
+}
+
+export interface DashboardStructuredQuery {
+  id?: string;
+  metric_name: string;
+  func?: 'rate' | 'avg_over_time' | null;
+  range_window?: string | null;
+  aggregation?: 'sum' | 'avg' | 'min' | 'max' | 'quantile' | null;
+  quantile?: number | null;
+  by_labels?: string[];
+  matchers?: DashboardQueryMatcher[];
+  disabled?: boolean;
+  raw_query?: string | null;
+}
+
+export interface DashboardWidgetQuerySpec {
+  widget_id: string;
+  queries: DashboardStructuredQuery[];
+  top_n?: number | null;
+}
+
+export interface DashboardBatchQueryRequest {
+  widgets: DashboardWidgetQuerySpec[];
+  start?: string;
+  end?: string;
+  step?: string;
+  variables?: Record<string, string>;
+}
+
+export interface DashboardSeriesResult {
+  query_id: string;
+  metric: Record<string, string>;
+  values: Array<[number, string]>;
+}
+
+export interface DashboardWidgetQueryResult {
+  widget_id: string;
+  status: WidgetQueryStatus;
+  series: DashboardSeriesResult[];
+  total_series: number;
+  truncated_series: boolean;
+  errors: string[];
+  hint?: string | null;
+  cache_hits?: number;
+  deduped_queries?: number;
+}
+
+export interface DashboardBatchQueryResponse {
+  status: 'ok' | 'partial' | 'empty';
+  results: DashboardWidgetQueryResult[];
+  stats: {
+    requested_queries: number;
+    unique_queries: number;
+    executed_queries: number;
+    cache_hits: number;
+    deduped_queries: number;
+  };
+}
+
+/**
+ * Escape a PromQL matcher value (backslashes, double quotes, newlines).
+ */
+export function escapePromqlMatcherValue(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r');
 }
 
 export interface KioskSnapshotResponse {
@@ -932,13 +1021,124 @@ function rangeSeconds(range: DashboardTimeRange): { durationSec: number; stepSec
   }
 }
 
+export async function batchQueryDashboards(
+  token: string,
+  payload: DashboardBatchQueryRequest,
+  signal?: AbortSignal,
+): Promise<DashboardBatchQueryResponse> {
+  let response: Response;
+  try {
+    response = await fetch('/api/v1/dashboards/query', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError(
+      0,
+      err instanceof Error ? err.message : 'Network error executing dashboard batch query',
+      { causeClass: 'network' },
+    );
+  }
+
+  if (!response.ok) {
+    let message = response.statusText || 'Dashboard batch query failed';
+    let hint: string | undefined;
+    try {
+      const errBody = (await response.json()) as { detail?: unknown; message?: unknown };
+      if (typeof errBody?.detail === 'string') {
+        message = errBody.detail;
+      } else if (errBody?.detail && typeof errBody.detail === 'object') {
+        const detailObj = asRecord(errBody.detail);
+        if (typeof detailObj.message === 'string') {
+          message = detailObj.message;
+        }
+        if (typeof detailObj.hint === 'string') {
+          hint = detailObj.hint;
+        }
+      } else if (typeof errBody?.message === 'string') {
+        message = errBody.message;
+      }
+    } catch {
+      // ignore non-JSON error bodies
+    }
+    const fullMessage = hint ? `${message} ${hint}` : message;
+    throw new ApiError(response.status, fullMessage, { detail: fullMessage });
+  }
+
+  const body = asRecord(await response.json());
+  const rawResults = Array.isArray(body.results) ? body.results : [];
+  const results: DashboardWidgetQueryResult[] = rawResults.map((item) => {
+    const obj = asRecord(item);
+    const rawStatus = asString(obj.status, 'empty') as WidgetQueryStatus;
+    const rawSeries = Array.isArray(obj.series) ? obj.series : [];
+    const series: DashboardSeriesResult[] = rawSeries.map((s) => {
+      const sObj = asRecord(s);
+      const metricObj = asRecord(sObj.metric);
+      const metric: Record<string, string> = {};
+      for (const [k, v] of Object.entries(metricObj)) {
+        metric[k] = String(v ?? '');
+      }
+      const vals = Array.isArray(sObj.values)
+        ? (sObj.values.filter((p) => Array.isArray(p) && p.length >= 2) as Array<[number, string]>)
+        : [];
+      return {
+        query_id: asString(sObj.query_id, 'A'),
+        metric,
+        values: vals,
+      };
+    });
+    return {
+      widget_id: asString(obj.widget_id, ''),
+      status: rawStatus,
+      series,
+      total_series: asFiniteNumber(obj.total_series) ?? series.length,
+      truncated_series: Boolean(obj.truncated_series),
+      errors: Array.isArray(obj.errors)
+        ? obj.errors.filter((e): e is string => typeof e === 'string')
+        : [],
+      hint: asNullableString(obj.hint),
+      cache_hits: asFiniteNumber(obj.cache_hits) ?? 0,
+      deduped_queries: asFiniteNumber(obj.deduped_queries) ?? 0,
+    };
+  });
+  const statsObj = asRecord(body.stats);
+  return {
+    status: (asString(body.status, 'empty') as 'ok' | 'partial' | 'empty'),
+    results,
+    stats: {
+      requested_queries: asFiniteNumber(statsObj.requested_queries) ?? 0,
+      unique_queries: asFiniteNumber(statsObj.unique_queries) ?? 0,
+      executed_queries: asFiniteNumber(statsObj.executed_queries) ?? 0,
+      cache_hits: asFiniteNumber(statsObj.cache_hits) ?? 0,
+      deduped_queries: asFiniteNumber(statsObj.deduped_queries) ?? 0,
+    },
+  };
+}
+
 export async function fetchDashboardLiveData(
   token: string,
   timeRange: DashboardTimeRange,
   variables: DashboardVariables = {},
   metricNames: string[] = ['system.cpu.utilization', 'system.memory.utilization'],
+  options?: {
+    signal?: AbortSignal;
+    widgets?: DashboardWidget[];
+  },
 ): Promise<DashboardLiveData> {
+  const signal = options?.signal;
   const partialErrors: string[] = [];
+  const widgetResults: Record<string, DashboardWidgetQueryResult> = {};
+  let rateHint: string | null = null;
+
   const uniqueMetrics = Array.from(
     new Set(metricNames.filter((m) => typeof m === 'string' && m.trim().length > 0)),
   );
@@ -947,10 +1147,14 @@ export async function fetchDashboardLiveData(
   const startSec = nowSec - durationSec;
 
   const [overviewRes, hostsRes, incidentsRes] = await Promise.allSettled([
-    apiFetch<Record<string, unknown>>('/api/v1/overview', token),
-    apiFetch<{ hosts?: unknown[] } | unknown[]>('/api/v1/hosts', token),
-    apiFetch<{ incidents?: unknown[] } | unknown[]>('/api/v1/incidents', token),
+    apiFetch<Record<string, unknown>>('/api/v1/overview', token, { signal }),
+    apiFetch<{ hosts?: unknown[] } | unknown[]>('/api/v1/hosts', token, { signal }),
+    apiFetch<{ incidents?: unknown[] } | unknown[]>('/api/v1/incidents', token, { signal }),
   ]);
+
+  if (signal?.aborted) {
+    throw new DOMException('The operation was aborted.', 'AbortError');
+  }
 
   let overview: DashboardOverviewSummary = {
     active_hosts: null,
@@ -1002,57 +1206,129 @@ export async function fetchDashboardLiveData(
   }
 
   const seriesByMetric: Record<string, DashboardMetricPoint[]> = {};
-  const metricResults = await Promise.allSettled(
-    uniqueMetrics.map(async (metricName) => {
-      const filters: string[] = [];
-      if (variables.host && variables.host !== 'all') {
-        filters.push(`host_id="${variables.host.replace(/"/g, '')}"`);
+  const normalizedVars: Record<string, string> = {};
+  if (variables.host && variables.host !== 'all') {
+    normalizedVars.host_id = escapePromqlMatcherValue(variables.host);
+  }
+  if (variables.group && variables.group !== 'all') {
+    normalizedVars.group = escapePromqlMatcherValue(variables.group);
+  }
+
+  // Build widget batch query specs (use provided visible widgets or fall back to metricNames).
+  const batchWidgets: DashboardWidgetQuerySpec[] = [];
+  const metricByWidgetId = new Map<string, string>();
+  if (options?.widgets && options.widgets.length > 0) {
+    for (const w of options.widgets) {
+      if (w.configError) {
+        continue;
       }
-      if (variables.group && variables.group !== 'all') {
-        filters.push(`group="${variables.group.replace(/"/g, '')}"`);
+      const mName = w.config.metricName?.trim();
+      if (!mName) {
+        continue;
       }
-      const query = filters.length > 0 ? `${metricName}{${filters.join(',')}}` : metricName;
-      const params = new URLSearchParams({
-        query,
-        start: String(startSec),
-        end: String(nowSec),
-        step: String(stepSec),
+      if (w.type === 'chart' || (w.type === 'number' && w.config.kpiKey === 'metric_latest') || (w.type === 'table' && w.config.dataSource === 'metrics')) {
+        metricByWidgetId.set(w.id, mName);
+        batchWidgets.push({
+          widget_id: w.id,
+          queries: [
+            {
+              id: 'A',
+              metric_name: mName,
+              aggregation: w.config.aggregation,
+              matchers: [
+                ...(variables.host && variables.host !== 'all'
+                  ? [{ label: 'host_id', op: '=' as const, value: variables.host }]
+                  : []),
+                ...(variables.group && variables.group !== 'all'
+                  ? [{ label: 'group', op: '=' as const, value: variables.group }]
+                  : []),
+              ],
+            },
+          ],
+        });
+      }
+    }
+  } else {
+    for (const mName of uniqueMetrics) {
+      const wid = `metric:${mName}`;
+      metricByWidgetId.set(wid, mName);
+      batchWidgets.push({
+        widget_id: wid,
+        queries: [
+          {
+            id: 'A',
+            metric_name: mName,
+            matchers: [
+              ...(variables.host && variables.host !== 'all'
+                ? [{ label: 'host_id', op: '=' as const, value: variables.host }]
+                : []),
+              ...(variables.group && variables.group !== 'all'
+                ? [{ label: 'group', op: '=' as const, value: variables.group }]
+                : []),
+            ],
+          },
+        ],
       });
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/query_range?${params.toString()}`,
+    }
+  }
+
+  if (batchWidgets.length > 0) {
+    try {
+      const batchResp = await batchQueryDashboards(
         token,
+        {
+          widgets: batchWidgets.slice(0, MAX_WIDGETS_PER_DASHBOARD),
+          start: String(startSec),
+          end: String(nowSec),
+          step: `${stepSec}s`,
+          variables: normalizedVars,
+        },
+        signal,
       );
-      const data = asRecord(res.data);
-      const result = Array.isArray(data.result) ? data.result : [];
-      const points: DashboardMetricPoint[] = [];
-      for (const series of result) {
-        const sObj = asRecord(series);
-        const metricLabels = asRecord(sObj.metric);
-        const values = Array.isArray(sObj.values) ? sObj.values : [];
-        for (const pair of values) {
-          if (Array.isArray(pair) && pair.length >= 2) {
+
+      for (const wRes of batchResp.results) {
+        widgetResults[wRes.widget_id] = wRes;
+        if (wRes.errors.length > 0) {
+          partialErrors.push(...wRes.errors);
+        }
+        if (wRes.hint && /rate\(\)/i.test(wRes.hint)) {
+          rateHint = wRes.hint;
+        }
+        const mName = metricByWidgetId.get(wRes.widget_id);
+        if (!mName) {
+          continue;
+        }
+        const points: DashboardMetricPoint[] = [];
+        for (const s of wRes.series) {
+          for (const pair of s.values) {
             const tsSec = asFiniteNumber(pair[0]);
             const val = asFiniteNumber(pair[1]);
             if (tsSec !== null && val !== null) {
               points.push({
                 timestamp: new Date(tsSec * 1000).toISOString(),
                 value: val,
-                host_id: typeof metricLabels.host_id === 'string' ? metricLabels.host_id : undefined,
-                group: typeof metricLabels.group === 'string' ? metricLabels.group : undefined,
+                host_id: s.metric.host_id,
+                group: s.metric.group,
               });
             }
           }
         }
+        if (points.length > 0 || !(mName in seriesByMetric)) {
+          seriesByMetric[mName] = points;
+        }
       }
-      return { metricName, points };
-    }),
-  );
-
-  for (const outcome of metricResults) {
-    if (outcome.status === 'fulfilled') {
-      seriesByMetric[outcome.value.metricName] = outcome.value.points;
-    } else {
-      partialErrors.push('Metric series query unavailable');
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      if (err instanceof ApiError && err.status === 422 && /rate\(\)/i.test(err.message)) {
+        rateHint = err.message;
+        partialErrors.push(err.message);
+      } else if (err instanceof ApiError && err.status === 503) {
+        partialErrors.push(err.message);
+      } else {
+        partialErrors.push('Metric series query unavailable');
+      }
     }
   }
 
@@ -1063,6 +1339,8 @@ export async function fetchDashboardLiveData(
     seriesByMetric,
     fetchedAt: new Date().toISOString(),
     partialErrors: partialErrors.length > 0 ? partialErrors : undefined,
+    widgetResults,
+    rateHint,
   };
 }
 

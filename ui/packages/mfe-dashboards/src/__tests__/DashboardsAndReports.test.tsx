@@ -12,6 +12,7 @@ import {
   DashboardsView,
   DEFAULT_EXPORT_ROW_LIMIT,
   DEMO_TEMPLATES,
+  escapePromqlMatcherValue,
   exportChartToPng,
   KioskDashboardView,
   ReportsView,
@@ -240,6 +241,34 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       if (url.startsWith('/api/v1/hosts')) return jsonResponse({ hosts: SAMPLE_HOSTS });
       if (url.startsWith('/api/v1/incidents')) return jsonResponse({ incidents: SAMPLE_INCIDENTS });
       if (url.startsWith('/api/v1/overview')) return jsonResponse(SAMPLE_OVERVIEW);
+      if (url === '/api/v1/dashboards/query') {
+        return jsonResponse({
+          status: 'ok',
+          results: [
+            {
+              widget_id: 'w-chart',
+              status: 'ok',
+              series: [
+                {
+                  query_id: 'A',
+                  metric: { host_id: 'web-01' },
+                  values: [[1733997600, '42.5']],
+                },
+              ],
+              total_series: 1,
+              truncated_series: false,
+              errors: [],
+            },
+          ],
+          stats: {
+            requested_queries: 1,
+            unique_queries: 1,
+            executed_queries: 1,
+            cache_hits: 0,
+            deduped_queries: 0,
+          },
+        });
+      }
       if (url.startsWith('/api/v1/query_range')) {
         return jsonResponse({
           data: { result: [{ metric: { host_id: 'web-01' }, values: [[1733997600, '42.5']] }] },
@@ -309,6 +338,34 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       if (url.startsWith('/api/v1/hosts')) return jsonResponse({ hosts: SAMPLE_HOSTS });
       if (url.startsWith('/api/v1/incidents')) return jsonResponse({ incidents: SAMPLE_INCIDENTS });
       if (url.startsWith('/api/v1/overview')) return jsonResponse(SAMPLE_OVERVIEW);
+      if (url === '/api/v1/dashboards/query') {
+        return jsonResponse({
+          status: 'ok',
+          results: [
+            {
+              widget_id: 'w-chart',
+              status: 'ok',
+              series: [
+                {
+                  query_id: 'A',
+                  metric: { host_id: 'web-01' },
+                  values: [[1733997600, '42.5']],
+                },
+              ],
+              total_series: 1,
+              truncated_series: false,
+              errors: [],
+            },
+          ],
+          stats: {
+            requested_queries: 1,
+            unique_queries: 1,
+            executed_queries: 1,
+            cache_hits: 0,
+            deduped_queries: 0,
+          },
+        });
+      }
       if (url.startsWith('/api/v1/query_range')) {
         return jsonResponse({
           data: { result: [{ metric: { host_id: 'web-01' }, values: [[1733997600, '42.5']] }] },
@@ -965,6 +1022,34 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       if (url.startsWith('/api/v1/hosts')) return jsonResponse({ hosts: SAMPLE_HOSTS });
       if (url.startsWith('/api/v1/incidents')) return jsonResponse({ incidents: SAMPLE_INCIDENTS });
       if (url.startsWith('/api/v1/overview')) return jsonResponse(SAMPLE_OVERVIEW);
+      if (url === '/api/v1/dashboards/query') {
+        return jsonResponse({
+          status: 'ok',
+          results: [
+            {
+              widget_id: 'w-chart',
+              status: 'ok',
+              series: [
+                {
+                  query_id: 'A',
+                  metric: { host_id: 'web-01' },
+                  values: [[1733997600, '42.5']],
+                },
+              ],
+              total_series: 1,
+              truncated_series: false,
+              errors: [],
+            },
+          ],
+          stats: {
+            requested_queries: 1,
+            unique_queries: 1,
+            executed_queries: 1,
+            cache_hits: 0,
+            deduped_queries: 0,
+          },
+        });
+      }
       if (url.startsWith('/api/v1/query_range')) {
         return jsonResponse({
           data: { result: [{ metric: { host_id: 'web-01' }, values: [[1733997600, '42.5']] }] },
@@ -1002,5 +1087,51 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
 
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
+  it('Phase 60 Plan 04: escapes PromQL matchers, uses POST /api/v1/dashboards/query, and displays rate() window hint', async () => {
+    expect(escapePromqlMatcherValue('a\\b"c\nd\re')).toBe('a\\\\b\\"c\\nd\\re');
+
+    const batchCalls: Array<{ url: string; method: string; signal?: AbortSignal | null }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url === '/api/v1/dashboards/dash-all-6') return jsonResponse(SAMPLE_DASHBOARD);
+      if (url.startsWith('/api/v1/hosts')) return jsonResponse({ hosts: SAMPLE_HOSTS });
+      if (url.startsWith('/api/v1/incidents')) return jsonResponse({ incidents: SAMPLE_INCIDENTS });
+      if (url.startsWith('/api/v1/overview')) return jsonResponse(SAMPLE_OVERVIEW);
+      if (url === '/api/v1/dashboards/query' && method === 'POST') {
+        batchCalls.push({ url, method, signal: init?.signal });
+        return jsonResponse(
+          {
+            detail: {
+              message: 'rate() queries are capped at a 6h window (requested 86400s).',
+              hint: 'Shorten the time range to <= 6h for rate() queries.',
+            },
+          },
+          422,
+        );
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const store = makeStore('operator');
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/dashboards/dash-all-6']}>
+          <Routes>
+            <Route path="/dashboards/:dashboardId" element={<DashboardsView />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+
+    expect(await screen.findByTestId('dashboard-rate-window-hint')).toHaveTextContent(
+      /rate\(\) queries are capped at a 6h window/i,
+    );
+    expect(batchCalls.length).toBeGreaterThanOrEqual(1);
+    expect(batchCalls[0].method).toBe('POST');
+    expect(batchCalls[0].signal).toBeInstanceOf(AbortSignal);
   });
 });

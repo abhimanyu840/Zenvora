@@ -32,6 +32,16 @@ from pydantic import BaseModel, Field, field_validator
 from app.audit import AuditLogger, get_audit_logger
 from app.auth import AuthContext
 from app.config import Settings, get_settings
+from app.dashboard_query import (
+    MAX_WIDGETS_PER_DASHBOARD,
+    DashboardBatchQueryRequest,
+    DashboardQueryLimitError,
+    TenantConcurrencyLimiter,
+    TenantQueryCache,
+    default_concurrency_limiter,
+    default_query_cache,
+    execute_dashboard_batch_query,
+)
 from app.pdf_writer import (
     MAX_REPORT_BYTES,
     PdfTableSection,
@@ -39,6 +49,7 @@ from app.pdf_writer import (
     build_offline_pdf,
 )
 from app.rbac import require_permission
+from app.routers.promql import PromQLClient, get_promql_client
 from app.service_health_math import compute_capacity_forecast, compute_error_budget
 
 router = APIRouter(tags=["dashboards"])
@@ -48,7 +59,6 @@ _T = TypeVar("_T")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
-MAX_WIDGETS_PER_DASHBOARD = 40
 MAX_VERSION_HISTORY_LIMIT = 50
 MAX_REPORT_RECIPIENTS = 50
 
@@ -2750,6 +2760,60 @@ async def list_dashboard_teams(
 ) -> dict[str, Any]:
     teams = await store.list_teams(auth.tenant_id)
     return {"teams": [t.model_dump() for t in teams]}
+
+
+def get_dashboard_query_client(
+    request: Request,
+    settings: Settings = Depends(get_settings),  # noqa: B008
+) -> PromQLClient:
+    override = getattr(request.app.state, "dashboard_query_client", None)
+    if override is not None:
+        return override
+    return get_promql_client(settings)
+
+
+def get_dashboard_query_cache(request: Request) -> TenantQueryCache:
+    override = getattr(request.app.state, "dashboard_query_cache", None)
+    if override is not None:
+        return override
+    return default_query_cache
+
+
+def get_dashboard_query_limiter(request: Request) -> TenantConcurrencyLimiter:
+    override = getattr(request.app.state, "dashboard_query_limiter", None)
+    if override is not None:
+        return override
+    return default_concurrency_limiter
+
+
+@router.post("/api/v1/dashboards/query")
+async def batch_query_dashboards(
+    payload: DashboardBatchQueryRequest,
+    auth: AuthContext = Depends(require_permission("metrics:read")),  # noqa: B008
+    client: PromQLClient = Depends(get_dashboard_query_client),  # noqa: B008
+    cache: TenantQueryCache = Depends(get_dashboard_query_cache),  # noqa: B008
+    limiter: TenantConcurrencyLimiter = Depends(get_dashboard_query_limiter),  # noqa: B008
+) -> dict[str, Any]:
+    """[HUMAN REVIEW] Execute a bounded, deduplicated, tenant-cached batch of dashboard queries."""
+    try:
+        resp = await execute_dashboard_batch_query(
+            payload=payload,
+            tenant_id=auth.tenant_id,
+            client=client,
+            cache=cache,
+            limiter=limiter,
+        )
+        return resp.model_dump()
+    except DashboardQueryLimitError as exc:
+        headers = {"Retry-After": "1"} if exc.status_code == 503 else None
+        detail: dict[str, Any] = {"message": exc.message}
+        if exc.hint:
+            detail["hint"] = exc.hint
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=detail,
+            headers=headers,
+        ) from exc
 
 
 # ---------------------------------------------------------------------------

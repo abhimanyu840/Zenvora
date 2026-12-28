@@ -39,6 +39,7 @@ import {
   listDashboardVersions,
   listKioskTokens,
   listTemplates,
+  MAX_WIDGETS_PER_DASHBOARD,
   restoreDashboardVersion,
   revokeKioskToken,
   updateDashboard,
@@ -73,8 +74,6 @@ import {
 } from './DashboardModals';
 import { KioskDashboardView } from './KioskDashboardView';
 import { dashboardsStyles } from './dashboards.stylex';
-
-const MAX_WIDGETS_PER_DASHBOARD = 40;
 
 const EMPTY_LIVE_DATA: DashboardLiveData = {
   hosts: [],
@@ -214,6 +213,8 @@ export function DashboardsView() {
   const [liveData, setLiveData] = useState<DashboardLiveData>(EMPTY_LIVE_DATA);
   const [savingLayout, setSavingLayout] = useState(false);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [visibleWidgetIds, setVisibleWidgetIds] = useState<string[] | null>(null);
+  const telemetryAbortRef = useRef<AbortController | null>(null);
 
   // Widget editor modal
   const [widgetModalOpen, setWidgetModalOpen] = useState(false);
@@ -356,18 +357,60 @@ export function DashboardsView() {
     return Array.from(new Set(names.length > 0 ? names : ['system.cpu.utilization'])).join(',');
   }, [draftWidgets]);
 
+  const handleVisibleWidgetsChange = useCallback((ids: string[]) => {
+    setVisibleWidgetIds((prev) => {
+      if (prev && prev.length === ids.length && prev.every((v, i) => v === ids[i])) {
+        return prev;
+      }
+      return ids;
+    });
+  }, []);
+
+  const visibleWidgetsKey = useMemo(
+    () => (visibleWidgetIds === null ? '__all__' : [...visibleWidgetIds].sort().join(',')),
+    [visibleWidgetIds],
+  );
+
   const loadTelemetry = useCallback(async () => {
     if (!dashboardId) {
       return;
+    }
+    if (telemetryAbortRef.current) {
+      telemetryAbortRef.current.abort();
+      telemetryAbortRef.current = null;
     }
     if (dataMode === 'demo') {
       setLiveData({ ...DEMO_LIVE_DATA, fetchedAt: new Date().toISOString() });
       return;
     }
+    const controller = new AbortController();
+    telemetryAbortRef.current = controller;
     const metricNames = metricNamesKey.split(',').filter(Boolean);
-    const data = await fetchDashboardLiveData(token, activeTimeRange, activeVariables, metricNames);
-    setLiveData(data);
-  }, [dashboardId, dataMode, token, activeTimeRange, activeVariables, metricNamesKey]);
+    const visibleSet = visibleWidgetIds ? new Set(visibleWidgetIds) : null;
+    const widgetsToQuery =
+      visibleSet && visibleSet.size > 0
+        ? draftWidgets.filter((w) => visibleSet.has(w.id))
+        : draftWidgets;
+
+    try {
+      const data = await fetchDashboardLiveData(token, activeTimeRange, activeVariables, metricNames, {
+        signal: controller.signal,
+        widgets: widgetsToQuery,
+      });
+      if (!controller.signal.aborted && telemetryAbortRef.current === controller) {
+        setLiveData(data);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      // Keep previous liveData intact on unexpected errors.
+    } finally {
+      if (telemetryAbortRef.current === controller) {
+        telemetryAbortRef.current = null;
+      }
+    }
+  }, [dashboardId, dataMode, token, activeTimeRange, activeVariables, metricNamesKey, draftWidgets, visibleWidgetIds]);
 
   useEffect(() => {
     if (dashboardId) {
@@ -383,7 +426,13 @@ export function DashboardsView() {
     if (dashboardId && activeDashboard) {
       void loadTelemetry();
     }
-  }, [dashboardId, activeDashboard?.id, activeTimeRange, activeVariables.host, activeVariables.group, metricNamesKey, loadTelemetry]);
+    return () => {
+      if (telemetryAbortRef.current) {
+        telemetryAbortRef.current.abort();
+        telemetryAbortRef.current = null;
+      }
+    };
+  }, [dashboardId, activeDashboard?.id, activeTimeRange, activeVariables.host, activeVariables.group, metricNamesKey, visibleWidgetsKey, loadTelemetry]);
 
   useEffect(() => {
     if (!moreMenuOpen) {
@@ -927,6 +976,16 @@ export function DashboardsView() {
               </div>
             )}
 
+            {liveData.rateHint && (
+              <div
+                role="note"
+                data-testid="dashboard-rate-window-hint"
+                {...stylex.props(dashboardsStyles.exportBanner)}
+              >
+                {liveData.rateHint}
+              </div>
+            )}
+
             {liveData.partialErrors && liveData.partialErrors.length > 0 && (
               <div role="status" {...stylex.props(dashboardsStyles.exportBanner)}>
                 Partial live telemetry: {liveData.partialErrors.join(' · ')}
@@ -1083,6 +1142,7 @@ export function DashboardsView() {
               }}
               onDuplicateWidget={handleDuplicateWidget}
               onRemoveWidget={handleRemoveWidget}
+              onVisibleWidgetsChange={handleVisibleWidgetsChange}
             />
 
             <WidgetEditorModal

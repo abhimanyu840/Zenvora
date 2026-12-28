@@ -37,6 +37,7 @@ export interface DashboardGridCanvasProps {
   onEditWidget?: (widget: DashboardWidget) => void;
   onDuplicateWidget?: (widget: DashboardWidget) => void;
   onRemoveWidget?: (widgetId: string) => void;
+  onVisibleWidgetsChange?: (visibleWidgetIds: string[]) => void;
 }
 
 interface ActivePointerInteraction {
@@ -78,14 +79,65 @@ export function DashboardGridCanvas({
   onEditWidget,
   onDuplicateWidget,
   onRemoveWidget,
+  onVisibleWidgetsChange,
 }: DashboardGridCanvasProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const widgetsRef = useRef(widgets);
   const onChangeRef = useRef(onChangeWidgets);
+  const onVisibleRef = useRef(onVisibleWidgetsChange);
+  const itemElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const visibleIdsRef = useRef<Set<string>>(new Set());
   widgetsRef.current = widgets;
   onChangeRef.current = onChangeWidgets;
+  onVisibleRef.current = onVisibleWidgetsChange;
 
   const [interaction, setInteraction] = useState<ActivePointerInteraction | null>(null);
+
+  useEffect(() => {
+    const callback = onVisibleRef.current;
+    if (!callback) {
+      return;
+    }
+    const allIds = widgets.map((w) => w.id);
+    if (typeof IntersectionObserver === 'undefined') {
+      visibleIdsRef.current = new Set(allIds);
+      callback(allIds);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let changed = false;
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.widgetId;
+          if (!id) {
+            continue;
+          }
+          if (entry.isIntersecting) {
+            if (!visibleIdsRef.current.has(id)) {
+              visibleIdsRef.current.add(id);
+              changed = true;
+            }
+          } else if (visibleIdsRef.current.has(id)) {
+            visibleIdsRef.current.delete(id);
+            changed = true;
+          }
+        }
+        if (changed) {
+          onVisibleRef.current?.(Array.from(visibleIdsRef.current));
+        }
+      },
+      { rootMargin: '120px 0px' },
+    );
+
+    for (const [id, el] of itemElementsRef.current.entries()) {
+      el.dataset.widgetId = id;
+      observer.observe(el);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [widgets]);
 
   const emitWidgetUpdate = useCallback(
     (widgetId: string, updater: (w: DashboardWidget) => DashboardWidget) => {
@@ -229,6 +281,14 @@ export function DashboardGridCanvas({
         return (
           <div
             key={widget.id}
+            ref={(el) => {
+              if (el) {
+                itemElementsRef.current.set(widget.id, el);
+              } else {
+                itemElementsRef.current.delete(widget.id);
+              }
+            }}
+            data-widget-id={widget.id}
             data-testid={`dashboard-grid-item-${widget.id}`}
             style={{
               gridColumn: `${widget.x + 1} / span ${widget.w}`,
