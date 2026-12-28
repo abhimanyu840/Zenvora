@@ -12,20 +12,33 @@ import {
   StatusPill,
 } from '@zenvora/design-system';
 import { tokens } from '@zenvora/styles/tokens.stylex';
-import type {
-  ChartStyle,
-  CreateDashboardPayload,
-  DashboardRecord,
-  DashboardTeamOption,
-  DashboardTemplate,
-  DashboardVersion,
-  DashboardVisibility,
-  DashboardWidget,
-  DashboardWidgetConfig,
-  KioskTokenCreated,
-  KioskTokenSummary,
-  KpiKey,
-  WidgetType,
+import {
+  KNOWN_METRIC_CATALOG,
+  MetricPicker,
+  TargetPicker,
+  type MetricTargetOption,
+  type TargetFilterState,
+} from '@zenvora/metric-kit';
+import {
+  MAX_QUERIES_PER_WIDGET,
+  MAX_SERIES_PER_CHART,
+  batchQueryDashboards,
+  type ChartStyle,
+  type CreateDashboardPayload,
+  type DashboardRecord,
+  type DashboardTeamOption,
+  type DashboardTemplate,
+  type DashboardVersion,
+  type DashboardVisibility,
+  type DashboardWidget,
+  type DashboardWidgetConfig,
+  type KioskTokenCreated,
+  type KioskTokenSummary,
+  type KpiKey,
+  type WidgetQueryConfig,
+  type WidgetThresholdConfig,
+  type WidgetTopNBy,
+  type WidgetType,
 } from './dashboardsApi';
 import { dashboardsStyles } from './dashboards.stylex';
 
@@ -434,10 +447,13 @@ export interface WidgetEditorModalProps {
   onClose: () => void;
   initialWidget?: DashboardWidget | null;
   onSave: (widget: DashboardWidget) => void;
+  token?: string;
+  demoMode?: boolean;
+  availableTargets?: MetricTargetOption[];
 }
 
 const WIDGET_TYPE_OPTIONS: { value: WidgetType; label: string }[] = [
-  { value: 'chart', label: 'Chart (time series)' },
+  { value: 'chart', label: 'Chart (time series / Top N)' },
   { value: 'table', label: 'Table' },
   { value: 'number', label: 'Number / KPI' },
   { value: 'health_list', label: 'Server health list' },
@@ -445,15 +461,19 @@ const WIDGET_TYPE_OPTIONS: { value: WidgetType; label: string }[] = [
   { value: 'text', label: 'Text / Runbook note (safe Markdown)' },
 ];
 
+const QUERY_IDS = ['A', 'B', 'C', 'D'] as const;
+
 export function WidgetEditorModal({
   open,
   onClose,
   initialWidget = null,
   onSave,
+  token = '',
+  demoMode = true,
+  availableTargets = [],
 }: WidgetEditorModalProps) {
   const titleId = useId();
   const typeId = useId();
-  const metricId = useId();
   const unitId = useId();
   const markdownId = useId();
 
@@ -462,6 +482,23 @@ export function WidgetEditorModal({
   const [w, setW] = useState('6');
   const [h, setH] = useState('3');
   const [metricName, setMetricName] = useState('system.cpu.utilization');
+  const [queries, setQueries] = useState<WidgetQueryConfig[]>([
+    { id: 'A', metricName: 'system.cpu.utilization', aggregation: 'avg' },
+  ]);
+  const [splitByHost, setSplitByHost] = useState(false);
+  const [topNEnabled, setTopNEnabled] = useState(false);
+  const [topNCount, setTopNCount] = useState('10');
+  const [topNBy, setTopNBy] = useState<WidgetTopNBy>('max');
+  const [thresholds, setThresholds] = useState<WidgetThresholdConfig[]>([]);
+  const [previewTargets, setPreviewTargets] = useState<TargetFilterState>({
+    hosts: [],
+    groups: [],
+    tags: [],
+  });
+  const [previewState, setPreviewState] = useState<{
+    status: 'idle' | 'loading' | 'ready' | 'error';
+    summary: string;
+  }>({ status: 'idle', summary: '' });
   const [aggregation, setAggregation] = useState<'avg' | 'max' | 'min' | 'sum'>('avg');
   const [chartStyle, setChartStyle] = useState<ChartStyle>('area');
   const [unit, setUnit] = useState('%');
@@ -482,7 +519,28 @@ export function WidgetEditorModal({
       setTitle(initialWidget.title);
       setW(String(initialWidget.w));
       setH(String(initialWidget.h));
-      setMetricName(initialWidget.config.metricName ?? 'system.cpu.utilization');
+      const primaryMetric =
+        initialWidget.config.metricName ??
+        initialWidget.config.queries?.[0]?.metricName ??
+        'system.cpu.utilization';
+      setMetricName(primaryMetric);
+      setQueries(
+        initialWidget.config.queries && initialWidget.config.queries.length > 0
+          ? initialWidget.config.queries.slice(0, MAX_QUERIES_PER_WIDGET)
+          : [
+              {
+                id: 'A',
+                metricName: primaryMetric,
+                aggregation: initialWidget.config.aggregation ?? 'avg',
+                ...(initialWidget.config.splitBy === 'host_id' ? { splitBy: 'host_id' as const } : {}),
+              },
+            ],
+      );
+      setSplitByHost(initialWidget.config.splitBy === 'host_id');
+      setTopNEnabled(Boolean(initialWidget.config.topN));
+      setTopNCount(String(initialWidget.config.topN?.n ?? 10));
+      setTopNBy(initialWidget.config.topN?.by ?? 'max');
+      setThresholds(initialWidget.config.thresholds ?? []);
       setAggregation(initialWidget.config.aggregation ?? 'avg');
       setChartStyle(initialWidget.config.chartStyle ?? 'line');
       setUnit(initialWidget.config.unit ?? '');
@@ -498,6 +556,12 @@ export function WidgetEditorModal({
       setW('6');
       setH('3');
       setMetricName('system.cpu.utilization');
+      setQueries([{ id: 'A', metricName: 'system.cpu.utilization', aggregation: 'avg' }]);
+      setSplitByHost(false);
+      setTopNEnabled(false);
+      setTopNCount('10');
+      setTopNBy('max');
+      setThresholds([]);
       setAggregation('avg');
       setChartStyle('area');
       setUnit('%');
@@ -508,8 +572,144 @@ export function WidgetEditorModal({
       setMarkdown('## Runbook\n- Verify host telemetry before escalating.');
       setLimit('8');
     }
+    setPreviewTargets({ hosts: [], groups: [], tags: [] });
+    setPreviewState({ status: 'idle', summary: '' });
     setLocalError(null);
   }, [open, initialWidget]);
+
+  // Debounced live preview with AbortController cancellation.
+  useEffect(() => {
+    if (!open || type !== 'chart') {
+      return;
+    }
+    const activeQueries = queries.filter((q) => q.metricName.trim().length > 0);
+    if (activeQueries.length === 0) {
+      setPreviewState({ status: 'idle', summary: 'Select at least one metric to preview.' });
+      return;
+    }
+    if (demoMode || !token) {
+      const desc = activeQueries
+        .map(
+          (q) =>
+            `${q.id}: ${q.metricName}${q.func ? ` (${q.func}[${q.rangeWindow ?? '5m'}])` : ''}${q.splitBy === 'host_id' || splitByHost ? ' by (host_id)' : ''}`,
+        )
+        .join(' · ');
+      setPreviewState({
+        status: 'ready',
+        summary: `Preview ready (${activeQueries.length} ${activeQueries.length === 1 ? 'query' : 'queries'}): ${desc}`,
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setPreviewState({ status: 'loading', summary: 'Running live query preview…' });
+      const nowSec = Math.floor(Date.now() / 1000);
+      const targetMatchers = [
+        ...(previewTargets.hosts.length === 1
+          ? [{ label: 'host_id', op: '=' as const, value: previewTargets.hosts[0] }]
+          : []),
+        ...(previewTargets.groups.length === 1
+          ? [{ label: 'group', op: '=' as const, value: previewTargets.groups[0] }]
+          : []),
+      ];
+      batchQueryDashboards(
+        token,
+        {
+          widgets: [
+            {
+              widget_id: 'editor-preview',
+              top_n: topNEnabled || chartStyle === 'top_n' ? Math.max(1, Math.min(MAX_SERIES_PER_CHART, Number(topNCount) || 10)) : null,
+              queries: activeQueries.slice(0, MAX_QUERIES_PER_WIDGET).map((q) => ({
+                id: q.id,
+                metric_name: q.metricName.trim(),
+                func: q.func ?? null,
+                range_window: q.rangeWindow ?? null,
+                aggregation: q.aggregation ?? aggregation,
+                by_labels: q.splitBy === 'host_id' || splitByHost ? ['host_id'] : [],
+                matchers: targetMatchers,
+                disabled: q.disabled ?? false,
+              })),
+            },
+          ],
+          start: String(nowSec - 3600),
+          end: String(nowSec),
+          step: '60s',
+        },
+        controller.signal,
+      )
+        .then((resp) => {
+          if (controller.signal.aborted) return;
+          const first = resp.results[0];
+          if (!first) {
+            setPreviewState({ status: 'ready', summary: 'Preview returned 0 series.' });
+            return;
+          }
+          if (first.status === 'error' || first.status === 'limit_exceeded') {
+            setPreviewState({
+              status: 'error',
+              summary: first.errors[0] ?? 'Preview query failed.',
+            });
+            return;
+          }
+          setPreviewState({
+            status: 'ready',
+            summary: `Live preview: ${first.series.length} series returned (${resp.stats.executed_queries} executed, ${resp.stats.cache_hits} cached).`,
+          });
+        })
+        .catch((err) => {
+          if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+            return;
+          }
+          setPreviewState({
+            status: 'error',
+            summary: err instanceof Error ? err.message : 'Preview request failed.',
+          });
+        });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, type, queries, splitByHost, topNEnabled, topNCount, chartStyle, aggregation, previewTargets, token, demoMode]);
+
+  const handleAddQuery = () => {
+    setQueries((prev) => {
+      if (prev.length >= MAX_QUERIES_PER_WIDGET) {
+        return prev;
+      }
+      const nextId = QUERY_IDS[prev.length] ?? String.fromCharCode(65 + prev.length);
+      return [...prev, { id: nextId, metricName: 'system.memory.utilization', aggregation: 'avg' }];
+    });
+  };
+
+  const handleRemoveQuery = (index: number) => {
+    setQueries((prev) => {
+      if (prev.length <= 1) {
+        return prev;
+      }
+      return prev
+        .filter((_, idx) => idx !== index)
+        .map((q, idx) => ({ ...q, id: QUERY_IDS[idx] ?? String.fromCharCode(65 + idx) }));
+    });
+  };
+
+  const handleUpdateQuery = (index: number, patch: Partial<WidgetQueryConfig>) => {
+    setQueries((prev) => prev.map((q, idx) => (idx === index ? { ...q, ...patch } : q)));
+  };
+
+  const handleAddThreshold = () => {
+    setThresholds((prev) => [...prev, { value: 80, label: 'Warn', severity: 'warn' }]);
+  };
+
+  const handleRemoveThreshold = (index: number) => {
+    setThresholds((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleUpdateThreshold = (index: number, patch: Partial<WidgetThresholdConfig>) => {
+    setThresholds((prev) => prev.map((t, idx) => (idx === index ? { ...t, ...patch } : t)));
+  };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -521,13 +721,40 @@ export function WidgetEditorModal({
     const clampedW = Math.max(3, Math.min(12, Math.round(Number(w) || 6)));
     const clampedH = Math.max(2, Math.min(6, Math.round(Number(h) || 3)));
     const parsedLimit = Math.max(1, Math.min(50, Math.round(Number(limit) || 8)));
+    const cleanQueries = queries
+      .slice(0, MAX_QUERIES_PER_WIDGET)
+      .filter((q) => q.metricName.trim().length > 0)
+      .map((q, idx) => ({
+        ...q,
+        id: QUERY_IDS[idx] ?? String.fromCharCode(65 + idx),
+        metricName: q.metricName.trim(),
+        ...(splitByHost ? { splitBy: 'host_id' as const } : {}),
+      }));
+
+    if (type === 'chart' && cleanQueries.length === 0) {
+      setLocalError('Select at least one metric query for a chart widget.');
+      return;
+    }
 
     const config: DashboardWidgetConfig = {};
     if (type === 'chart') {
-      config.metricName = metricName.trim() || 'system.cpu.utilization';
+      config.metricName = cleanQueries[0].metricName;
+      config.queries = cleanQueries;
       config.aggregation = aggregation;
       config.chartStyle = chartStyle;
       config.unit = unit.trim();
+      if (splitByHost) {
+        config.splitBy = 'host_id';
+      }
+      if (topNEnabled || chartStyle === 'top_n') {
+        config.topN = {
+          n: Math.max(1, Math.min(MAX_SERIES_PER_CHART, Math.round(Number(topNCount) || 10))),
+          by: topNBy,
+        };
+      }
+      if (thresholds.length > 0) {
+        config.thresholds = thresholds.filter((t) => Number.isFinite(t.value));
+      }
     } else if (type === 'table') {
       config.dataSource = dataSource;
       if (dataSource === 'metrics') {
@@ -570,7 +797,7 @@ export function WidgetEditorModal({
       onClose={onClose}
       size="lg"
       title={initialWidget ? 'Edit widget' : 'Add widget'}
-      description="Configure widget visualization, data source, and 12-column grid dimensions."
+      description="Configure widget visualization, up to 4 metric queries, Top N ranking, thresholds, and 12-column grid dimensions."
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -612,19 +839,15 @@ export function WidgetEditorModal({
           </div>
         </div>
 
-        {(type === 'chart' ||
-          (type === 'table' && dataSource === 'metrics') ||
+        {((type === 'table' && dataSource === 'metrics') ||
           (type === 'number' && kpiKey === 'metric_latest')) && (
           <div {...stylex.props(dashboardsStyles.formGrid)}>
             <div {...stylex.props(dashboardsStyles.formField)}>
-              <label htmlFor={metricId} {...stylex.props(dashboardsStyles.fieldLabel)}>
-                Metric name
-              </label>
-              <Input
-                id={metricId}
+              <MetricPicker
+                catalog={KNOWN_METRIC_CATALOG}
                 value={metricName}
-                onChange={(e) => setMetricName(e.target.value)}
-                placeholder="system.cpu.utilization"
+                onChange={setMetricName}
+                label="Metric"
               />
             </div>
             <div {...stylex.props(dashboardsStyles.formField)}>
@@ -635,42 +858,261 @@ export function WidgetEditorModal({
                 id={unitId}
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                placeholder="%, ms, Mbps"
+                placeholder="%, ms, bytes/s"
               />
             </div>
           </div>
         )}
 
         {type === 'chart' && (
-          <div {...stylex.props(dashboardsStyles.formGrid)}>
+          <>
             <div {...stylex.props(dashboardsStyles.formField)}>
-              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Chart style</span>
-              <Select
-                aria-label="Chart style"
-                value={chartStyle}
-                onValueChange={(v) => setChartStyle(v as ChartStyle)}
-                options={[
-                  { value: 'line', label: 'Line' },
-                  { value: 'area', label: 'Area' },
-                  { value: 'bar', label: 'Bar' },
-                ]}
-              />
+              <div {...stylex.props(modalStyles.versionHeader)}>
+                <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                  {`Queries (${queries.length}/${MAX_QUERIES_PER_WIDGET})`}
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={queries.length >= MAX_QUERIES_PER_WIDGET}
+                  onClick={handleAddQuery}
+                >
+                  + Add query
+                </Button>
+              </div>
+              <p {...stylex.props(modalStyles.helperText)}>
+                {`Max ${MAX_QUERIES_PER_WIDGET} queries per widget. Rate queries are capped to a 6h window.`}
+              </p>
+
+              {queries.map((q, idx) => (
+                <div
+                  key={`${q.id}-${idx}`}
+                  data-testid={`editor-query-row-${q.id}`}
+                  {...stylex.props(modalStyles.versionCard)}
+                >
+                  <div {...stylex.props(modalStyles.versionHeader)}>
+                    <Badge tone="neutral">{`Query ${q.id}`}</Badge>
+                    {queries.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => handleRemoveQuery(idx)}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <div {...stylex.props(dashboardsStyles.formGrid)}>
+                    <MetricPicker
+                      catalog={KNOWN_METRIC_CATALOG}
+                      value={q.metricName}
+                      onChange={(nextMetric) => handleUpdateQuery(idx, { metricName: nextMetric })}
+                      label={`Metric (${q.id})`}
+                    />
+                    <div {...stylex.props(dashboardsStyles.formField)}>
+                      <span {...stylex.props(dashboardsStyles.fieldLabel)}>Function</span>
+                      <Select
+                        aria-label={`Query ${q.id} function`}
+                        value={q.func ?? 'none'}
+                        onValueChange={(v) =>
+                          handleUpdateQuery(idx, {
+                            func: v === 'none' ? undefined : (v as 'rate' | 'avg_over_time'),
+                            rangeWindow: v === 'none' ? undefined : (q.rangeWindow ?? '5m'),
+                          })
+                        }
+                        options={[
+                          { value: 'none', label: 'Raw / Gauge' },
+                          { value: 'avg_over_time', label: 'avg_over_time()' },
+                          { value: 'rate', label: 'rate() (≤ 6h)' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div {...stylex.props(dashboardsStyles.formGrid)}>
+                    <div {...stylex.props(dashboardsStyles.formField)}>
+                      <span {...stylex.props(dashboardsStyles.fieldLabel)}>Aggregation</span>
+                      <Select
+                        aria-label={`Query ${q.id} aggregation`}
+                        value={q.aggregation ?? 'avg'}
+                        onValueChange={(v) =>
+                          handleUpdateQuery(idx, {
+                            aggregation: v as 'sum' | 'avg' | 'min' | 'max' | 'quantile',
+                          })
+                        }
+                        options={[
+                          { value: 'avg', label: 'Average' },
+                          { value: 'max', label: 'Maximum' },
+                          { value: 'min', label: 'Minimum' },
+                          { value: 'sum', label: 'Sum' },
+                        ]}
+                      />
+                    </div>
+                    {q.func && (
+                      <div {...stylex.props(dashboardsStyles.formField)}>
+                        <span {...stylex.props(dashboardsStyles.fieldLabel)}>Range window</span>
+                        <Input
+                          aria-label={`Query ${q.id} range window`}
+                          value={q.rangeWindow ?? '5m'}
+                          onChange={(e) => handleUpdateQuery(idx, { rangeWindow: e.target.value })}
+                          placeholder="5m"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
+
+            {availableTargets.length > 0 && (
+              <div {...stylex.props(dashboardsStyles.formField)}>
+                <TargetPicker
+                  targets={availableTargets}
+                  value={previewTargets}
+                  onChange={setPreviewTargets}
+                  label="Preview target filter"
+                />
+              </div>
+            )}
+
+            <div {...stylex.props(dashboardsStyles.formGrid)}>
+              <div {...stylex.props(dashboardsStyles.formField)}>
+                <span {...stylex.props(dashboardsStyles.fieldLabel)}>Display mode</span>
+                <Select
+                  aria-label="Chart style"
+                  value={chartStyle}
+                  onValueChange={(v) => setChartStyle(v as ChartStyle)}
+                  options={[
+                    { value: 'line', label: 'Line' },
+                    { value: 'area', label: 'Area' },
+                    { value: 'bar', label: 'Bar (vertical)' },
+                    { value: 'stacked', label: 'Stacked area' },
+                    { value: 'top_n', label: 'Top N horizontal bars' },
+                  ]}
+                />
+              </div>
+              <div {...stylex.props(dashboardsStyles.formField)}>
+                <label htmlFor={unitId} {...stylex.props(dashboardsStyles.fieldLabel)}>
+                  Unit
+                </label>
+                <Input
+                  id={unitId}
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  placeholder="%, ms, bytes/s"
+                />
+              </div>
+            </div>
+
+            <div {...stylex.props(modalStyles.inlineRow)}>
+              <label {...stylex.props(modalStyles.inlineRow)}>
+                <input
+                  type="checkbox"
+                  checked={splitByHost}
+                  onChange={(e) => setSplitByHost(e.target.checked)}
+                />
+                <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                  Split by host_id (`by (host_id)`)
+                </span>
+              </label>
+              <label {...stylex.props(modalStyles.inlineRow)}>
+                <input
+                  type="checkbox"
+                  checked={topNEnabled || chartStyle === 'top_n'}
+                  disabled={chartStyle === 'top_n'}
+                  onChange={(e) => setTopNEnabled(e.target.checked)}
+                />
+                <span {...stylex.props(dashboardsStyles.fieldLabel)}>Limit to Top N series</span>
+              </label>
+            </div>
+
+            {(topNEnabled || chartStyle === 'top_n') && (
+              <div {...stylex.props(dashboardsStyles.formGrid)}>
+                <div {...stylex.props(dashboardsStyles.formField)}>
+                  <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                    {`Top N count (1–${MAX_SERIES_PER_CHART})`}
+                  </span>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={MAX_SERIES_PER_CHART}
+                    aria-label="Top N count"
+                    value={topNCount}
+                    onChange={(e) => setTopNCount(e.target.value)}
+                  />
+                </div>
+                <div {...stylex.props(dashboardsStyles.formField)}>
+                  <span {...stylex.props(dashboardsStyles.fieldLabel)}>Rank by</span>
+                  <Select
+                    aria-label="Top N rank by"
+                    value={topNBy}
+                    onValueChange={(v) => setTopNBy(v as WidgetTopNBy)}
+                    options={[
+                      { value: 'max', label: 'Max' },
+                      { value: 'avg', label: 'Average' },
+                      { value: 'last', label: 'Last' },
+                    ]}
+                  />
+                </div>
+              </div>
+            )}
+
             <div {...stylex.props(dashboardsStyles.formField)}>
-              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Aggregation</span>
-              <Select
-                aria-label="Aggregation"
-                value={aggregation}
-                onValueChange={(v) => setAggregation(v as 'avg' | 'max' | 'min' | 'sum')}
-                options={[
-                  { value: 'avg', label: 'Average' },
-                  { value: 'max', label: 'Maximum' },
-                  { value: 'min', label: 'Minimum' },
-                  { value: 'sum', label: 'Sum' },
-                ]}
-              />
+              <div {...stylex.props(modalStyles.versionHeader)}>
+                <span {...stylex.props(dashboardsStyles.fieldLabel)}>Thresholds</span>
+                <Button type="button" variant="secondary" onClick={handleAddThreshold}>
+                  + Add threshold
+                </Button>
+              </div>
+              {thresholds.map((t, idx) => (
+                <div key={idx} {...stylex.props(modalStyles.inlineRow)}>
+                  <Input
+                    type="number"
+                    aria-label={`Threshold ${idx + 1} value`}
+                    value={String(t.value)}
+                    onChange={(e) =>
+                      handleUpdateThreshold(idx, { value: Number(e.target.value) || 0 })
+                    }
+                  />
+                  <Input
+                    aria-label={`Threshold ${idx + 1} label`}
+                    value={t.label ?? ''}
+                    placeholder="Label"
+                    onChange={(e) => handleUpdateThreshold(idx, { label: e.target.value })}
+                  />
+                  <Select
+                    aria-label={`Threshold ${idx + 1} severity`}
+                    value={t.severity ?? 'warn'}
+                    onValueChange={(v) =>
+                      handleUpdateThreshold(idx, { severity: v as 'warn' | 'crit' | 'info' })
+                    }
+                    options={[
+                      { value: 'warn', label: 'Warn' },
+                      { value: 'crit', label: 'Crit' },
+                      { value: 'info', label: 'Info' },
+                    ]}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => handleRemoveThreshold(idx)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
             </div>
-          </div>
+
+            {previewState.summary && (
+              <div
+                role="status"
+                data-testid="editor-live-preview"
+                {...stylex.props(modalStyles.previewBox)}
+              >
+                <strong>{previewState.status === 'error' ? 'Preview error' : 'Live preview'}</strong>
+                <span>{previewState.summary}</span>
+              </div>
+            )}
+          </>
         )}
 
         {type === 'table' && (

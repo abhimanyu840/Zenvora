@@ -1135,6 +1135,7 @@ export function DashboardsView() {
               editMode={editMode && canEditActive}
               kioskMode={false}
               demoData={dataMode === 'demo'}
+              dashboardGroupId={`zenvora-dashboard-${activeDashboard.id}`}
               onChangeWidgets={setDraftWidgets}
               onEditWidget={(w) => {
                 setEditingWidget(w);
@@ -1150,6 +1151,15 @@ export function DashboardsView() {
               onClose={() => setWidgetModalOpen(false)}
               initialWidget={editingWidget}
               onSave={handleSaveWidget}
+              token={token}
+              demoMode={dataMode === 'demo'}
+              availableTargets={liveData.hosts.map((h) => ({
+                host_id: h.host_id,
+                hostname: h.hostname,
+                host_type: h.host_type,
+                group: h.group,
+                tags: {},
+              }))}
             />
 
             <ShareDashboardModal

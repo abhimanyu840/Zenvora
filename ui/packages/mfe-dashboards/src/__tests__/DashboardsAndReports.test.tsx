@@ -19,6 +19,7 @@ import {
   resetDashboardsState,
   SafeTextRenderer,
   sanitizeCsvCell,
+  WidgetEditorModal,
   type DashboardLiveData,
   type DashboardRecord,
   type DashboardWidget,
@@ -30,6 +31,7 @@ const mockGetDataURL = vi.fn(() => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
 const mockSetOption = vi.fn();
 const mockResize = vi.fn();
 const mockDispose = vi.fn();
+const mockConnect = vi.fn();
 
 vi.mock('echarts', () => ({
   init: vi.fn(() => ({
@@ -38,6 +40,18 @@ vi.mock('echarts', () => ({
     dispose: mockDispose,
     getDataURL: mockGetDataURL,
   })),
+  connect: (...args: unknown[]) => mockConnect(...args),
+  graphic: {
+    LinearGradient: class MockLinearGradient {
+      constructor(
+        public x0: number,
+        public y0: number,
+        public x1: number,
+        public y1: number,
+        public stops: Array<{ offset: number; color: string }>,
+      ) {}
+    },
+  },
 }));
 
 const ALL_SIX_WIDGETS: DashboardWidget[] = [
@@ -1133,5 +1147,98 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
     expect(batchCalls.length).toBeGreaterThanOrEqual(1);
     expect(batchCalls[0].method).toBe('POST');
     expect(batchCalls[0].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('Phase 60 Plan 05: renders multi-series HTML table legend, Top N cap badge, and crosshair connect only for time series', () => {
+    mockConnect.mockClear();
+    const multiWidget: DashboardWidget = {
+      id: 'w-multi',
+      type: 'chart',
+      title: 'CPU by host',
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+      config: {
+        metricName: 'system.cpu.utilization',
+        splitBy: 'host_id',
+        chartStyle: 'line',
+        unit: '%',
+        topN: { n: 2, by: 'max' },
+        thresholds: [{ value: 80, label: 'Warn', severity: 'warn' }],
+      },
+    };
+    const multiLiveData: DashboardLiveData = {
+      hosts: SAMPLE_HOSTS,
+      incidents: SAMPLE_INCIDENTS,
+      overview: SAMPLE_OVERVIEW,
+      fetchedAt: '2026-12-29T00:00:00Z',
+      seriesByMetric: {
+        'system.cpu.utilization': [
+          { timestamp: '2026-12-29T00:00:00Z', value: 40, host_id: 'host-a' },
+          { timestamp: '2026-12-29T00:01:00Z', value: 55, host_id: 'host-a' },
+          { timestamp: '2026-12-29T00:00:00Z', value: 70, host_id: 'host-b' },
+          { timestamp: '2026-12-29T00:01:00Z', value: 90, host_id: 'host-b' },
+          { timestamp: '2026-12-29T00:00:00Z', value: 20, host_id: 'host-c' },
+        ],
+      },
+    };
+
+    const { rerender } = render(
+      <DashboardWidgetCard
+        widget={multiWidget}
+        liveData={multiLiveData}
+        variables={{ host: 'all', group: 'all' }}
+        theme="dark"
+        dashboardGroupId="dash-group-1"
+      />,
+    );
+
+    expect(screen.getByText('Showing top 2 of 3 series (ranked by max)')).toBeInTheDocument();
+    expect(mockConnect).toHaveBeenCalledWith('dash-group-1');
+    const legend = screen.getByTestId('dashboard-widget-legend');
+    expect(within(legend).getByRole('button', { name: 'host-b' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(legend).getByRole('button', { name: 'host-b' }));
+    expect(within(legend).getByRole('button', { name: 'host-b' })).toHaveAttribute('aria-pressed', 'false');
+
+    // Top N bar chart should NOT call echarts.connect
+    mockConnect.mockClear();
+    rerender(
+      <DashboardWidgetCard
+        widget={{ ...multiWidget, id: 'w-topn', config: { ...multiWidget.config, chartStyle: 'top_n' } }}
+        liveData={multiLiveData}
+        variables={{ host: 'all', group: 'all' }}
+        theme="dark"
+        dashboardGroupId="dash-group-1"
+      />,
+    );
+    expect(screen.getByTestId('dashboard-widget-chart')).toHaveAttribute('data-chart-style', 'top_n');
+    expect(mockConnect).not.toHaveBeenCalled();
+  });
+
+  it('Phase 60 Plan 05: WidgetEditorModal supports up to 4 queries using @zenvora/metric-kit MetricPicker', () => {
+    const onSave = vi.fn();
+    render(
+      <WidgetEditorModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        demoMode
+      />,
+    );
+
+    expect(screen.getByText('Queries (1/4)')).toBeInTheDocument();
+    const addBtn = screen.getByRole('button', { name: '+ Add query' });
+    fireEvent.click(addBtn);
+    fireEvent.click(addBtn);
+    fireEvent.click(addBtn);
+    expect(screen.getByText('Queries (4/4)')).toBeInTheDocument();
+    expect(addBtn).toBeDisabled();
+    expect(screen.getByTestId('editor-live-preview')).toHaveTextContent(/4 queries/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const saved = onSave.mock.calls[0][0] as DashboardWidget;
+    expect(saved.config.queries).toHaveLength(4);
   });
 });

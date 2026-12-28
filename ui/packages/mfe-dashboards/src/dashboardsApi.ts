@@ -12,7 +12,32 @@ export type DashboardTimeRange = '15m' | '1h' | '6h' | '24h' | '7d';
 
 export type DashboardVisibility = 'private' | 'team' | 'workspace';
 
-export type ChartStyle = 'line' | 'area' | 'bar';
+export type ChartStyle = 'line' | 'area' | 'bar' | 'stacked' | 'top_n';
+
+export type WidgetTopNBy = 'max' | 'avg' | 'last';
+
+export interface WidgetQueryConfig {
+  id: string;
+  metricName: string;
+  func?: 'rate' | 'avg_over_time';
+  rangeWindow?: string;
+  aggregation?: 'sum' | 'avg' | 'min' | 'max' | 'quantile';
+  quantile?: number;
+  splitBy?: 'host_id';
+  label?: string;
+  disabled?: boolean;
+}
+
+export interface WidgetTopNConfig {
+  n: number;
+  by: WidgetTopNBy;
+}
+
+export interface WidgetThresholdConfig {
+  value: number;
+  label?: string;
+  severity?: 'warn' | 'crit' | 'info';
+}
 
 export type KpiKey =
   | 'active_hosts'
@@ -44,6 +69,10 @@ export interface DashboardWidgetConfig {
   severityFilter?: string;
   markdown?: string;
   limit?: number;
+  queries?: WidgetQueryConfig[];
+  splitBy?: 'host_id';
+  topN?: WidgetTopNConfig;
+  thresholds?: WidgetThresholdConfig[];
 }
 
 export interface DashboardWidget {
@@ -402,6 +431,62 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
+function normalizeWidgetQuery(raw: unknown, index: number): WidgetQueryConfig | null {
+  const obj = asRecord(raw);
+  const metricName = asString(obj.metricName, '').trim();
+  if (!metricName) {
+    return null;
+  }
+  const agg = obj.aggregation;
+  const func = obj.func === 'rate' || obj.func === 'avg_over_time' ? obj.func : undefined;
+  const rangeWindow =
+    typeof obj.rangeWindow === 'string' && obj.rangeWindow.trim().length > 0
+      ? obj.rangeWindow.trim()
+      : undefined;
+  const quantile = asFiniteNumber(obj.quantile);
+  return {
+    id: asString(obj.id, String.fromCharCode(65 + index)).trim() || String.fromCharCode(65 + index),
+    metricName,
+    ...(func ? { func } : {}),
+    ...(rangeWindow ? { rangeWindow } : {}),
+    ...(agg === 'sum' || agg === 'avg' || agg === 'min' || agg === 'max' || agg === 'quantile'
+      ? { aggregation: agg }
+      : {}),
+    ...(quantile !== null && quantile > 0 && quantile < 1 ? { quantile } : {}),
+    ...(obj.splitBy === 'host_id' ? { splitBy: 'host_id' as const } : {}),
+    ...(typeof obj.label === 'string' && obj.label.trim().length > 0
+      ? { label: obj.label.trim() }
+      : {}),
+    ...(typeof obj.disabled === 'boolean' ? { disabled: obj.disabled } : {}),
+  };
+}
+
+function normalizeThresholds(raw: unknown): WidgetThresholdConfig[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const out: WidgetThresholdConfig[] = [];
+  for (const item of raw) {
+    const obj = asRecord(item);
+    const val = asFiniteNumber(obj.value);
+    if (val === null) {
+      continue;
+    }
+    const sev =
+      obj.severity === 'warn' || obj.severity === 'crit' || obj.severity === 'info'
+        ? obj.severity
+        : undefined;
+    out.push({
+      value: val,
+      ...(typeof obj.label === 'string' && obj.label.trim().length > 0
+        ? { label: obj.label.trim() }
+        : {}),
+      ...(sev ? { severity: sev } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function normalizeWidget(raw: unknown, index: number): DashboardWidget {
   const obj = asRecord(raw);
   const rawType = asString(obj.type, 'chart') as WidgetType;
@@ -415,6 +500,23 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
     typeof cfg.metricName === 'string' && cfg.metricName.trim().length > 0
       ? cfg.metricName.trim()
       : undefined;
+  const rawQueries = Array.isArray(cfg.queries) ? cfg.queries : undefined;
+  const tooManyQueries = Boolean(rawQueries && rawQueries.length > MAX_QUERIES_PER_WIDGET);
+  const queries = rawQueries
+    ? rawQueries
+        .slice(0, MAX_QUERIES_PER_WIDGET)
+        .map((q, qIdx) => normalizeWidgetQuery(q, qIdx))
+        .filter((q): q is WidgetQueryConfig => q !== null)
+    : undefined;
+  const rawTopN = asRecord(cfg.topN);
+  const topNCount = asFiniteNumber(rawTopN.n);
+  const topNBy: WidgetTopNBy =
+    rawTopN.by === 'avg' || rawTopN.by === 'last' ? rawTopN.by : 'max';
+  const topN: WidgetTopNConfig | undefined =
+    topNCount !== null && topNCount >= 1
+      ? { n: Math.max(1, Math.min(MAX_SERIES_PER_CHART, Math.round(topNCount))), by: topNBy }
+      : undefined;
+  const thresholds = normalizeThresholds(cfg.thresholds);
   const config: DashboardWidgetConfig = {
     metricName,
     aggregation:
@@ -425,7 +527,11 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
         ? cfg.aggregation
         : undefined,
     chartStyle:
-      cfg.chartStyle === 'line' || cfg.chartStyle === 'area' || cfg.chartStyle === 'bar'
+      cfg.chartStyle === 'line' ||
+      cfg.chartStyle === 'area' ||
+      cfg.chartStyle === 'bar' ||
+      cfg.chartStyle === 'stacked' ||
+      cfg.chartStyle === 'top_n'
         ? cfg.chartStyle
         : undefined,
     unit: typeof cfg.unit === 'string' ? cfg.unit : undefined,
@@ -446,13 +552,19 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
     severityFilter: typeof cfg.severityFilter === 'string' ? cfg.severityFilter : undefined,
     markdown: typeof cfg.markdown === 'string' ? cfg.markdown : undefined,
     limit: asFiniteNumber(cfg.limit) ?? undefined,
+    ...(queries && queries.length > 0 ? { queries } : {}),
+    ...(cfg.splitBy === 'host_id' ? { splitBy: 'host_id' as const } : {}),
+    ...(topN ? { topN } : {}),
+    ...(thresholds ? { thresholds } : {}),
   };
+  const hasAnyMetric = Boolean(metricName || (queries && queries.length > 0));
   const isMetricWidget =
     type === 'chart' ||
     (type === 'number' && config.kpiKey === 'metric_latest') ||
     (type === 'table' && config.dataSource === 'metrics');
-  const configError =
-    isMetricWidget && !metricName
+  const configError = tooManyQueries
+    ? `Widget exceeds maximum of ${MAX_QUERIES_PER_WIDGET} queries.`
+    : isMetricWidget && !hasAnyMetric
       ? typeof cfg.metric === 'string' && cfg.metric.trim().length > 0
         ? `Invalid metric configuration: legacy key "metric" ("${cfg.metric.trim()}") is unsupported; use "metricName".`
         : 'Missing required metricName configuration for this widget.'
@@ -1218,35 +1330,64 @@ export async function fetchDashboardLiveData(
   const batchWidgets: DashboardWidgetQuerySpec[] = [];
   const metricByWidgetId = new Map<string, string>();
   if (options?.widgets && options.widgets.length > 0) {
+    const varMatchers: DashboardQueryMatcher[] = [
+      ...(variables.host && variables.host !== 'all'
+        ? [{ label: 'host_id', op: '=' as const, value: variables.host }]
+        : []),
+      ...(variables.group && variables.group !== 'all'
+        ? [{ label: 'group', op: '=' as const, value: variables.group }]
+        : []),
+    ];
     for (const w of options.widgets) {
       if (w.configError) {
+        continue;
+      }
+      const isMetricWidget =
+        w.type === 'chart' ||
+        (w.type === 'number' && w.config.kpiKey === 'metric_latest') ||
+        (w.type === 'table' && w.config.dataSource === 'metrics');
+      if (!isMetricWidget) {
+        continue;
+      }
+      const widgetQueries = w.config.queries?.filter((q) => q.metricName.trim().length > 0) ?? [];
+      if (widgetQueries.length > 0) {
+        metricByWidgetId.set(w.id, widgetQueries[0].metricName.trim());
+        batchWidgets.push({
+          widget_id: w.id,
+          top_n: w.config.topN?.n ?? null,
+          queries: widgetQueries.slice(0, MAX_QUERIES_PER_WIDGET).map((q, idx) => ({
+            id: q.id || String.fromCharCode(65 + idx),
+            metric_name: q.metricName.trim(),
+            func: q.func ?? null,
+            range_window: q.rangeWindow ?? null,
+            aggregation: q.aggregation ?? w.config.aggregation ?? null,
+            quantile: q.quantile ?? null,
+            by_labels:
+              q.splitBy === 'host_id' || w.config.splitBy === 'host_id' ? ['host_id'] : [],
+            matchers: varMatchers,
+            disabled: q.disabled ?? false,
+          })),
+        });
         continue;
       }
       const mName = w.config.metricName?.trim();
       if (!mName) {
         continue;
       }
-      if (w.type === 'chart' || (w.type === 'number' && w.config.kpiKey === 'metric_latest') || (w.type === 'table' && w.config.dataSource === 'metrics')) {
-        metricByWidgetId.set(w.id, mName);
-        batchWidgets.push({
-          widget_id: w.id,
-          queries: [
-            {
-              id: 'A',
-              metric_name: mName,
-              aggregation: w.config.aggregation,
-              matchers: [
-                ...(variables.host && variables.host !== 'all'
-                  ? [{ label: 'host_id', op: '=' as const, value: variables.host }]
-                  : []),
-                ...(variables.group && variables.group !== 'all'
-                  ? [{ label: 'group', op: '=' as const, value: variables.group }]
-                  : []),
-              ],
-            },
-          ],
-        });
-      }
+      metricByWidgetId.set(w.id, mName);
+      batchWidgets.push({
+        widget_id: w.id,
+        top_n: w.config.topN?.n ?? null,
+        queries: [
+          {
+            id: 'A',
+            metric_name: mName,
+            aggregation: w.config.aggregation,
+            by_labels: w.config.splitBy === 'host_id' ? ['host_id'] : [],
+            matchers: varMatchers,
+          },
+        ],
+      });
     }
   } else {
     for (const mName of uniqueMetrics) {

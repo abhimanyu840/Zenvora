@@ -28,6 +28,10 @@ ALLOWED_CAMEL_CONFIG_KEYS = {
     "severityFilter",
     "markdown",
     "limit",
+    "queries",
+    "splitBy",
+    "topN",
+    "thresholds",
 }
 
 LEGACY_SNAKE_CONFIG_KEYS = {
@@ -49,9 +53,14 @@ def _extract_catalog_metric_ids() -> set[str]:
 def test_builtin_templates_use_camelcase_schema_and_catalog_metric_ids() -> None:
     catalog_ids = _extract_catalog_metric_ids()
     assert catalog_ids, "Expected metric catalog IDs to be parsed"
-    assert len(DASHBOARD_TEMPLATES) >= 4
+    template_keys = {t.key for t in DASHBOARD_TEMPLATES}
+    assert template_keys == {"fleet_overview", "server_detail", "problems_alerts"}
+
+    server_detail = next(t for t in DASHBOARD_TEMPLATES if t.key == "server_detail")
+    assert "host_id" in server_detail.variables
 
     for template in DASHBOARD_TEMPLATES:
+        assert len(template.widgets) <= 24
         for widget in template.widgets:
             validated = DashboardWidgetPayload.model_validate(widget.model_dump())
             cfg = validated.config
@@ -67,6 +76,23 @@ def test_builtin_templates_use_camelcase_schema_and_catalog_metric_ids() -> None
             assert not unknown_keys, (
                 f"Template {template.key!r} widget {widget.id!r} has unknown keys: {unknown_keys}"
             )
+
+            # Validate optional multi-query entries (max 4, catalog metrics, host_id splitBy)
+            if "queries" in cfg:
+                queries = cfg["queries"]
+                assert isinstance(queries, list) and 1 <= len(queries) <= 4
+                for q in queries:
+                    assert isinstance(q, dict)
+                    q_metric = q.get("metricName")
+                    assert isinstance(q_metric, str) and q_metric in catalog_ids, (
+                        f"Template {template.key!r} widget {widget.id!r} query references "
+                        f"non-catalog metric {q_metric!r}"
+                    )
+                    if "splitBy" in q:
+                        assert q["splitBy"] == "host_id"
+
+            if "splitBy" in cfg:
+                assert cfg["splitBy"] == "host_id"
 
             # Metric widgets must specify a real catalog metricName
             is_metric_widget = (

@@ -9,6 +9,7 @@ import {
 import * as echarts from 'echarts';
 import * as stylex from '@stylexjs/stylex';
 import {
+  Badge,
   DataTable,
   EmptyState,
   StatusPill,
@@ -18,13 +19,18 @@ import {
   type StatusPillTone,
 } from '@zenvora/design-system';
 import type { ResolvedTheme } from '@zenvora/shell';
-import type {
-  DashboardHostItem,
-  DashboardIncidentItem,
-  DashboardLiveData,
-  DashboardMetricPoint,
-  DashboardVariables,
-  DashboardWidget,
+import {
+  MAX_SERIES_PER_CHART,
+  type ChartStyle,
+  type DashboardHostItem,
+  type DashboardIncidentItem,
+  type DashboardLiveData,
+  type DashboardMetricPoint,
+  type DashboardVariables,
+  type DashboardWidget,
+  type DashboardWidgetQueryResult,
+  type WidgetThresholdConfig,
+  type WidgetTopNBy,
 } from './dashboardsApi';
 import {
   exportChartToPng,
@@ -43,6 +49,7 @@ export interface DashboardWidgetCardProps {
   editMode?: boolean;
   kioskMode?: boolean;
   demoData?: boolean;
+  dashboardGroupId?: string;
   onEditWidget?: (widget: DashboardWidget) => void;
   onDuplicateWidget?: (widget: DashboardWidget) => void;
   onRemoveWidget?: (widgetId: string) => void;
@@ -155,27 +162,244 @@ function filterMetricSeries(
   });
 }
 
-interface WidgetChartBodyProps {
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function thresholdColor(severity: 'warn' | 'crit' | 'info' | undefined, isDark: boolean): string {
+  if (severity === 'crit') {
+    return isDark ? '#F87171' : '#DC2626';
+  }
+  if (severity === 'info') {
+    return isDark ? '#60A5FA' : '#2563EB';
+  }
+  return isDark ? '#FBBF24' : '#D97706';
+}
+
+function formatShortVal(value: number | null, unit: string): string {
+  if (value === null || !Number.isFinite(value)) {
+    return '—';
+  }
+  const formatted = Math.abs(value) >= 1000 ? formatNumber(Math.round(value)) : value.toFixed(1);
+  return unit ? `${formatted}${unit}` : formatted;
+}
+
+interface ResolvedSeriesEntry {
+  key: string;
+  label: string;
   points: DashboardMetricPoint[];
+  last: number | null;
+  min: number | null;
+  max: number | null;
+  avg: number | null;
+}
+
+function summarizeSeriesPoints(
+  key: string,
+  label: string,
+  points: DashboardMetricPoint[],
+): ResolvedSeriesEntry {
+  let min: number | null = null;
+  let max: number | null = null;
+  let sum = 0;
+  let count = 0;
+  let last: number | null = null;
+  for (const pt of points) {
+    if (!Number.isFinite(pt.value)) {
+      continue;
+    }
+    if (min === null || pt.value < min) min = pt.value;
+    if (max === null || pt.value > max) max = pt.value;
+    sum += pt.value;
+    count += 1;
+    last = pt.value;
+  }
+  return {
+    key,
+    label,
+    points,
+    last,
+    min,
+    max,
+    avg: count > 0 ? sum / count : null,
+  };
+}
+
+function formatBatchSeriesLabel(
+  metric: Record<string, string>,
+  fallback: string,
+  queryId?: string,
+): string {
+  const hostId = metric.host_id || metric.host || metric.instance;
+  if (hostId) {
+    return queryId ? `${hostId} (${queryId})` : hostId;
+  }
+  const pairs = Object.entries(metric).filter(
+    ([k, v]) => k !== '__name__' && k !== 'tenant_id' && Boolean(v),
+  );
+  if (pairs.length > 0) {
+    return pairs.map(([k, v]) => `${k}=${v}`).join(', ');
+  }
+  const base = metric.__name__ || fallback;
+  return queryId && queryId !== 'A' ? `${base} (${queryId})` : base;
+}
+
+function resolveWidgetSeries(
+  widget: DashboardWidget,
+  liveData: DashboardLiveData,
+  variables: DashboardVariables,
+  fallbackMetricName: string,
+): {
+  entries: ResolvedSeriesEntry[];
+  totalSeries: number;
+  truncated: boolean;
+  rankBy: WidgetTopNBy;
+  widgetResult: DashboardWidgetQueryResult | undefined;
+} {
+  const widgetResult = liveData.widgetResults?.[widget.id];
+  const rankBy: WidgetTopNBy = widget.config.topN?.by ?? 'max';
+  const configuredCap = widget.config.topN?.n ?? MAX_SERIES_PER_CHART;
+  const cap = Math.max(1, Math.min(MAX_SERIES_PER_CHART, configuredCap));
+  const rawList: ResolvedSeriesEntry[] = [];
+
+  if (widgetResult && widgetResult.series.length > 0) {
+    widgetResult.series.forEach((s, idx) => {
+      const pts: DashboardMetricPoint[] = s.values
+        .map(([ts, rawVal]) => {
+          const v = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+          if (!Number.isFinite(v)) {
+            return null;
+          }
+          const tsIso = typeof ts === 'number' ? new Date(ts * 1000).toISOString() : String(ts);
+          return {
+            timestamp: tsIso,
+            value: v,
+            host_id: s.metric.host_id,
+            group: s.metric.group,
+          } as DashboardMetricPoint;
+        })
+        .filter((p): p is DashboardMetricPoint => p !== null);
+      const label = formatBatchSeriesLabel(
+        s.metric,
+        fallbackMetricName,
+        (widget.config.queries?.length ?? 0) > 1 ? s.query_id : undefined,
+      );
+      rawList.push(summarizeSeriesPoints(`${s.query_id}:${idx}:${label}`, label, pts));
+    });
+  } else if (widget.config.queries && widget.config.queries.length > 0) {
+    const activeQueries = widget.config.queries.filter((q) => !q.disabled && q.metricName.trim());
+    for (const q of activeQueries) {
+      const pts = filterMetricSeries(liveData, q.metricName.trim(), variables);
+      const splitByHost = q.splitBy === 'host_id' || widget.config.splitBy === 'host_id';
+      if (splitByHost && pts.some((p) => p.host_id)) {
+        const byHost = new Map<string, DashboardMetricPoint[]>();
+        for (const p of pts) {
+          const hKey = p.host_id || 'unknown';
+          const bucket = byHost.get(hKey) ?? [];
+          bucket.push(p);
+          byHost.set(hKey, bucket);
+        }
+        for (const [hostId, hPts] of byHost.entries()) {
+          const label = q.label || (activeQueries.length > 1 ? `${hostId} (${q.id})` : hostId);
+          rawList.push(summarizeSeriesPoints(`${q.id}:${hostId}`, label, hPts));
+        }
+      } else {
+        const label = q.label || (activeQueries.length > 1 ? `${q.id}: ${q.metricName}` : q.metricName);
+        rawList.push(summarizeSeriesPoints(`${q.id}:${q.metricName}`, label, pts));
+      }
+    }
+  } else if (fallbackMetricName) {
+    const pts = filterMetricSeries(liveData, fallbackMetricName, variables);
+    if (widget.config.splitBy === 'host_id' && pts.some((p) => p.host_id)) {
+      const byHost = new Map<string, DashboardMetricPoint[]>();
+      for (const p of pts) {
+        const hKey = p.host_id || 'unknown';
+        const bucket = byHost.get(hKey) ?? [];
+        bucket.push(p);
+        byHost.set(hKey, bucket);
+      }
+      for (const [hostId, hPts] of byHost.entries()) {
+        rawList.push(summarizeSeriesPoints(`host:${hostId}`, hostId, hPts));
+      }
+    } else if (pts.length > 0) {
+      rawList.push(summarizeSeriesPoints(fallbackMetricName, fallbackMetricName, pts));
+    }
+  }
+
+  const scoreFor = (entry: ResolvedSeriesEntry): number => {
+    const v = entry[rankBy];
+    return typeof v === 'number' && Number.isFinite(v) ? v : -Infinity;
+  };
+  const shouldRank =
+    widget.config.chartStyle === 'top_n' || Boolean(widget.config.topN) || rawList.length > cap;
+  const sorted = shouldRank ? [...rawList].sort((a, b) => scoreFor(b) - scoreFor(a)) : rawList;
+  const serverTotal = widgetResult?.total_series ?? 0;
+  const totalSeries = Math.max(sorted.length, serverTotal);
+  const sliced = sorted.slice(0, cap);
+  const truncated = Boolean(widgetResult?.truncated_series || sorted.length > cap);
+
+  return {
+    entries: sliced,
+    totalSeries,
+    truncated,
+    rankBy,
+    widgetResult,
+  };
+}
+
+interface WidgetChartBodyProps {
+  seriesEntries: ResolvedSeriesEntry[];
+  totalSeries: number;
+  truncated: boolean;
+  rankBy: WidgetTopNBy;
   metricName: string;
-  chartStyle: 'line' | 'area' | 'bar';
+  chartStyle: ChartStyle;
   unit: string;
+  thresholds: WidgetThresholdConfig[];
   theme: ResolvedTheme;
+  dashboardGroupId?: string;
+  widgetStatus?: DashboardWidgetQueryResult['status'];
+  widgetErrors?: string[];
+  widgetHint?: string | null;
   onChartReady: (instance: echarts.ECharts | null) => void;
 }
 
 function WidgetChartBody({
-  points,
+  seriesEntries,
+  totalSeries,
+  truncated,
+  rankBy,
   metricName,
   chartStyle,
   unit,
+  thresholds,
   theme,
+  dashboardGroupId,
+  widgetStatus,
+  widgetErrors,
+  widgetHint,
   onChartReady,
 }: WidgetChartBodyProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const onChartReadyRef = useRef(onChartReady);
   onChartReadyRef.current = onChartReady;
+  const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(() => new Set());
+
+  const isTopN = chartStyle === 'top_n';
+  const baseTheme = useMemo(
+    () =>
+      getBaseChartTheme(theme, {
+        reducedMotion: prefersReducedMotion(),
+      }),
+    [theme],
+  );
+  const palette = baseTheme.color;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -185,6 +409,13 @@ function WidgetChartBody({
     const instance = echarts.init(el);
     chartRef.current = instance;
     onChartReadyRef.current(instance);
+
+    if (!isTopN && dashboardGroupId) {
+      (instance as unknown as { group?: string }).group = dashboardGroupId;
+      if (typeof echarts.connect === 'function') {
+        echarts.connect(dashboardGroupId);
+      }
+    }
 
     const observer =
       typeof ResizeObserver !== 'undefined'
@@ -200,7 +431,7 @@ function WidgetChartBody({
       instance.dispose();
       chartRef.current = null;
     };
-  }, []);
+  }, [dashboardGroupId, isTopN]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -208,45 +439,194 @@ function WidgetChartBody({
       return;
     }
     const isDark = theme === 'dark';
-    const baseTheme = getBaseChartTheme(theme, {
-      reducedMotion: prefersReducedMotion(),
-    });
-    const accent = baseTheme.color[0];
+    const visibleEntries = seriesEntries.filter((e) => !hiddenKeys.has(e.key));
 
-    const seriesType: 'line' | 'bar' = chartStyle === 'bar' ? 'bar' : 'line';
-    const seriesItem: echarts.SeriesOption =
-      seriesType === 'bar'
-        ? {
-            name: metricName,
-            type: 'bar',
-            itemStyle: { color: accent, borderRadius: [3, 3, 0, 0] },
-            data: points.map((p) => [p.timestamp, p.value]),
-          }
-        : {
-            name: metricName,
-            type: 'line',
-            smooth: true,
-            showSymbol: false,
-            lineStyle: { width: 2, color: accent },
-            itemStyle: { color: accent },
-            areaStyle:
-              chartStyle === 'area'
+    if (isTopN) {
+      const reversed = [...visibleEntries].reverse();
+      const categories = reversed.map((e) => e.label);
+      const data = reversed.map((e) => {
+        const idx = seriesEntries.findIndex((x) => x.key === e.key);
+        const color = palette[(idx >= 0 ? idx : 0) % palette.length];
+        const val = e[rankBy] ?? 0;
+        return {
+          value: Number(val.toFixed(2)),
+          itemStyle: { color, borderRadius: [0, 4, 4, 0] },
+        };
+      });
+      const markLineData = thresholds.map((t) => {
+        const lineColor = thresholdColor(t.severity, isDark);
+        return {
+          name: t.label ?? `${t.value}${unit}`,
+          xAxis: t.value,
+          lineStyle: { color: lineColor, width: 1.5, type: 'dashed' as const },
+          label: {
+            show: Boolean(t.label),
+            position: 'insideEndTop' as const,
+            color: lineColor,
+            fontSize: 10,
+            formatter: () => t.label ?? `${t.value}${unit}`,
+          },
+        };
+      });
+
+      chart.setOption(
+        {
+          ...baseTheme,
+          backgroundColor: 'transparent',
+          legend: { show: false },
+          tooltip: {
+            ...baseTheme.tooltip,
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            confine: true,
+            formatter: (rawParams: unknown) => {
+              const list = Array.isArray(rawParams) ? rawParams : [rawParams];
+              if (list.length === 0) return '';
+              const first = list[0] as { name?: string; value?: number | { value?: number } };
+              const rawVal =
+                typeof first.value === 'object' && first.value !== null
+                  ? first.value.value
+                  : first.value;
+              const numVal = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+              return `<strong>${escapeHtml(first.name ?? '')}</strong><br/>${rankBy.toUpperCase()}: ${escapeHtml(formatShortVal(numVal, unit))}`;
+            },
+          },
+          grid: { ...baseTheme.grid, left: 10, right: 20, top: 12, bottom: 20, containLabel: true },
+          xAxis: {
+            ...baseTheme.xAxis,
+            type: 'value',
+            name: unit || undefined,
+            min: unit === '%' ? 0 : undefined,
+            max: unit === '%' ? 100 : undefined,
+          },
+          yAxis: {
+            ...baseTheme.yAxis,
+            type: 'category',
+            data: categories,
+          },
+          series: [
+            {
+              name: `${metricName} (Top N by ${rankBy})`,
+              type: 'bar',
+              data,
+              barMaxWidth: 20,
+              ...(markLineData.length > 0
                 ? {
-                    color: isDark ? 'rgba(20, 184, 166, 0.22)' : 'rgba(13, 148, 136, 0.16)',
+                    markLine: {
+                      silent: false,
+                      symbol: ['none', 'none'],
+                      data: markLineData,
+                    },
                   }
-                : undefined,
-            data: points.map((p) => [p.timestamp, p.value]),
-          };
+                : {}),
+            },
+          ],
+        },
+        true,
+      );
+      return;
+    }
+
+    const markLineData = thresholds.map((t) => {
+      const lineColor = thresholdColor(t.severity, isDark);
+      const labelText = t.label ? `${t.label}: ${t.value}${unit}` : `${t.value}${unit}`;
+      return {
+        name: t.label ?? labelText,
+        yAxis: t.value,
+        lineStyle: { color: lineColor, width: 1.5, type: 'dashed' as const },
+        label: {
+          show: true,
+          position: 'insideEndTop' as const,
+          color: lineColor,
+          fontSize: 10,
+          formatter: () => labelText,
+        },
+      };
+    });
+
+    const isStacked = chartStyle === 'stacked';
+    const isArea = chartStyle === 'area' || isStacked;
+    const isBar = chartStyle === 'bar';
+
+    const seriesOptions: echarts.SeriesOption[] = visibleEntries.map((entry) => {
+      const colorIdx = seriesEntries.findIndex((x) => x.key === entry.key);
+      const color = palette[(colorIdx >= 0 ? colorIdx : 0) % palette.length];
+      const data = entry.points.map((p) => [p.timestamp, p.value] as [string, number]);
+      if (isBar) {
+        return {
+          name: entry.label,
+          type: 'bar',
+          itemStyle: { color, borderRadius: [3, 3, 0, 0] },
+          data,
+        };
+      }
+      return {
+        name: entry.label,
+        type: 'line',
+        smooth: true,
+        showSymbol: false,
+        ...(isStacked ? { stack: 'total' } : {}),
+        lineStyle: { width: 2, color },
+        itemStyle: { color },
+        areaStyle: isArea
+          ? {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: `${color}${isDark ? '3D' : '2E'}` },
+                { offset: 1, color: `${color}08` },
+              ]),
+            }
+          : undefined,
+        data,
+      };
+    });
+
+    if (seriesOptions.length > 0 && markLineData.length > 0) {
+      const primary = seriesOptions[0] as echarts.LineSeriesOption;
+      primary.markLine = {
+        silent: false,
+        symbol: ['none', 'none'],
+        data: markLineData,
+      };
+    }
 
     chart.setOption(
       {
         ...baseTheme,
         backgroundColor: 'transparent',
+        legend: { show: false },
         tooltip: {
           ...baseTheme.tooltip,
+          trigger: 'axis',
           confine: true,
+          formatter: (rawParams: unknown) => {
+            const list = Array.isArray(rawParams) ? rawParams : [rawParams];
+            if (list.length === 0) return '';
+            const first = list[0] as {
+              axisValue?: string | number;
+              value?: [string | number, number] | number;
+            };
+            const rawTs =
+              first.axisValue ?? (Array.isArray(first.value) ? first.value[0] : undefined);
+            const tsLabel = rawTs !== undefined ? escapeHtml(String(rawTs)) : '';
+            const rows = list.map((item) => {
+              const entry = item as {
+                seriesName?: string;
+                color?: string;
+                value?: [string | number, number] | number;
+              };
+              const rawVal = Array.isArray(entry.value) ? entry.value[1] : entry.value;
+              const numVal = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+              const safeName = escapeHtml(entry.seriesName ?? metricName);
+              const dotColor =
+                typeof entry.color === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(entry.color)
+                  ? entry.color
+                  : palette[0];
+              return `<div><span style="display:inline-block;margin-right:6px;border-radius:50%;width:8px;height:8px;background-color:${dotColor};"></span>${safeName}: <strong>${escapeHtml(formatShortVal(numVal, unit))}</strong></div>`;
+            });
+            return `<div style="font-weight:600;margin-bottom:4px;">${tsLabel}</div>${rows.join('')}`;
+          },
         },
-        grid: { ...baseTheme.grid, left: 46, right: 16, top: 16, bottom: 26 },
+        grid: { ...baseTheme.grid, left: 46, right: 16, top: 14, bottom: 22 },
         xAxis: {
           ...baseTheme.xAxis,
           type: 'time',
@@ -259,27 +639,152 @@ function WidgetChartBody({
           min: unit === '%' ? 0 : undefined,
           max: unit === '%' ? 100 : undefined,
         },
-        series: [seriesItem],
+        series: seriesOptions,
       },
       true,
     );
-  }, [points, metricName, chartStyle, unit, theme]);
+  }, [seriesEntries, hiddenKeys, metricName, chartStyle, isTopN, rankBy, unit, thresholds, theme, baseTheme, palette]);
 
-  if (points.length === 0) {
+  const toggleSeries = (key: string) => {
+    setHiddenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  if (widgetStatus === 'limit_exceeded') {
+    return (
+      <div role="alert" {...stylex.props(dashboardsStyles.exportBanner)}>
+        <strong>Query limit exceeded</strong>
+        {widgetErrors?.[0] ? `: ${widgetErrors[0]}` : '.'}
+        {widgetHint ? ` ${widgetHint}` : ''}
+      </div>
+    );
+  }
+
+  if (widgetStatus === 'error' && seriesEntries.length === 0) {
+    return (
+      <EmptyState
+        title="Query error"
+        description={widgetErrors?.[0] ?? `Failed to load data for ${metricName}.`}
+      />
+    );
+  }
+
+  const hasSamples = seriesEntries.some((e) => e.points.length > 0);
+  if (!hasSamples) {
     return (
       <EmptyState
         title="No series data"
-        description={`No samples returned for ${metricName} in the selected window.`}
+        description={`No samples returned for ${metricName || 'this widget'} in the selected window.`}
       />
     );
   }
 
   return (
-    <div
-      ref={containerRef}
-      data-testid="dashboard-widget-chart"
-      {...stylex.props(dashboardsStyles.chartBox)}
-    />
+    <div {...stylex.props(dashboardsStyles.chartWrapper)}>
+      {(truncated || widgetStatus === 'partial' || widgetHint) && (
+        <div {...stylex.props(dashboardsStyles.widgetBadgeRow)}>
+          {truncated && (
+            <Badge tone="warn">
+              {`Showing top ${seriesEntries.length} of ${totalSeries} series (ranked by ${rankBy})`}
+            </Badge>
+          )}
+          {widgetStatus === 'partial' && (
+            <Badge tone="warn">
+              {widgetErrors?.[0] ? `Partial: ${widgetErrors[0]}` : 'Partial results'}
+            </Badge>
+          )}
+          {widgetHint && <p {...stylex.props(dashboardsStyles.widgetHintText)}>{widgetHint}</p>}
+        </div>
+      )}
+
+      <div
+        ref={containerRef}
+        data-testid="dashboard-widget-chart"
+        data-chart-style={chartStyle}
+        data-series-count={seriesEntries.length}
+        {...stylex.props(dashboardsStyles.chartBox)}
+      />
+
+      <div
+        data-testid="dashboard-widget-legend"
+        {...stylex.props(dashboardsStyles.legendTableWrap)}
+      >
+        <table {...stylex.props(dashboardsStyles.legendTable)} aria-label="Series legend">
+          <thead>
+            <tr>
+              <th scope="col" {...stylex.props(dashboardsStyles.legendHeaderCell)}>
+                Series
+              </th>
+              <th scope="col" {...stylex.props(dashboardsStyles.legendHeaderNum)}>
+                Last
+              </th>
+              <th scope="col" {...stylex.props(dashboardsStyles.legendHeaderNum)}>
+                Min
+              </th>
+              <th scope="col" {...stylex.props(dashboardsStyles.legendHeaderNum)}>
+                Max
+              </th>
+              <th scope="col" {...stylex.props(dashboardsStyles.legendHeaderNum)}>
+                Avg
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {seriesEntries.map((entry, idx) => {
+              const color = palette[idx % palette.length];
+              const isHidden = hiddenKeys.has(entry.key);
+              return (
+                <tr
+                  key={entry.key}
+                  {...stylex.props(
+                    dashboardsStyles.legendRow,
+                    isHidden && dashboardsStyles.legendRowHidden,
+                  )}
+                >
+                  <td {...stylex.props(dashboardsStyles.legendToggleCell)}>
+                    <button
+                      type="button"
+                      aria-pressed={!isHidden}
+                      onClick={() => toggleSeries(entry.key)}
+                      title={entry.label}
+                      {...stylex.props(dashboardsStyles.legendToggleBtn)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: color }}
+                        {...stylex.props(dashboardsStyles.legendSwatch)}
+                      />
+                      <span {...stylex.props(dashboardsStyles.legendLabelText)}>
+                        {entry.label}
+                      </span>
+                    </button>
+                  </td>
+                  <td {...stylex.props(dashboardsStyles.legendNumCell)}>
+                    {formatShortVal(entry.last, unit)}
+                  </td>
+                  <td {...stylex.props(dashboardsStyles.legendNumCell)}>
+                    {formatShortVal(entry.min, unit)}
+                  </td>
+                  <td {...stylex.props(dashboardsStyles.legendNumCell)}>
+                    {formatShortVal(entry.max, unit)}
+                  </td>
+                  <td {...stylex.props(dashboardsStyles.legendNumCell)}>
+                    {formatShortVal(entry.avg, unit)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -299,6 +804,7 @@ export function DashboardWidgetCard({
   editMode = false,
   kioskMode = false,
   demoData = false,
+  dashboardGroupId,
   onEditWidget,
   onDuplicateWidget,
   onRemoveWidget,
@@ -337,18 +843,23 @@ export function DashboardWidgetCard({
 
   const canShowEditControls = editMode && !kioskMode;
   const rawMetricName = widget.config.metricName?.trim() ?? '';
+  const hasConfiguredQueries = Boolean(
+    widget.config.queries && widget.config.queries.some((q) => q.metricName.trim().length > 0),
+  );
   const isMetricWidget =
     widget.type === 'chart' ||
     (widget.type === 'number' && widget.config.kpiKey === 'metric_latest') ||
     (widget.type === 'table' && widget.config.dataSource === 'metrics');
   const metricConfigError =
     widget.configError ??
-    (isMetricWidget && !rawMetricName
+    (isMetricWidget && !rawMetricName && !hasConfiguredQueries
       ? 'Missing required metricName configuration for this widget.'
       : undefined);
-  const metricName = rawMetricName;
+  const metricName =
+    rawMetricName || widget.config.queries?.[0]?.metricName?.trim() || '';
   const unit = widget.config.unit ?? (metricName.includes('utilization') ? '%' : '');
-  const chartStyle = widget.config.chartStyle ?? 'line';
+  const chartStyle: ChartStyle = widget.config.chartStyle ?? 'line';
+  const thresholds = widget.config.thresholds ?? [];
 
   const filteredHosts = useMemo(
     () => filterHosts(liveData.hosts, variables, widget.config.hostTypeFilter),
@@ -363,6 +874,11 @@ export function DashboardWidgetCard({
   const seriesPoints = useMemo(
     () => filterMetricSeries(liveData, metricName, variables),
     [liveData, metricName, variables],
+  );
+
+  const resolvedChartData = useMemo(
+    () => resolveWidgetSeries(widget, liveData, variables, metricName),
+    [widget, liveData, variables, metricName],
   );
 
   const tableRows = useMemo<TableRowItem[]>(() => {
@@ -721,11 +1237,19 @@ export function DashboardWidgetCard({
                 />
               ) : (
                 <WidgetChartBody
-                  points={seriesPoints}
+                  seriesEntries={resolvedChartData.entries}
+                  totalSeries={resolvedChartData.totalSeries}
+                  truncated={resolvedChartData.truncated}
+                  rankBy={resolvedChartData.rankBy}
                   metricName={metricName}
                   chartStyle={chartStyle}
                   unit={unit}
+                  thresholds={thresholds}
                   theme={theme}
+                  dashboardGroupId={dashboardGroupId}
+                  widgetStatus={resolvedChartData.widgetResult?.status}
+                  widgetErrors={resolvedChartData.widgetResult?.errors}
+                  widgetHint={resolvedChartData.widgetResult?.hint}
                   onChartReady={(instance) => {
                     chartInstanceRef.current = instance;
                   }}

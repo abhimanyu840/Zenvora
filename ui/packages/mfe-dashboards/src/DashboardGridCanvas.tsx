@@ -33,6 +33,7 @@ export interface DashboardGridCanvasProps {
   editMode?: boolean;
   kioskMode?: boolean;
   demoData?: boolean;
+  dashboardGroupId?: string;
   onChangeWidgets?: (nextWidgets: DashboardWidget[]) => void;
   onEditWidget?: (widget: DashboardWidget) => void;
   onDuplicateWidget?: (widget: DashboardWidget) => void;
@@ -75,6 +76,7 @@ export function DashboardGridCanvas({
   editMode = false,
   kioskMode = false,
   demoData = false,
+  dashboardGroupId,
   onChangeWidgets,
   onEditWidget,
   onDuplicateWidget,
@@ -307,6 +309,7 @@ export function DashboardGridCanvas({
               editMode={editMode}
               kioskMode={kioskMode}
               demoData={demoData}
+              dashboardGroupId={dashboardGroupId}
               onEditWidget={onEditWidget}
               onDuplicateWidget={onDuplicateWidget}
               onRemoveWidget={onRemoveWidget}
