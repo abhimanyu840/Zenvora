@@ -9,6 +9,7 @@ import {
 } from '@zenvora/design-system';
 import { serializeApiError, useAppSelector } from '@zenvora/shell';
 import {
+  buildDemoInstallCommands,
   createEnrollmentToken,
   fetchHostsCountOrList,
   type EnrollmentTokenCreated,
@@ -58,14 +59,6 @@ const OS_CHOICES: ReadonlyArray<{
 
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_WINDOW_MS = 15 * 60 * 1000;
-
-function buildDemoInstallCommands(tokenValue: string): Record<OsTarget, string> {
-  return {
-    linux_amd64: `curl -fsSL https://gateway.zenvora.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    linux_arm64: `curl -fsSL https://gateway.zenvora.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    windows_amd64: `powershell -ExecutionPolicy Bypass -Command "irm https://gateway.zenvora.local/install/windows-amd64.ps1 | iex; zenvora-agent enroll --token '${tokenValue}'"`,
-  };
-}
 
 export function AddServerWizard({ open, onClose, onEnrolled }: AddServerWizardProps) {
   const token = useAppSelector((s) => s.auth.token);
@@ -404,12 +397,30 @@ export function AddServerWizard({ open, onClose, onEnrolled }: AddServerWizardPr
               this command private — it is held in memory only and cleared when you close this
               dialog.
             </div>
-            <pre {...stylex.props(connectionsStyles.codeBlock)}>{installCommand}</pre>
-            <div {...stylex.props(connectionsStyles.actions)}>
-              <Button type="button" variant="primary" onClick={() => void handleCopyCommand()}>
-                {copied ? 'Copied command' : 'Copy command'}
-              </Button>
-            </div>
+            {selectedConfig.osTarget === 'windows_amd64' ? (
+              <div role="status" {...stylex.props(connectionsStyles.warningNote)}>
+                <Badge tone="warn">Preview / Manual</Badge>{' '}
+                Automated Windows one-line enrollment is not yet enabled. Configure the agent
+                manually using mTLS certificates (<code>ZENVORA_CA_CERT</code>,{' '}
+                <code>ZENVORA_CLIENT_CERT</code>, <code>ZENVORA_CLIENT_KEY</code>).
+              </div>
+            ) : createdToken.enrollment_configured === false || !installCommand ? (
+              <div role="alert" {...stylex.props(connectionsStyles.errorBanner)}>
+                Self-service enrollment is not configured on this server. Set{' '}
+                <code>ZENVORA_ENROLL_CA_CERT</code>, <code>ZENVORA_ENROLL_CA_KEY</code>,{' '}
+                <code>ZENVORA_PUBLIC_BASE_URL</code>, and <code>ZENVORA_GATEWAY_MTLS_URL</code> on
+                the API service.
+              </div>
+            ) : (
+              <>
+                <pre {...stylex.props(connectionsStyles.codeBlock)}>{installCommand}</pre>
+                <div {...stylex.props(connectionsStyles.actions)}>
+                  <Button type="button" variant="primary" onClick={() => void handleCopyCommand()}>
+                    {copied ? 'Copied command' : 'Copy command'}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         ) : null}
 

@@ -134,6 +134,13 @@ class Settings:
     platform_tenant_id: str = "00000000-0000-0000-0000-000000000001"
     open_box_correlation_mode: str = "off"
     deployment_profile: str = "standard"
+    enroll_ca_cert_path: str = ""
+    enroll_ca_key_path: str = ""
+    enroll_trust_ca_cert_path: str = ""
+    enroll_leaf_days: int = 90
+    public_base_url: str = ""
+    gateway_mtls_url: str = ""
+    agent_dist_dir: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -196,6 +203,17 @@ class Settings:
             deployment_profile=_parse_deployment_profile(
                 os.environ.get("ZENVORA_DEPLOYMENT_PROFILE")
             ),
+            enroll_ca_cert_path=os.environ.get("ZENVORA_ENROLL_CA_CERT", "").strip(),
+            enroll_ca_key_path=os.environ.get("ZENVORA_ENROLL_CA_KEY", "").strip(),
+            enroll_trust_ca_cert_path=os.environ.get(
+                "ZENVORA_ENROLL_TRUST_CA_CERT", ""
+            ).strip(),
+            enroll_leaf_days=max(
+                1, min(365, int(os.environ.get("ZENVORA_ENROLL_LEAF_DAYS", "90")))
+            ),
+            public_base_url=os.environ.get("ZENVORA_PUBLIC_BASE_URL", "").strip().rstrip("/"),
+            gateway_mtls_url=os.environ.get("ZENVORA_GATEWAY_MTLS_URL", "").strip().rstrip("/"),
+            agent_dist_dir=os.environ.get("ZENVORA_AGENT_DIST_DIR", "").strip(),
         )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
 import clickhouse_connect
@@ -14,6 +15,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.config import Settings, get_settings
@@ -114,6 +116,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(authority_router.router)
     app.include_router(reconciliation_router.router)
 
+    if cfg.agent_dist_dir and Path(cfg.agent_dist_dir).is_dir():
+        app.mount(
+            "/api/v1/agent-dist",
+            StaticFiles(directory=cfg.agent_dist_dir),
+            name="agent-dist",
+        )
+
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
         req_id = request.headers.get("X-Request-ID") or str(uuid4())
@@ -127,9 +136,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         sanitized = []
+        sensitive_markers = ("secret", "token", "csr_pem")
         for err in exc.errors():
             clean = {k: v for k, v in err.items() if k != "input"}
-            if "secret" not in str(err.get("loc", "")).lower() and "input" in err:
+            loc_str = str(err.get("loc", "")).lower()
+            if not any(m in loc_str for m in sensitive_markers) and "input" in err:
                 clean["input"] = err["input"]
             sanitized.append(clean)
         return JSONResponse(status_code=422, content={"detail": jsonable_encoder(sanitized)})

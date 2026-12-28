@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.audit import AuditLogger, get_audit_logger
@@ -23,6 +23,15 @@ from app.auth import AuthContext, hash_bearer_token
 from app.config import Settings, get_settings
 from app.rbac import require_role
 from app.secrets import validate_secret_ref
+from app.services.agent_enrollment import (
+    EnrollmentConfigError,
+    EnrollmentValidationError,
+    compute_ca_pin_sha256,
+    load_enrollment_ca,
+    parse_and_verify_csr,
+    sign_agent_csr,
+    validate_host_id,
+)
 from app.ssrf import (
     SSRFValidationError,
     ensure_no_url_userinfo,
@@ -227,10 +236,12 @@ class AgentRolloutPolicyUpsert(BaseModel):
 
 class AgentEnrollRequest(BaseModel):
     enrollment_token: str = Field(min_length=8, max_length=512)
-    host_id: str = Field(min_length=1, max_length=256)
+    host_id: str = Field(min_length=1, max_length=128)
+    csr_pem: str | None = Field(default=None, min_length=64, max_length=16384)
     hostname: str | None = Field(default=None, max_length=256)
     os_target: str | None = Field(default=None, max_length=64)
     agent_version: str | None = Field(default=None, max_length=64)
+    allow_re_enroll: bool = False
 
 
 class AiEngineConfigUpsert(BaseModel):
@@ -393,6 +404,8 @@ class ConnectionsStore(Protocol):
         *,
         hostname: str | None = None,
         agent_version: str | None = None,
+        allow_re_enroll: bool = False,
+        cert_metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None: ...
     async def list_enrolled_agents(self, tenant_id: UUID) -> list[dict[str, Any]]: ...
     async def request_agent_update(
@@ -856,6 +869,8 @@ class PostgresConnectionsStore:
         host_id: str,
         hostname: str | None,
         agent_version: str | None,
+        allow_re_enroll: bool = False,
+        cert_metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         with psycopg.Connection.connect(self._dsn) as conn:
             with conn.transaction():
@@ -875,14 +890,35 @@ class PostgresConnectionsStore:
                         "SELECT set_config('app.tenant_id', %s, true)",
                         (str(tenant_id),),
                     )
-                    attrs = json.dumps(
-                        {
-                            "source": "agent",
-                            "os_target": str(os_target),
-                            "agent_version": agent_version or "unknown",
-                            "enrollment_token_id": str(token_id),
-                        }
-                    )
+                    if not allow_re_enroll:
+                        cur.execute(
+                            """
+                            SELECT 1
+                            FROM entities
+                            WHERE tenant_id = %s
+                              AND entity_type = 'host'
+                              AND external_id = %s
+                            LIMIT 1
+                            """,
+                            (str(tenant_id), host_id),
+                        )
+                        if cur.fetchone() is not None:
+                            raise HTTPException(
+                                status_code=status.HTTP_409_CONFLICT,
+                                detail=(
+                                    f"Host '{host_id}' already exists in this tenant. "
+                                    "Pass allow_re_enroll=true to replace its enrollment."
+                                ),
+                            )
+                    attr_payload: dict[str, Any] = {
+                        "source": "agent",
+                        "os_target": str(os_target),
+                        "agent_version": agent_version or "unknown",
+                        "enrollment_token_id": str(token_id),
+                    }
+                    if cert_metadata:
+                        attr_payload.update(cert_metadata)
+                    attrs = json.dumps(attr_payload)
                     cur.execute(
                         """
                         INSERT INTO entities (
@@ -916,6 +952,8 @@ class PostgresConnectionsStore:
         *,
         hostname: str | None = None,
         agent_version: str | None = None,
+        allow_re_enroll: bool = False,
+        cert_metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         return await asyncio.to_thread(
             self._consume_enrollment_token_sync,
@@ -923,6 +961,8 @@ class PostgresConnectionsStore:
             host_id,
             hostname,
             agent_version,
+            allow_re_enroll,
+            cert_metadata,
         )
 
     async def list_enrolled_agents(self, tenant_id: UUID) -> list[dict[str, Any]]:
@@ -1771,27 +1811,90 @@ async def probe_connector_endpoint(
     }
 
 
-def build_install_commands(gateway_url: str, raw_token: str) -> dict[str, str]:
-    """Build single-use OS install commands with gateway mTLS and CA pin placeholders."""
-    gw = (gateway_url or "https://gateway.zenvora.local:9443").rstrip("/")
+def build_install_commands(
+    gateway_url: str,
+    raw_token: str,
+    *,
+    api_base_url: str,
+    ca_pin: str | None,
+) -> dict[str, str]:
+    """Build pin-before-exec Linux install commands over HTTPS (never :9443/install.sh).
+
+    Returns {} when enrollment CA pinning or public URLs are not configured.
+    Windows automated enrollment is deferred (manual/preview in UI).
+    """
+    gw = gateway_url.strip().rstrip("/")
+    api = api_base_url.strip().rstrip("/")
+    pin = (ca_pin or "").strip().lower()
+    if not gw or not api or len(pin) != 64:
+        return {}
+
+    def _linux_cmd(arch: str) -> str:
+        return (
+            f"ZENVORA_ENROLL_TOKEN='{raw_token}' sh -c '"
+            "set -eu; d=$(mktemp -d); trap \"rm -rf $d\" EXIT; "
+            f"curl -fsSLk \"{api}/api/v1/agent-dist/ca.crt\" -o \"$d/ca.crt\" 2>/dev/null || "
+            f"curl -fsSL \"{api}/api/v1/agent-dist/ca.crt\" -o \"$d/ca.crt\"; "
+            "got=$(openssl x509 -in \"$d/ca.crt\" -outform DER | "
+            "sha256sum | awk \"{print \\$1}\"); "
+            f"test \"$got\" = \"{pin}\" || {{ echo \"CA pin mismatch\" >&2; exit 1; }}; "
+            f"curl -fsSL --cacert \"$d/ca.crt\" \"{api}/api/v1/agent-dist/install.sh\" "
+            "-o \"$d/install.sh\"; "
+            f"sudo -v && printf \"%s\\n\" \"$ZENVORA_ENROLL_TOKEN\" | "
+            f"sudo sh \"$d/install.sh\" --enroll-token-stdin --arch {arch} "
+            f"--api-url \"{api}\" --gateway-addr \"{gw}\" --ca-pin \"{pin}\"'"
+        )
+
     return {
-        "linux_amd64": (
-            f"curl -fsSL {gw}/install.sh | sudo sh -s -- "
-            f"--arch amd64 --gateway-addr {gw} --enroll-token '{raw_token}' "
-            "--ca-pin '<SHA256_CA_PIN>'"
-        ),
-        "linux_arm64": (
-            f"curl -fsSL {gw}/install.sh | sudo sh -s -- "
-            f"--arch arm64 --gateway-addr {gw} --enroll-token '{raw_token}' "
-            "--ca-pin '<SHA256_CA_PIN>'"
-        ),
-        "windows_amd64": (
-            "$ErrorActionPreference='Stop'; "
-            f"Invoke-WebRequest -Uri '{gw}/agent-core.exe' -OutFile '.\\agent-core.exe'; "
-            f".\\agent-core.exe --gateway-addr '{gw}' --enroll-token '{raw_token}' "
-            "--ca-pin '<SHA256_CA_PIN>'"
-        ),
+        "linux_amd64": _linux_cmd("amd64"),
+        "linux_arm64": _linux_cmd("arm64"),
     }
+
+
+_ENROLL_MAX_BODY_BYTES = 32_768
+_ENROLL_RATE_PER_IP_PER_MIN = 20
+_ENROLL_RATE_GLOBAL_PER_MIN = 200
+
+
+async def _enforce_enroll_rate_limit(request: Request, settings: Settings) -> None:
+    """Enforce bounded Valkey-backed fixed-window rate limits on enrollment."""
+    try:
+        import redis.asyncio as aioredis  # type: ignore[import-untyped]
+    except Exception:
+        return
+
+    client_ip = (request.client.host if request.client else "unknown")[:64]
+    minute_bucket = int(time.time()) // 60
+    ip_key = f"zenvora:enroll:rl:ip:{client_ip}:{minute_bucket}"
+    global_key = f"zenvora:enroll:rl:global:{minute_bucket}"
+    client = aioredis.Redis(
+        host=settings.valkey_host,
+        port=settings.valkey_port,
+        password=settings.valkey_password or None,
+        socket_connect_timeout=1.0,
+        socket_timeout=1.0,
+    )
+    try:
+        pipe = client.pipeline()
+        pipe.incr(ip_key)
+        pipe.expire(ip_key, 90)
+        pipe.incr(global_key)
+        pipe.expire(global_key, 90)
+        ip_count, _, global_count, _ = await pipe.execute()
+    except Exception:
+        return
+    finally:
+        await client.aclose()
+
+    if (
+        int(ip_count) > _ENROLL_RATE_PER_IP_PER_MIN
+        or int(global_count) > _ENROLL_RATE_GLOBAL_PER_MIN
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Enrollment rate limit exceeded; retry shortly",
+            headers={"Retry-After": "60"},
+        )
 
 
 def _validate_url_or_422(
@@ -2219,9 +2322,23 @@ async def create_enrollment_token(
             "ttl_seconds": body.ttl_seconds,
         },
     )
-    gateway_mtls_url = settings.gateway_live_url.replace(":4318", ":9443")
-    if gateway_mtls_url.startswith("http://"):
-        gateway_mtls_url = "https://" + gateway_mtls_url[len("http://") :]
+    gateway_mtls_url = settings.gateway_mtls_url
+    api_base_url = settings.public_base_url
+    trust_ca_path = settings.enroll_trust_ca_cert_path or settings.enroll_ca_cert_path
+    ca_pin: str | None = None
+    if trust_ca_path and settings.enroll_ca_cert_path and settings.enroll_ca_key_path:
+        try:
+            ca_pin = compute_ca_pin_sha256(trust_ca_path)
+        except EnrollmentConfigError:
+            ca_pin = None
+
+    install_commands = build_install_commands(
+        gateway_mtls_url,
+        raw_token,
+        api_base_url=api_base_url,
+        ca_pin=ca_pin,
+    )
+    enrollment_configured = bool(install_commands)
     return {
         "id": created["id"],
         "token_id": created["id"],
@@ -2230,7 +2347,11 @@ async def create_enrollment_token(
         "ttl_seconds": body.ttl_seconds,
         "created_at": created["created_at"],
         "expires_at": created["expires_at"],
-        "install_commands": build_install_commands(gateway_mtls_url, raw_token),
+        "enrollment_configured": enrollment_configured,
+        "ca_pin_sha256": ca_pin,
+        "api_base_url": api_base_url,
+        "gateway_mtls_url": gateway_mtls_url,
+        "install_commands": install_commands,
     }
 
 
@@ -2260,16 +2381,60 @@ async def revoke_enrollment_token(
 
 @router.post("/agents/enroll")
 async def enroll_agent(
+    request: Request,
     body: AgentEnrollRequest,
     store: ConnectionsStore = Depends(get_connections_store),  # noqa: B008
     audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
+    settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> dict[str, Any]:
+    raw_len = request.headers.get("content-length")
+    if raw_len:
+        try:
+            if int(raw_len) > _ENROLL_MAX_BODY_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail=f"Enrollment request exceeds {_ENROLL_MAX_BODY_BYTES} bytes",
+                )
+        except ValueError:
+            pass
+
+    await _enforce_enroll_rate_limit(request, settings)
+
+    try:
+        clean_host_id = validate_host_id(body.host_id)
+    except EnrollmentValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    ca_bundle = None
+    if body.csr_pem is not None:
+        try:
+            parse_and_verify_csr(body.csr_pem)
+        except EnrollmentValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
+        try:
+            ca_bundle = load_enrollment_ca(
+                settings.enroll_ca_cert_path,
+                settings.enroll_ca_key_path,
+            )
+        except EnrollmentConfigError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+
     token_hash = hash_bearer_token(body.enrollment_token.strip())
     claimed = await store.consume_enrollment_token(
         token_hash,
-        body.host_id.strip(),
+        clean_host_id,
         hostname=body.hostname,
         agent_version=body.agent_version,
+        allow_re_enroll=body.allow_re_enroll,
     )
     if claimed is None:
         raise HTTPException(
@@ -2278,22 +2443,73 @@ async def enroll_agent(
         )
 
     tenant_uuid = UUID(str(claimed["tenant_id"]))
+    audit_meta: dict[str, Any] = {
+        "host_id": clean_host_id,
+        "os_target": claimed["os_target"],
+    }
+    response: dict[str, Any] = {
+        "enrolled": True,
+        "tenant_id": str(tenant_uuid),
+        "host_id": clean_host_id,
+        "token_id": str(claimed["token_id"]),
+        "os_target": claimed["os_target"],
+        "used_at": claimed["used_at"],
+    }
+
+    if body.csr_pem is not None and ca_bundle is not None:
+        ca_cert, ca_key, ca_pem = ca_bundle
+        try:
+            signed = sign_agent_csr(
+                csr_pem=body.csr_pem,
+                tenant_id=tenant_uuid,
+                host_id=clean_host_id,
+                ca_cert=ca_cert,
+                ca_key=ca_key,
+                ca_cert_pem=ca_pem,
+                leaf_days=settings.enroll_leaf_days,
+            )
+        except EnrollmentConfigError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+
+        trust_ca_pem = ca_pem
+        if settings.enroll_trust_ca_cert_path:
+            try:
+                from pathlib import Path
+
+                trust_ca_pem = Path(settings.enroll_trust_ca_cert_path).read_text(encoding="utf-8")
+            except OSError:
+                trust_ca_pem = ca_pem
+
+        audit_meta.update(
+            {
+                "cert_serial": signed.serial_hex,
+                "cert_fingerprint_sha256": signed.fingerprint_sha256,
+                "cert_not_after": signed.not_after_iso,
+            }
+        )
+        response.update(
+            {
+                "client_cert_pem": signed.chain_pem,
+                "ca_cert_pem": trust_ca_pem,
+                "gateway_addr": settings.gateway_mtls_url,
+                "cert_serial": signed.serial_hex,
+                "cert_fingerprint_sha256": signed.fingerprint_sha256,
+                "cert_not_after": signed.not_after_iso,
+            }
+        )
+
     await audit.log(
         tenant_uuid,
         None,
         "agent.enrolled",
         "agent_enrollment_token",
         str(claimed["token_id"]),
-        {"host_id": body.host_id.strip(), "os_target": claimed["os_target"]},
+        audit_meta,
     )
-    return {
-        "enrolled": True,
-        "tenant_id": str(tenant_uuid),
-        "host_id": body.host_id.strip(),
-        "token_id": str(claimed["token_id"]),
-        "os_target": claimed["os_target"],
-        "used_at": claimed["used_at"],
-    }
+    return response
 
 
 @router.get("/agents")

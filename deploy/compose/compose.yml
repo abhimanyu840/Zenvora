@@ -34,7 +34,7 @@ services:
     ports:
       - "8123:8123"
       - "9000:9000"
-    mem_limit: 1024m
+    mem_limit: 2048m
     environment:
       CLICKHOUSE_DB: ${CLICKHOUSE_DB:-zenvora}
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}

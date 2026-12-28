@@ -57,8 +57,8 @@ func TestPKIInitAndOverwriteProtection(t *testing.T) {
 	assertModePOSIX(t, caKeyPath, 0o600)
 
 	caCert := mustReadCert(t, caCertPath)
-	if !caCert.IsCA || !caCert.MaxPathLenZero {
-		t.Fatalf("expected CA cert with IsCA=true and MaxPathLenZero=true, got IsCA=%v MaxPathLenZero=%v", caCert.IsCA, caCert.MaxPathLenZero)
+	if !caCert.IsCA || caCert.MaxPathLen != 1 || caCert.MaxPathLenZero {
+		t.Fatalf("expected root CA cert with IsCA=true MaxPathLen=1 MaxPathLenZero=false, got IsCA=%v MaxPathLen=%d MaxPathLenZero=%v", caCert.IsCA, caCert.MaxPathLen, caCert.MaxPathLenZero)
 	}
 	ttl := caCert.NotAfter.Sub(caCert.NotBefore)
 	if ttl < 364*24*time.Hour || ttl > 366*24*time.Hour {
@@ -97,6 +97,27 @@ func TestPKIInitAndOverwriteProtection(t *testing.T) {
 	replacedTTL := replacedCert.NotAfter.Sub(replacedCert.NotBefore)
 	if replacedTTL < 179*24*time.Hour || replacedTTL > 181*24*time.Hour {
 		t.Fatalf("expected ~180d CA validity, got %v", replacedTTL)
+	}
+}
+
+func TestPKISubCAIssuesPathLenZeroIntermediate(t *testing.T) {
+	base := t.TempDir()
+	caDir := filepath.Join(base, "ca")
+	subDir := filepath.Join(base, "enroll")
+	if err := run([]string{"--mode", "init", "--ca-dir", caDir}); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+	if err := run([]string{"--mode", "subca", "--ca-dir", caDir, "--out-dir", subDir}); err != nil {
+		t.Fatalf("subca failed: %v", err)
+	}
+	rootCert := mustReadCert(t, filepath.Join(caDir, "ca.crt"))
+	subCert := mustReadCert(t, filepath.Join(subDir, "enroll-ca.crt"))
+	assertModePOSIX(t, filepath.Join(subDir, "enroll-ca.key"), 0o600)
+	if !subCert.IsCA || !subCert.MaxPathLenZero {
+		t.Fatalf("expected sub-CA with IsCA=true MaxPathLenZero=true, got IsCA=%v MaxPathLenZero=%v", subCert.IsCA, subCert.MaxPathLenZero)
+	}
+	if err := subCert.CheckSignatureFrom(rootCert); err != nil {
+		t.Fatalf("sub-CA signature check against root CA failed: %v", err)
 	}
 }
 

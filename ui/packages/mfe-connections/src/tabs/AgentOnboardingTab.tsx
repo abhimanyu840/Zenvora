@@ -17,6 +17,7 @@ import {
 } from '@zenvora/design-system';
 import { openHelpDrawer, useAppDispatch, useAppSelector } from '@zenvora/shell';
 import {
+  buildDemoInstallCommands,
   createEnrollmentToken,
   requestAgentUpdate,
   revokeEnrollmentToken,
@@ -81,14 +82,6 @@ function randomDemoHex(len = 24): string {
     }
   }
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function buildDemoInstallCommands(tokenValue: string): Record<OsTarget, string> {
-  return {
-    linux_amd64: `curl -fsSL https://gateway.zenvora.local/install/linux-amd64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    linux_arm64: `curl -fsSL https://gateway.zenvora.local/install/linux-arm64.sh | sudo sh -s -- --enroll-token "${tokenValue}"`,
-    windows_amd64: `powershell -ExecutionPolicy Bypass -Command "irm https://gateway.zenvora.local/install/windows-amd64.ps1 | iex; zenvora-agent enroll --token '${tokenValue}'"`,
-  };
 }
 
 function isAgentUpToDate(agentVersion: string | null | undefined, targetVersion: string): boolean {
@@ -189,6 +182,7 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
         ttl_seconds: ttlSeconds,
         created_at: createdAt,
         expires_at: expiresAt,
+        enrollment_configured: true,
         install_commands: buildDemoInstallCommands(plaintext),
       };
       const metadataOnly: EnrollmentTokenRecord = {

@@ -187,6 +187,10 @@ if [ ! -s "${ENV_FILE}" ] || [ "${REGENERATE_ENV}" -eq 1 ]; then
     printf 'ZENVORA_VALKEY_CONF=%s\n' "${VALKEY_CONF}"
     printf 'ZENVORA_LIVE_INTERNAL_KEY=%s\n' "${LIVE_KEY}"
     printf 'ZENVORA_PKI_DIR=%s\n' "${PKI_DIR}"
+    printf 'ZENVORA_ENROLL_PKI_DIR=%s\n' "${ENROLL_PKI_DIR:-/etc/zenvora/enroll-pki}"
+    printf 'ZENVORA_AGENT_DIST_DIR=%s\n' "${AGENT_DIST_DIR:-/var/lib/zenvora/agent-dist}"
+    printf 'ZENVORA_PUBLIC_BASE_URL=https://%s\n' "${PUBLIC_HOST}"
+    printf 'ZENVORA_GATEWAY_MTLS_URL=https://%s:9443\n' "${PUBLIC_HOST}"
   } > "${tmp_env}"
   chmod 0600 "${tmp_env}"
   mv -f "${tmp_env}" "${ENV_FILE}"
@@ -230,6 +234,30 @@ if [ ! -f "${PKI_DIR}/gateway.key" ]; then
       --mode gateway --ca-dir /pki --out-dir /pki \
       --dns-names "${GATEWAY_DNS}"
   fi
+fi
+
+# Dedicated pathlen:0 enrollment sub-CA for services.api (UID/GID 10001:10001).
+# Root ca.key and gateway.key stay isolated in ${PKI_DIR}.
+ENROLL_PKI_DIR="${ENROLL_PKI_DIR:-/etc/zenvora/enroll-pki}"
+AGENT_DIST_DIR="${AGENT_DIST_DIR:-/var/lib/zenvora/agent-dist}"
+mkdir -p "${ENROLL_PKI_DIR}" "${AGENT_DIST_DIR}"
+if [ ! -f "${ENROLL_PKI_DIR}/enroll-ca.key" ]; then
+  echo "[bootstrap] Issuing pathlen:0 enrollment sub-CA in ${ENROLL_PKI_DIR}"
+  # shellcheck disable=SC2086
+  ${OCI_BIN} run --rm ${PKI_USER_ARGS} --entrypoint /usr/local/bin/pki \
+    -v "${PKI_DIR}:/ca:ro,Z" -v "${ENROLL_PKI_DIR}:/enroll:Z" "${GATEWAY_IMAGE}" \
+    --mode subca --ca-dir /ca --out-dir /enroll
+fi
+if [ -f "${PKI_DIR}/ca.crt" ]; then
+  cp -f "${PKI_DIR}/ca.crt" "${ENROLL_PKI_DIR}/ca.crt"
+fi
+if [ "${IS_ROOT}" -eq 1 ]; then
+  chown 10001:10001 "${ENROLL_PKI_DIR}"
+  chmod 0700 "${ENROLL_PKI_DIR}"
+  [ -f "${ENROLL_PKI_DIR}/enroll-ca.key" ] && chown 10001:10001 "${ENROLL_PKI_DIR}/enroll-ca.key" && chmod 0600 "${ENROLL_PKI_DIR}/enroll-ca.key"
+  [ -f "${ENROLL_PKI_DIR}/enroll-ca.crt" ] && chown 10001:10001 "${ENROLL_PKI_DIR}/enroll-ca.crt" && chmod 0644 "${ENROLL_PKI_DIR}/enroll-ca.crt"
+  [ -f "${ENROLL_PKI_DIR}/ca.crt" ] && chown 10001:10001 "${ENROLL_PKI_DIR}/ca.crt" && chmod 0644 "${ENROLL_PKI_DIR}/ca.crt"
+  chmod 0755 "${AGENT_DIST_DIR}"
 fi
 
 # Resolve gateway container UID/GID at runtime (Alpine default: 10001:101).

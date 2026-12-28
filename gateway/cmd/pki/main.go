@@ -40,7 +40,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("pki", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
-	mode := fs.String("mode", "all", "Issuance mode: all (legacy dev-only; regenerates ca/gateway/agent), init (creates CA, refuses overwrite unless --force), gateway (issues ServerAuth leaf from --ca-dir), client (issues ClientAuth SPIFFE leaf from --ca-dir)")
+	mode := fs.String("mode", "all", "Issuance mode: all (legacy dev-only; regenerates ca/gateway/agent), init (creates CA, refuses overwrite unless --force), subca (issues pathlen:0 enrollment sub-CA from --ca-dir), gateway (issues ServerAuth leaf from --ca-dir), client (issues ClientAuth SPIFFE leaf from --ca-dir)")
 	outDir := fs.String("out-dir", "deploy/certs", "Output directory for generated certificates")
 	caDir := fs.String("ca-dir", "", "Directory holding ca.crt and ca.key (defaults to --out-dir when empty)")
 	days := fs.Int("days", 0, "Certificate validity in days (0 uses defaults: 365 for CA, 90 for gateway/client leaf)")
@@ -77,6 +77,25 @@ func run(args []string) error {
 			return err
 		}
 		log.Printf("initialized CA in %s (notAfter=%s)", resolvedCADir, caCert.NotAfter.Format(time.RFC3339))
+		return nil
+
+	case "subca":
+		caCert, caKey, err := loadCA(resolvedCADir)
+		if err != nil {
+			return err
+		}
+		subDays := defaultCADays
+		if *days > 0 {
+			subDays = *days
+		}
+		if err := os.MkdirAll(*outDir, 0o700); err != nil {
+			return fmt.Errorf("create output directory %q: %w", *outDir, err)
+		}
+		subCert, err := issueSubCA(*outDir, caCert, caKey, subDays, now)
+		if err != nil {
+			return err
+		}
+		log.Printf("generated pathlen:0 enrollment sub-CA in %s (ca-dir=%s notAfter=%s)", *outDir, resolvedCADir, subCert.NotAfter.Format(time.RFC3339))
 		return nil
 
 	case "gateway":
@@ -161,7 +180,7 @@ func run(args []string) error {
 		return nil
 
 	default:
-		return fmt.Errorf("invalid --mode %q: expected one of all, init, gateway, client", *mode)
+		return fmt.Errorf("invalid --mode %q: expected one of all, init, subca, gateway, client", *mode)
 	}
 }
 
@@ -250,7 +269,8 @@ func issueCA(caDir string, caDays int, force bool, now time.Time) (*x509.Certifi
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
 		IsCA:                  true,
-		MaxPathLenZero:        true,
+		MaxPathLen:            1,
+		MaxPathLenZero:        false,
 	}
 	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
 	if err != nil {
@@ -264,6 +284,47 @@ func issueCA(caDir string, caDays int, force bool, now time.Time) (*x509.Certifi
 		return nil, nil, fmt.Errorf("write CA files: %w", err)
 	}
 	return caCert, caKey, nil
+}
+
+func issueSubCA(outDir string, rootCert *x509.Certificate, rootKey *ecdsa.PrivateKey, subDays int, now time.Time) (*x509.Certificate, error) {
+	subKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("generate enrollment sub-CA key: %w", err)
+	}
+	subSerial, err := randomSerial()
+	if err != nil {
+		return nil, fmt.Errorf("generate enrollment sub-CA serial: %w", err)
+	}
+	notAfter := now.Add(time.Duration(subDays) * 24 * time.Hour)
+	if notAfter.After(rootCert.NotAfter) {
+		notAfter = rootCert.NotAfter
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: subSerial,
+		Subject: pkix.Name{
+			Organization: []string{"Zenvora"},
+			CommonName:   "Zenvora Enrollment Sub-CA",
+		},
+		NotBefore:             now.Add(-5 * time.Minute),
+		NotAfter:              notAfter,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		MaxPathLen:            0,
+		MaxPathLenZero:        true,
+	}
+	subDER, err := x509.CreateCertificate(rand.Reader, tmpl, rootCert, &subKey.PublicKey, rootKey)
+	if err != nil {
+		return nil, fmt.Errorf("create enrollment sub-CA certificate: %w", err)
+	}
+	subCert, err := x509.ParseCertificate(subDER)
+	if err != nil {
+		return nil, fmt.Errorf("parse enrollment sub-CA certificate: %w", err)
+	}
+	if err := writeCertAndKey(outDir, "enroll-ca", subDER, subKey); err != nil {
+		return nil, fmt.Errorf("write enrollment sub-CA files: %w", err)
+	}
+	return subCert, nil
 }
 
 func loadCA(caDir string) (*x509.Certificate, *ecdsa.PrivateKey, error) {

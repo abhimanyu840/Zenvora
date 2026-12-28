@@ -233,7 +233,24 @@ export interface EnrollmentTokenCreated {
   ttl_seconds: number;
   created_at: string;
   expires_at: string;
+  enrollment_configured?: boolean;
+  ca_pin_sha256?: string | null;
+  api_base_url?: string;
+  gateway_mtls_url?: string;
   install_commands: Record<string, string>;
+}
+
+/** Shared demo install command builder using Phase 59 pin-before-exec syntax. */
+export function buildDemoInstallCommands(tokenValue: string): Record<string, string> {
+  const demoPin = '0'.repeat(64);
+  const api = 'https://zenvora.example.local';
+  const gw = 'https://zenvora.example.local:9443';
+  const mkLinux = (arch: 'amd64' | 'arm64') =>
+    `ZENVORA_ENROLL_TOKEN='${tokenValue}' sh -c 'set -eu; d=$(mktemp -d); trap "rm -rf $d" EXIT; curl -fsSL "${api}/api/v1/agent-dist/ca.crt" -o "$d/ca.crt"; got=$(openssl x509 -in "$d/ca.crt" -outform DER | sha256sum | awk "{print \\$1}"); test "$got" = "${demoPin}"; curl -fsSL --cacert "$d/ca.crt" "${api}/api/v1/agent-dist/install.sh" -o "$d/install.sh"; sudo -v && printf "%s\\n" "$ZENVORA_ENROLL_TOKEN" | sudo sh "$d/install.sh" --enroll-token-stdin --arch ${arch} --api-url "${api}" --gateway-addr "${gw}" --ca-pin "${demoPin}"'`;
+  return {
+    linux_amd64: mkLinux('amd64'),
+    linux_arm64: mkLinux('arm64'),
+  };
 }
 
 export interface EnrolledAgent {

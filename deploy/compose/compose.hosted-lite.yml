@@ -142,6 +142,13 @@ services:
       ZENVORA_GATEWAY_LIVE_URL: http://gateway:4318
       ZENVORA_LIVE_INTERNAL_KEY: ${ZENVORA_LIVE_INTERNAL_KEY:?required}
       ZENVORA_CORS_ORIGINS: https://${ZENVORA_PUBLIC_HOST:?ZENVORA_PUBLIC_HOST is required}
+      ZENVORA_PUBLIC_BASE_URL: https://${ZENVORA_PUBLIC_HOST:?ZENVORA_PUBLIC_HOST is required}
+      ZENVORA_GATEWAY_MTLS_URL: https://${ZENVORA_PUBLIC_HOST:?ZENVORA_PUBLIC_HOST is required}:9443
+      ZENVORA_ENROLL_CA_CERT: /etc/zenvora/enroll-pki/enroll-ca.crt
+      ZENVORA_ENROLL_CA_KEY: /etc/zenvora/enroll-pki/enroll-ca.key
+      ZENVORA_ENROLL_TRUST_CA_CERT: /etc/zenvora/enroll-pki/ca.crt
+    volumes:
+      - ${ZENVORA_ENROLL_PKI_DIR:-/etc/zenvora/enroll-pki}:/etc/zenvora/enroll-pki:ro,Z
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -171,6 +178,7 @@ services:
     volumes:
       - caddydata:/data:Z
       - caddyconfig:/config:Z
+      - ${ZENVORA_AGENT_DIST_DIR:-/var/lib/zenvora/agent-dist}:/srv/agent-dist:ro,Z
     depends_on:
       api:
         condition: service_healthy
