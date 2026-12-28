@@ -725,7 +725,7 @@ const initialState: UiShellState = {
   route: typeof window !== 'undefined' ? routeFromHash(window.location.hash) : 'home',
   themeMode: initialThemeMode,
   systemTheme: detectSystemTheme(),
-  selectedHostId: 'dev-host-01',
+  selectedHostId: '',
   railCollapsed: loadStoredRailCollapsed(),
   activeTenantId: initialTenantId,
   tenants: DEFAULT_TENANTS,
