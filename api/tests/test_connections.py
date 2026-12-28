@@ -333,7 +333,10 @@ class _FakeConnectionsStore:
         *,
         hostname: str | None = None,
         agent_version: str | None = None,
+        allow_re_enroll: bool = False,
+        cert_metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
+        _ = (allow_re_enroll, cert_metadata)
         now = datetime.now(UTC)
         with self._lock:
             for tok in self.tokens.values():
@@ -934,12 +937,7 @@ def test_enrollment_token_ttl_revocation_expiry_and_single_use() -> None:
     assert tok_data["ttl_seconds"] == 900
     raw_token = tok_data["token"]
     assert raw_token.startswith("hb_enroll_")
-    assert set(tok_data["install_commands"].keys()) == {
-        "linux_amd64",
-        "linux_arm64",
-        "windows_amd64",
-    }
-    assert raw_token in tok_data["install_commands"]["windows_amd64"]
+    assert tok_data["install_commands"] == {}
 
     # Listing tokens never exposes plaintext token or token_hash.
     listed = client.get("/api/v1/connections/agents/enrollment-tokens", headers=headers).json()

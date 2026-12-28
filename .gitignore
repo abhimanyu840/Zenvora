@@ -23,6 +23,7 @@ build/
 .turbo/
 .next/
 next-env.d.ts
+*.tsbuildinfo
 
 # Secrets & local state
 .env

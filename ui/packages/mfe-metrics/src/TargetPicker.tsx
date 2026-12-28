@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { Badge, Button, Input } from '@zenvora/design-system';
 import { tokens } from '@zenvora/styles/tokens.stylex';
@@ -173,6 +173,8 @@ export function TargetPicker({
   onChange,
   label = 'Servers & devices',
 }: TargetPickerProps) {
+  const labelId = useId();
+  const contentId = useId();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -309,15 +311,17 @@ export function TargetPicker({
 
   return (
     <div ref={rootRef} {...stylex.props(targetStyles.root)}>
-      <span {...stylex.props(targetStyles.fieldLabel)}>{label}</span>
+      <span id={labelId} {...stylex.props(targetStyles.fieldLabel)}>
+        {label}
+      </span>
       <Button
         type="button"
         variant="secondary"
-        aria-label={label}
+        aria-labelledby={`${labelId} ${contentId}`}
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span {...stylex.props(targetStyles.triggerContent)}>
+        <span id={contentId} {...stylex.props(targetStyles.triggerContent)}>
           <span {...stylex.props(targetStyles.triggerText)}>{summaryText}</span>
           {value.hosts.length > 1 ? <Badge tone="ok">{value.hosts.length}</Badge> : null}
         </span>

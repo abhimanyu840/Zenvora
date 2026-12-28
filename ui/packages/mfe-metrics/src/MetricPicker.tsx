@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { Badge, Button, Input } from '@zenvora/design-system';
 import { tokens } from '@zenvora/styles/tokens.stylex';
@@ -177,6 +177,8 @@ export function MetricPicker({
   onChange,
   label = 'Metric',
 }: MetricPickerProps) {
+  const labelId = useId();
+  const contentId = useId();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'All' | MetricCategory>('All');
@@ -308,17 +310,19 @@ export function MetricPicker({
 
   return (
     <div ref={rootRef} {...stylex.props(pickerStyles.root)}>
-      <span {...stylex.props(pickerStyles.fieldLabel)}>{label}</span>
+      <span id={labelId} {...stylex.props(pickerStyles.fieldLabel)}>
+        {label}
+      </span>
       <Button
         type="button"
         variant="secondary"
-        aria-label={label}
+        aria-labelledby={`${labelId} ${contentId}`}
         aria-expanded={open}
         aria-haspopup="listbox"
         title={triggerTitle}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span {...stylex.props(pickerStyles.triggerContent)}>
+        <span id={contentId} {...stylex.props(pickerStyles.triggerContent)}>
           <span {...stylex.props(pickerStyles.triggerLabel)}>
             {selectedEntry ? selectedEntry.label : value || 'Select metric'}
           </span>

@@ -383,7 +383,6 @@ def test_readyz_and_health_probe_use_configured_valkey_endpoint(monkeypatch) -> 
         def close(self) -> None:
             return None
 
-    monkeypatch.setattr("app.main.socket.create_connection", _fake_create_connection)
     monkeypatch.setattr("app.main.psycopg.connect", lambda *a, **kw: _FakePgConn())
     monkeypatch.setattr("app.main.clickhouse_connect.get_client", lambda **kw: _FakeChClient())
     monkeypatch.setattr(health_probe.socket, "create_connection", _fake_create_connection)

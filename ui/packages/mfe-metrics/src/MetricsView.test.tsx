@@ -119,8 +119,8 @@ describe('MetricsView Visual Builder, PromQL Studio, Instant Table & Demo/Live p
       </Provider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Metric' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Targets' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Metric\b/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Targets\b/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Aggregation')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Time window' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Stream source' })).not.toBeInTheDocument();

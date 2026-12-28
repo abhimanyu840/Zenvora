@@ -56,7 +56,7 @@ describe('Phase 27 Metrics U6-01..U6-10', () => {
       </Provider>,
     );
 
-    const pickerBtn = screen.getByRole('button', { name: 'Metric' });
+    const pickerBtn = screen.getByRole('button', { name: /^Metric\b/i });
     fireEvent.click(pickerBtn);
 
     const dialog = screen.getByRole('dialog', { name: 'Metric catalog picker' });
@@ -68,8 +68,8 @@ describe('Phase 27 Metrics U6-01..U6-10', () => {
     expect(memOption).toHaveTextContent('%');
 
     fireEvent.click(memOption);
-    expect(screen.getByRole('button', { name: 'Metric' })).toHaveTextContent('Memory usage');
-    expect(screen.getByRole('button', { name: 'Metric' })).toHaveTextContent('%');
+    expect(screen.getByRole('button', { name: /^Metric\b/i })).toHaveTextContent('Memory usage');
+    expect(screen.getByRole('button', { name: /^Metric\b/i })).toHaveTextContent('%');
     expect(screen.getByText('Unit: %')).toBeInTheDocument();
   });
 
@@ -83,11 +83,11 @@ describe('Phase 27 Metrics U6-01..U6-10', () => {
       </Provider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Targets' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Targets\b/i }));
     const dialog = screen.getByRole('dialog', { name: 'Target filter picker' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Compare servers' }));
 
-    expect(screen.getByRole('button', { name: 'Targets' })).toHaveTextContent('Compare: 4 hosts');
+    expect(screen.getByRole('button', { name: /^Targets\b/i })).toHaveTextContent('Compare: 4 hosts');
     expect(store.getState().metrics?.promqlExpr).toContain('host_id=~"');
   });
 

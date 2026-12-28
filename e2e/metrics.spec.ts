@@ -236,14 +236,14 @@ test.describe('Phase 27 Metrics (U6-01..U6-10)', () => {
     await expect(starterGroup.getByRole('button', { name: 'Disk space' })).toBeVisible();
 
     // U6-01: MetricPicker search & select
-    await page.getByRole('button', { name: 'Metric' }).click();
+    await page.getByRole('button', { name: /^Metric\b/i }).click();
     const metricDialog = page.getByRole('dialog', { name: 'Metric catalog picker' });
     await metricDialog.getByLabel('Search metrics').fill('Memory');
     await metricDialog.getByRole('option', { name: /Memory usage/i }).click();
-    await expect(page.getByRole('button', { name: 'Metric' })).toContainText('Memory usage');
+    await expect(page.getByRole('button', { name: /^Metric\b/i })).toContainText('Memory usage');
 
     // U6-02: TargetPicker multi-select
-    await page.getByRole('button', { name: 'Targets' }).click();
+    await page.getByRole('button', { name: /^Targets\b/i }).click();
     const targetDialog = page.getByRole('dialog', { name: 'Target filter picker' });
     await targetDialog.getByRole('button', { name: 'Compare servers' }).click();
     await page.keyboard.press('Escape');
