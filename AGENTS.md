@@ -21,11 +21,10 @@ Zenvora is a lightweight, hybrid, self-hosted enterprise observability and corre
 
 | Task | Command | Notes |
 |---|---|---|
-| Full test suite (Windows) | `powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1` | Runs `cargo test`, `go test`, `pytest`, `vitest` |
-| Full test suite (Linux/CI) | `make test` (`bash scripts/test-all.sh`) | Includes `go test -race ./...` |
+| Full test suite (Linux/CI) | `make test` (`bash scripts/test-all.sh`) | Runs `cargo test`, `go test -race`, `pytest`, `vitest` |
 | Linters (Linux/CI) | `make lint` | `cargo fmt/clippy`, `go vet`, `ruff`, `npm run lint` |
 | Security audits (CI) | `make audit` | `cargo audit`, `govulncheck`, `pip-audit`, `npm audit` |
-| Rust footprint check | `powershell -ExecutionPolicy Bypass -File scripts\check-agent-footprint.ps1` | Release binary `<= 7 MB`, idle RSS `<= 10 MB` |
+| Rust footprint check | `bash scripts/check-agent-footprint.sh` | Release binary `<= 7 MB`, idle RSS `<= 10 MB` (`.ps1` kept for Windows CI matrix) |
 | Local dev stack | `podman compose -f deploy/compose/compose.yml --profile standard up -d` | Full stack (Kafka KRaft, ClickHouse, Postgres+pgvector, Valkey, SeaweedFS); `--profile lite` excludes Kafka and SeaweedFS |
 
 ## Conventions & Hard Rules

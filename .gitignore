@@ -48,3 +48,6 @@ tests/api/newman/reports/
 ai-workspace/e2e-seed/
 ui/test-results/
 ui-review/
+
+# SpannerCG local index state
+.spannercg/

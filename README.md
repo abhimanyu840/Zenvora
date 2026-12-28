@@ -18,7 +18,7 @@ It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with 
 | **AI & Correlation** | `ai/` | Python `3.11+` | Deterministic alert correlation/suppression, BFS/z-score RCA, PII-masked vLLM/Ollama/template RAG explanations |
 | **Frontend Console** | `ui/` | React `19.3.1`, TypeScript, Vite, StyleX, RTK | 15 npm workspace packages (`design-system`, `shell`, and 13 `mfe-*` micro-frontends) |
 | **Deployment** | `deploy/` | Podman Compose, Helm v2 | Local dev Compose, Helm chart, and air-gap bundle + CycloneDX 1.5 SBOM (`deploy/airgap/`) |
-| **Scripts** | `scripts/` | PowerShell, Bash, Python | 29 local dev, build, release, sanitization, footprint, benchmark, and E2E verification scripts |
+| **Scripts** | `scripts/` | Bash, Python (plus CI-only `check-agent-footprint.ps1`) | Local dev, build, release, sanitization, footprint, benchmark, and E2E verification scripts |
 
 ## Subdirectories & System Boundaries
 - **agent**: [./agent/README.md](./agent/README.md) - Cargo workspace root for 5 Rust crates (`agent-buffer`, `agent-core`, `agent-logs`, `agent-metrics`, `agent-transport`) with size-optimized release profile.
@@ -30,7 +30,7 @@ It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with 
 - **gateway**: [./gateway/README.md](./gateway/README.md) - Go ingestion gateway daemon (`cmd/gateway`), dev PKI CLI (`cmd/pki`), and 9 internal packages (`auth`, `budget`, `config`, `ingest`, `jsoningest`, `live`, `otlp`, `promwrite`, `sink`).
 - **mapper**: [./mapper/README.md](./mapper/README.md) - Shared Go library compiling and evaluating `gjson` + sandboxed `cel-go` JSON telemetry mapping profiles and generic JSON flattening.
 - **proto**: [./proto/README.md](./proto/README.md) - Buf v2 config, `zenvora.ingest.v1` `.proto` wire contracts, and generated Go module (`proto/gen/go`).
-- **scripts**: [./scripts/README.md](./scripts/README.md) - 29 operational, build, release, sanitization, benchmark, and E2E verification scripts (`.ps1`, `.sh`, `.py`).
+- **scripts**: [./scripts/README.md](./scripts/README.md) - Operational, build, release, sanitization, benchmark, and E2E verification scripts (`.sh`, `.py`, plus CI-only `check-agent-footprint.ps1`).
 - **storage**: [./storage/README.md](./storage/README.md) - Go module embedding ClickHouse (`00001..00004`) and PostgreSQL (`00001..00027`, 88 FORCE RLS tables) Goose migrations plus `migrate` CLI, Kafka `writer` daemon, and ClickHouse/SeaweedFS batch writer library.
 - **ui**: [./ui/README.md](./ui/README.md) - React/Vite/StyleX/RTK workspace root indexing 15 packages (`ui/packages/`), build-time i18n linter (`ui/scripts/`), and standalone legacy metrics viewer (`ui/src/`).
 
@@ -62,10 +62,7 @@ podman compose -f deploy/compose/compose.yml --profile lite up -d --wait
 
 ### 2. Run Tests
 
-```powershell
-# Windows
-powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
-
+```bash
 # Linux / CI
 make test
 ```
@@ -73,7 +70,6 @@ make test
 For full local development setup, prerequisites, and contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## System Verification
-- Windows: `powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1`
 - Linux / CI: `make test` (`bash scripts/test-all.sh`)
 - Linters (Linux / CI): `make lint`
-- Rust footprint check: `powershell -ExecutionPolicy Bypass -File scripts\check-agent-footprint.ps1`
+- Rust footprint check: `bash scripts/check-agent-footprint.sh`
