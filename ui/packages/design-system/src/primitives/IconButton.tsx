@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { Icon, type IconName } from './Icon';
 
 export interface IconButtonProps

@@ -18,9 +18,9 @@
     "types": ["vitest/globals", "vite/client"],
     "baseUrl": ".",
     "paths": {
+      "@zenvora/styles/tokens.stylex": ["packages/styles/src/tokens.stylex.ts"],
+      "@zenvora/styles/themes.stylex": ["packages/styles/src/themes.stylex.ts"],
       "@zenvora/design-system": ["packages/design-system/src/index.ts"],
-      "@zenvora/design-system/tokens.stylex": ["packages/design-system/src/tokens.stylex.ts"],
-      "@zenvora/design-system/themes.stylex": ["packages/design-system/src/themes.stylex.ts"],
       "@zenvora/shell": ["packages/shell/src/index.ts"],
       "@zenvora/mfe-metrics": ["packages/mfe-metrics/src/index.ts"],
       "@zenvora/mfe-hosts": ["packages/mfe-hosts/src/index.ts"],

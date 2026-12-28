@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 const shimmer = stylex.keyframes({
   '0%': { backgroundPosition: '200% 0' },

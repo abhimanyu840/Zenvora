@@ -13,7 +13,7 @@ import {
   prefersReducedMotion,
   type StatusPillTone,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { resolveTheme, serializeApiError, useAppSelector } from '@zenvora/shell';
 import { DEMO_EXECUTIVE_SUMMARY } from '../demoData';
 import {

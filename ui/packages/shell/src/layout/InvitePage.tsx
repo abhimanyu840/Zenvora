@@ -9,7 +9,7 @@ import {
   Icon,
   Input,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { acceptInvite, classifyAuthError } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { BRAND_CONFIG } from '../config/brand';

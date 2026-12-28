@@ -11,7 +11,7 @@ import {
   type ColumnDef,
   type DropdownOption,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import type { CmdbDiffData, CmdbDiffItem } from './topologyApi';
 import { topologyStyles } from './topology.stylex';
 

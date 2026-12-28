@@ -1,0 +1,38 @@
+# Repo-root build context required: podman build -f deploy/containers/Containerfile.web .
+FROM docker.io/oven/bun:1-alpine AS base
+WORKDIR /src/ui
+RUN bun install -g turbo
+
+FROM base AS pruner
+COPY ui ./
+RUN turbo prune @zenvora/web --docker
+
+FROM base AS installer
+COPY --from=pruner /src/ui/out/json/ ./
+COPY --from=pruner /src/ui/out/bun.lock ./bun.lock
+COPY ui/bunfig.toml ./bunfig.toml
+RUN bun install --frozen-lockfile
+
+FROM base AS builder
+COPY --from=installer /src/ui/ ./
+COPY --from=pruner /src/ui/out/full/ ./
+COPY ui/turbo.json ./turbo.json
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN bunx turbo run build --filter=@zenvora/web
+
+FROM docker.io/oven/bun:1-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nextjs
+
+COPY --from=builder --chown=nextjs:nodejs /src/ui/apps/web/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /src/ui/apps/web/.next/static ./apps/web/.next/static
+
+USER nextjs
+EXPOSE 3000
+CMD ["bun", "apps/web/server.js"]

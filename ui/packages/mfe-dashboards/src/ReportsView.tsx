@@ -16,7 +16,7 @@ import {
   TableRegion,
   TechnicalDetails,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   openHelpDrawer,
   serializeApiError,

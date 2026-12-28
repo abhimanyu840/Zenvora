@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { Button } from './Controls';
 
 export type ErrorCause = 'network' | 'permission' | 'not_found' | 'server' | 'unknown';

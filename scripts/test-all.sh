@@ -22,7 +22,7 @@ if [[ -x "api/.venv/bin/python" ]]; then
 fi
 PYTHONPATH=".:api" "$PY_BIN" -m pytest api/tests connectors/tests ai/tests scripts/tests -q
 
-echo "=== [4/4] Frontend UI (vitest) ==="
-npm --prefix ui test
+echo "=== [4/4] Frontend UI (vitest via bun + turbo) ==="
+bun --cwd ui run test
 
 echo "ALL TESTS PASSED."

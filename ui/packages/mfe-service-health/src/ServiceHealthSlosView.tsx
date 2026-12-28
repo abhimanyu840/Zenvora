@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
 import { Badge, PageHeader } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { openHelpDrawer, useAppDispatch, useI18n } from '@zenvora/shell';
 import { CapacityTab } from './tabs/CapacityTab';
 import { ChangesTab } from './tabs/ChangesTab';

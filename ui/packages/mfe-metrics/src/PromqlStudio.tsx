@@ -5,7 +5,7 @@ import {
   Drawer,
   StatusPill,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   KNOWN_METRIC_CATALOG,
   type MetricCatalogEntry,

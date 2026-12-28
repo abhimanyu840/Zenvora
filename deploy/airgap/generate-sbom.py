@@ -67,6 +67,47 @@ def parse_requirements_txt(path: Path) -> list[dict[str, Any]]:
     return components
 
 
+def parse_bun_lock(path: Path) -> list[dict[str, Any]]:
+    """Parse Bun JSONC bun.lock packages into CycloneDX components."""
+    if not path.is_file():
+        return []
+    raw = path.read_text(encoding="utf-8")
+    # Strip trailing commas allowed by Bun's JSONC lockfile format
+    cleaned = re.sub(r",(\s*[}\]])", r"\1", raw)
+    data = json.loads(cleaned)
+    packages = data.get("packages", {})
+    components: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for _alias, entry in packages.items():
+        if not isinstance(entry, list) or not entry:
+            continue
+        spec = str(entry[0]).strip()
+        if not spec or spec.startswith("workspace:"):
+            continue
+        # Handle scoped (@scope/name@version) and unscoped (name@version) specs
+        if spec.startswith("@"):
+            parts = spec.rsplit("@", 1)
+        else:
+            parts = spec.split("@", 1)
+        if len(parts) != 2:
+            continue
+        name, version = parts[0].strip(), parts[1].strip()
+        if not name or not version or version.startswith("workspace:") or (name, version) in seen:
+            continue
+        seen.add((name, version))
+        comp: dict[str, Any] = {
+            "type": "library",
+            "name": name,
+            "version": version,
+            "purl": f"pkg:npm/{name}@{version}",
+            "properties": [{"name": "ecosystem", "value": "npm"}],
+        }
+        if len(entry) >= 4 and isinstance(entry[3], str) and entry[3].startswith("sha512-"):
+            comp["hashes"] = [{"alg": "SHA-512", "content": entry[3][len("sha512-") :]}]
+        components.append(comp)
+    return components
+
+
 def parse_package_lock(path: Path) -> list[dict[str, Any]]:
     """Parse npm package-lock.json (v2/v3) into CycloneDX components."""
     if not path.is_file():
@@ -147,7 +188,11 @@ def build_sbom(repo_root: Path) -> dict[str, Any]:
     components: list[dict[str, Any]] = []
     components.extend(parse_cargo_lock(repo_root / "agent" / "Cargo.lock"))
     components.extend(parse_requirements_txt(repo_root / "api" / "requirements.txt"))
-    components.extend(parse_package_lock(repo_root / "ui" / "package-lock.json"))
+    bun_lock = repo_root / "ui" / "bun.lock"
+    if bun_lock.is_file():
+        components.extend(parse_bun_lock(bun_lock))
+    else:
+        components.extend(parse_package_lock(repo_root / "ui" / "package-lock.json"))
     components.extend(parse_go_mod(repo_root / "gateway" / "go.mod"))
     components.extend(parse_go_mod(repo_root / "collectors" / "go.mod"))
     components.extend(parse_go_mod(repo_root / "mapper" / "go.mod"))

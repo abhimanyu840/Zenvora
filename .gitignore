@@ -20,6 +20,9 @@ bin/
 node_modules/
 dist/
 build/
+.turbo/
+.next/
+next-env.d.ts
 
 # Secrets & local state
 .env

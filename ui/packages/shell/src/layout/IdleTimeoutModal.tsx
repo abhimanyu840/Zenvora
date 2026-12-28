@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
 import { Button, Input, Modal } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { useI18n } from '../i18n';
 import {
   expireSession,

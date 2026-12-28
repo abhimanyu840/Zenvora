@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 import * as stylex from '@stylexjs/stylex';
 import { getBaseChartTheme, prefersReducedMotion } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { resolveTheme, useAppSelector } from '@zenvora/shell';
 import { formatMetricValue } from '@zenvora/mfe-metrics';
 import type {

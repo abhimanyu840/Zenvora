@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
 import { Button, Card, EmptyState, PageHeader } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { useI18n } from '../i18n';
 
 const styles = stylex.create({

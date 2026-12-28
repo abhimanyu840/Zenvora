@@ -25,6 +25,11 @@
 		reverse_proxy api:8000
 	}
 
+	# Optional promo/details Next.js microservice (when running under a dedicated host/path).
+	handle_path /site/* {
+		reverse_proxy web:3000
+	}
+
 	# Static React SPA.
 	handle {
 		root * /srv/ui

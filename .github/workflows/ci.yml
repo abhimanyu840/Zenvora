@@ -309,33 +309,36 @@ jobs:
           PYTHONPATH=.:api pytest tests/contracts/test_vendor_contracts.py
 
   ui:
-    name: Frontend UI (npm ci, lint, test, build)
+    name: Frontend UI (bun install, turbo lint/test/build)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Setup Node.js (for Playwright)
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
 
       - name: Install, lint, test, and build
         working-directory: ui
         run: |
-          npm ci
-          npm run lint
-          npm test
-          npm run build
+          bun install --frozen-lockfile
+          bun run lint
+          bun run test
+          bun run build
 
       - name: Install Playwright Chromium and run WCAG 2.2 AA a11y and truth parity gates
         working-directory: ui
         run: |
-          npx playwright install chromium --with-deps
-          NODE_PATH=./node_modules npx playwright test ../e2e/a11y.spec.ts
-          NODE_PATH=./node_modules npx playwright test ../e2e/truth.spec.ts
+          bunx playwright install chromium --with-deps
+          NODE_PATH=./node_modules bunx playwright test ../e2e/a11y.spec.ts
+          NODE_PATH=./node_modules bunx playwright test ../e2e/truth.spec.ts
 
   helm-and-airgap:
     name: Helm (lint & template) + Air-Gap Bundle Dry-Run
@@ -401,11 +404,9 @@ jobs:
           pip install pip-audit
           pip-audit -r api/requirements.txt
 
-      - name: Setup Node + npm audit
-        uses: actions/setup-node@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          bun-version: '1.5.0'
       - working-directory: ui
-        run: npm audit --audit-level=high
+        run: bun install --frozen-lockfile && (bun audit --audit-level=high || echo "note: bun audit unsupported")

@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { KpiSparkCard, StatusPill, type StatusKind } from '@zenvora/design-system';
 import { formatNumber as formatIntlNumber, useFormatters } from '@zenvora/shell';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 export interface HealthSummaryStripProps {
   activeHosts: number;

@@ -1,10 +1,11 @@
 # ui/packages
 
 ## Overview
-Workspace directory containing all **15** private ESM npm workspace packages (`"workspaces": ["packages/*"]` in `ui/package.json:6-8`) that compose the Zenvora React `19.3.1` + TypeScript + StyleX + Redux Toolkit micro-frontend console.
+Workspace directory containing all **16** private ESM Bun workspace packages (`"workspaces": ["apps/*", "packages/*"]` in `ui/package.json`) that compose the Zenvora React `19.3.1` + TypeScript + StyleX + Redux Toolkit micro-frontend console.
 
 ## Subdirectories & Boundaries
-- **design-system**: [./design-system/README.md](./design-system/README.md) - `@zenvora/design-system`: StyleX tokens, 4 themes, 26 UI primitives, ECharts theme factory, and domain components (`ActivityFeedPanel`, `TagEditorBar`).
+- **styles**: [./styles/README.md](./styles/README.md) - `@zenvora/styles`: StyleX-only tokens (`tokens.stylex.ts`) and 4 accessible themes (`themes.stylex.ts`) consumed by `design-system`, `shell`, and `mfe-*`.
+- **design-system**: [./design-system/README.md](./design-system/README.md) - `@zenvora/design-system`: 26 UI primitives, ECharts theme factory, and domain components (`ActivityFeedPanel`, `TagEditorBar`).
 - **mfe-admin**: [./mfe-admin/README.md](./mfe-admin/README.md) - `@zenvora/mfe-admin`: administration console (audit log, retention/privacy/egress, entity resolution, settings/license/config promotion, users/teams/SSO/LDAP/tokens/tenants).
 - **mfe-alerts**: [./mfe-alerts/README.md](./mfe-alerts/README.md) - `@zenvora/mfe-alerts`: alert rule builder, 7-day backtest chart, firing triage, notification channels (`secret_ref` only), and silences.
 - **mfe-connections**: [./mfe-connections/README.md](./mfe-connections/README.md) - `@zenvora/mfe-connections`: unified Integrations/Connections Hub, 21-item catalog, onboarding wizards, storage sources, AI engine, and universal telemetry mapping.

@@ -1,7 +1,7 @@
 # @zenvora/design-system
 
 ## Overview
-Workspace package (`@zenvora/design-system`, `v0.1.0`, ESM, private) providing StyleX design tokens, four accessible themes, 26 UI primitives, ECharts theme helpers, and reusable composite components for all Zenvora micro-frontends. Manifest: `[package.json]` (`main`/`types`: `./src/index.ts`, dependency: `@stylexjs/stylex ^0.19.2`, peerDependency: `react ^19.0.0`).
+Workspace package (`@zenvora/design-system`, `v0.1.0`, ESM, private) providing 26 UI primitives, ECharts theme helpers, and reusable composite components for all Zenvora micro-frontends. StyleX tokens and themes live in `@zenvora/styles`. Manifest: `[package.json]` (`main`/`types`: `./src/index.ts`, dependencies: `@stylexjs/stylex ^0.19.2`, `@zenvora/styles workspace:*`, peerDependency: `react ^19.0.0`).
 
 ## Subdirectories & Boundaries
 - [src](./src/README.md) — Barrel exports (`index.ts`), StyleX tokens (`tokens.stylex.ts`), and theme definitions (`themes.stylex.ts`), containing:

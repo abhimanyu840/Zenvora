@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
 import { Button, Icon, Input, Modal, Select, StatusPill } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { classifyAuthError } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { DEFAULT_DEV_TOKEN, setAuthSession, setSignInModalOpen, signOut } from '../store/authSlice';

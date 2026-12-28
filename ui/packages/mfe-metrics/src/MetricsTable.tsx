@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { DataTable, paginateArray, type ColumnDef } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import type { MetricPoint, PromqlMatrixSeries, PromqlVectorSample } from './metricsApi';
 import { formatMetricValue } from './metricCatalog';
 

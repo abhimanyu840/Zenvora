@@ -11,7 +11,7 @@ import {
   type IconName,
   type StatusPillTone,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 export interface AttentionRowItem {
   id: string;

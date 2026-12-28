@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { Badge, Card } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import type { DataMode } from '@zenvora/shell';
 
 export interface RoiValuePanelProps {

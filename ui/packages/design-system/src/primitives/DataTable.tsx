@@ -29,7 +29,7 @@ import {
 } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { Button } from './Controls';
 import { Icon, type IconName } from './Icon';
 import { SkeletonBlock } from './Skeleton';

@@ -11,7 +11,7 @@ import {
 import {
   highContrastDarkTheme,
   highContrastLightTheme,
-} from '@zenvora/design-system/themes.stylex';
+} from '@zenvora/styles/themes.stylex';
 import {
   ApiError,
   resolveTheme,

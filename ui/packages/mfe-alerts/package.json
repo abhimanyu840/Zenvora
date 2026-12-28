@@ -6,11 +6,12 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@zenvora/design-system": "*",
-    "@zenvora/mfe-metrics": "*",
-    "@zenvora/shell": "*",
     "@reduxjs/toolkit": "^2.16.0",
     "@stylexjs/stylex": "^0.19.2",
+    "@zenvora/design-system": "workspace:*",
+    "@zenvora/mfe-metrics": "workspace:*",
+    "@zenvora/shell": "workspace:*",
+    "@zenvora/styles": "workspace:*",
     "echarts": "^6.1.0",
     "react": "^19.3.1",
     "react-redux": "^9.3.1"

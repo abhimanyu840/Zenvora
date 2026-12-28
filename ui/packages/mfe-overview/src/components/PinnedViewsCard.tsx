@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { Badge, Button, Card } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   buildSavedViewUrl,
   useI18n,

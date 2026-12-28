@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { Modal } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { useAppSelector } from '../store/store';
 import { selectBrandConfig } from '../store/uiShellSlice';
 

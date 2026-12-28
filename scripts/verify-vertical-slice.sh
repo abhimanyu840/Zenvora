@@ -120,6 +120,6 @@ echo "[e2e] 11. Running agent footprint gate..."
 bash "$ROOT_DIR/scripts/check-agent-footprint.sh"
 
 echo "[e2e] 12. Building ui production bundle..."
-npm --prefix "$ROOT_DIR/ui" run build
+bun --cwd "$ROOT_DIR/ui" run build:console
 
 echo "[e2e] PASS: Full Phase 2 vertical slice and agent footprint gate verified."

@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { Button, Card, Icon } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   dismissWelcome,
   setDataMode,

@@ -14,7 +14,7 @@ import {
   type ErrorPanelErrorLike,
   type StatusPillTone,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { BRAND_CONFIG, resolveBrandConfig } from '../config/brand';
 import {
   APP_VERSION,

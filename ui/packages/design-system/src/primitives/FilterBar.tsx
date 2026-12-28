@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 export interface FilterBarProps {
   children: ReactNode;

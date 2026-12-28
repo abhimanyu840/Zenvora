@@ -1,28 +1,26 @@
 # Repo-root build context required: podman build -f deploy/containers/Containerfile.ui .
-FROM docker.io/library/node:24-alpine AS builder
+FROM docker.io/oven/bun:1-alpine AS base
 WORKDIR /src/ui
+RUN bun install -g turbo
 
-COPY ui/package.json ui/package-lock.json ./
-COPY ui/packages/design-system/package.json ./packages/design-system/
-COPY ui/packages/shell/package.json ./packages/shell/
-COPY ui/packages/mfe-metrics/package.json ./packages/mfe-metrics/
-COPY ui/packages/mfe-hosts/package.json ./packages/mfe-hosts/
-COPY ui/packages/mfe-logs/package.json ./packages/mfe-logs/
-COPY ui/packages/mfe-alerts/package.json ./packages/mfe-alerts/
-COPY ui/packages/mfe-incidents/package.json ./packages/mfe-incidents/
-COPY ui/packages/mfe-topology/package.json ./packages/mfe-topology/
-COPY ui/packages/mfe-admin/package.json ./packages/mfe-admin/
-COPY ui/packages/mfe-connections/package.json ./packages/mfe-connections/
-COPY ui/packages/mfe-dashboards/package.json ./packages/mfe-dashboards/
-COPY ui/packages/mfe-service-health/package.json ./packages/mfe-service-health/
-COPY ui/packages/mfe-storage/package.json ./packages/mfe-storage/
-COPY ui/packages/mfe-traces/package.json ./packages/mfe-traces/
-RUN npm ci
-
+FROM base AS pruner
 COPY ui ./
-RUN npm run build
+RUN turbo prune @zenvora/console --docker
+
+FROM base AS installer
+COPY --from=pruner /src/ui/out/json/ ./
+COPY --from=pruner /src/ui/out/bun.lock ./bun.lock
+COPY ui/bunfig.toml ./bunfig.toml
+RUN bun install --frozen-lockfile
+
+FROM base AS builder
+COPY --from=installer /src/ui/ ./
+COPY --from=pruner /src/ui/out/full/ ./
+COPY ui/turbo.json ./turbo.json
+COPY ui/tsconfig.base.json ./tsconfig.base.json
+RUN bunx turbo run build --filter=@zenvora/console
 
 FROM docker.io/library/caddy:2-alpine
 COPY deploy/compose/reverse-proxy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=builder /src/ui/dist /srv/ui
+COPY --from=builder /src/ui/apps/console/dist /srv/ui
 EXPOSE 443

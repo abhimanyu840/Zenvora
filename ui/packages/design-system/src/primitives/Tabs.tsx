@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 export interface TabItem {
   id: string;

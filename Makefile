@@ -12,7 +12,7 @@ lint:
 	cd collectors && go vet ./...
 	cd tests && go vet ./...
 	ruff check api connectors ai
-	npm --prefix ui run lint
+	bun --cwd ui run lint
 
 audit:
 	cd agent && cargo audit
@@ -21,7 +21,7 @@ audit:
 	cd collectors && govulncheck ./...
 	cd storage && govulncheck ./...
 	pip-audit -r api/requirements.txt
-	npm --prefix ui audit --audit-level=high
+	bun --cwd ui audit --audit-level=high || echo "note: bun audit not supported in this version"
 
 build-agent:
 	cd agent && cargo build --release

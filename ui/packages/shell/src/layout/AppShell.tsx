@@ -18,7 +18,7 @@ import {
   highContrastDarkTheme,
   highContrastLightTheme,
   lightTheme,
-} from '@zenvora/design-system/themes.stylex';
+} from '@zenvora/styles/themes.stylex';
 import { shellStyles } from './AppShell.stylex';
 import { AppRouter } from '../router/AppRouter';
 import { setActiveLocale, useI18n } from '../i18n';

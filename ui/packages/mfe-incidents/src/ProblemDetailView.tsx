@@ -29,7 +29,7 @@ import {
   useI18n,
   type SerializedApiError,
 } from '@zenvora/shell';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   addIncidentComment,
   approveIncidentTicket,

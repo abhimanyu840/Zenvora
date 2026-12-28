@@ -1,0 +1,15 @@
+# Keep Podman build contexts lean and avoid leaking host node_modules or build artifacts.
+.git
+.venv
+api/.venv
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/target
+ai-workspace
+deploy/certs
+tests/api/newman/reports
+ui/test-results
+ui-review
+.spannercg

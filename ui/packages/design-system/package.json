@@ -6,7 +6,8 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@stylexjs/stylex": "^0.19.2"
+    "@stylexjs/stylex": "^0.19.2",
+    "@zenvora/styles": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0"

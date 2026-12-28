@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { tokens } from '../tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 export type SparklineTone = 'accent' | 'ok' | 'warn' | 'crit' | 'secondary';
 

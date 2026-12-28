@@ -35,7 +35,7 @@ WRITER_BIN="$BIN_DIR/writer"
 GATEWAY_BIN="$BIN_DIR/gateway"
 (cd "$ROOT_DIR/storage" && go build -o "$WRITER_BIN" ./cmd/writer)
 (cd "$ROOT_DIR/gateway" && go build -o "$GATEWAY_BIN" ./cmd/gateway)
-npm --prefix "$ROOT_DIR/ui" run build
+bun --cwd "$ROOT_DIR/ui" run build:console
 
 cat <<'EOF' > "$E2E_SCRIPT"
 import json

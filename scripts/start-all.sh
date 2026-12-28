@@ -173,10 +173,10 @@ fi
 ) &
 PIDS+=($!)
 
-echo "[6/6] Starting Vite frontend (ui/)..."
+echo "[6/6] Starting Vite frontend (ui/apps/console via bun + turbo)..."
 (
   cd "$REPO_ROOT/ui"
-  exec setsid npm run dev -- --bypass-lock >"$LOG_DIR/ui.out.log" 2>"$LOG_DIR/ui.err.log"
+  exec setsid bun run dev >"$LOG_DIR/ui.out.log" 2>"$LOG_DIR/ui.err.log"
 ) &
 PIDS+=($!)
 

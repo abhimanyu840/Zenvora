@@ -6,7 +6,7 @@ import {
   SkeletonBlock,
   formatRelativeTime,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 
 export interface RecentChangeRow {
   id: string;

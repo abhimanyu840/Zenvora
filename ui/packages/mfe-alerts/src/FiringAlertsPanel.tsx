@@ -9,7 +9,7 @@ import {
   StatusPill,
   type StatusPillTone,
 } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import type { AlertSeverity, FiringAlert } from './alertsApi';
 import { alertsStyles } from './alerts.stylex';
 

@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from 'react';
 import * as stylex from '@stylexjs/stylex';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   Badge,
   Button,

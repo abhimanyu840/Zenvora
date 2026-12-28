@@ -16,7 +16,7 @@ It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with 
 | **Control Plane** | `api/` | Python `3.11+`, FastAPI | 29 mounted `/api/v1/*` routers, PromQL compiler, alerts, topology, RBAC, OIDC/SAML, audit, offline PDF/CSV exports |
 | **Connectors** | `connectors/` | Python `3.11+`, Pydantic v2 | Canonical models, manifest registry, inventory adapters, entity resolution, Dynatrace / ManageEngine / ServiceNow connectors |
 | **AI & Correlation** | `ai/` | Python `3.11+` | Deterministic alert correlation/suppression, BFS/z-score RCA, PII-masked vLLM/Ollama/template RAG explanations |
-| **Frontend Console** | `ui/` | React `19.3.1`, TypeScript, Vite, StyleX, RTK | 15 npm workspace packages (`design-system`, `shell`, and 13 `mfe-*` micro-frontends) |
+| **Frontend Monorepo** | `ui/` | Bun `1.5.0`, Turborepo, React `19.3.1`, Next.js, Tailwind v4 | `apps/console` (Vite SPA), `apps/web` (Next.js SEO/GEO promo site + shadcn/ui), `packages/styles` (StyleX tokens/themes), `design-system`, `shell`, and 13 `mfe-*` micro-frontends |
 | **Deployment** | `deploy/` | Podman Compose, Helm v2 | Local dev Compose, Helm chart, and air-gap bundle + CycloneDX 1.5 SBOM (`deploy/airgap/`) |
 | **Scripts** | `scripts/` | Bash, Python (plus CI-only `check-agent-footprint.ps1`) | Local dev, build, release, sanitization, footprint, benchmark, and E2E verification scripts |
 
@@ -32,7 +32,7 @@ It pairs a sub-10 MB Rust host agent and Go agentless/universal collectors with 
 - **proto**: [./proto/README.md](./proto/README.md) - Buf v2 config, `zenvora.ingest.v1` `.proto` wire contracts, and generated Go module (`proto/gen/go`).
 - **scripts**: [./scripts/README.md](./scripts/README.md) - Operational, build, release, sanitization, benchmark, and E2E verification scripts (`.sh`, `.py`, plus CI-only `check-agent-footprint.ps1`).
 - **storage**: [./storage/README.md](./storage/README.md) - Go module embedding ClickHouse (`00001..00004`) and PostgreSQL (`00001..00027`, 88 FORCE RLS tables) Goose migrations plus `migrate` CLI, Kafka `writer` daemon, and ClickHouse/SeaweedFS batch writer library.
-- **ui**: [./ui/README.md](./ui/README.md) - React/Vite/StyleX/RTK workspace root indexing 15 packages (`ui/packages/`), build-time i18n linter (`ui/scripts/`), and standalone legacy metrics viewer (`ui/src/`).
+- **ui**: [./ui/README.md](./ui/README.md) - Turborepo + Bun workspace root housing `apps/console` (Vite SPA), `apps/web` (Next.js promo site), 16 `packages/*` (`styles`, `design-system`, `shell`, and 13 `mfe-*`), and build-time i18n linter (`ui/scripts/`).
 
 ## Global Invariants
 - **Strict multi-tenancy (`tenant_id`)**: Enforced across PostgreSQL (`FORCE ROW LEVEL SECURITY` scoped to `app.tenant_id` on all 88 tables with `NOBYPASSRLS` `zenvora_app`), ClickHouse (`ORDER BY` leads with `tenant_id UUID` and queries bind `tenant_id`), Kafka partition keys, Valkey live relay channels (`tenant_id` equality), SPIFFE SANs, Bearer token resolution, and collector passive listeners (config-derived `tenant_id`, never payload-derived).

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { useNavigate } from 'react-router';
 import { Badge, Button, Modal } from '@zenvora/design-system';
-import { tokens } from '@zenvora/design-system/tokens.stylex';
+import { tokens } from '@zenvora/styles/tokens.stylex';
 import { useI18n } from '../i18n';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import { setTourStep, stopTour } from '../store/uiShellSlice';

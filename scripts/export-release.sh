@@ -113,12 +113,12 @@ build_go_bin "storage"    "./cmd/writer"     "zenvora-storage-writer"
 build_go_bin "storage"    "./cmd/migrate"    "zenvora-migrate"
 
 # 3. Frontend UI (production build)
-UI_DIST_SRC="$REPO_ROOT/ui/dist"
+UI_DIST_SRC="$REPO_ROOT/ui/apps/console/dist"
 if [[ "$SKIP_UI_BUILD" -eq 0 || ! -f "$UI_DIST_SRC/index.html" ]]; then
-  echo "[export] [3/8] Building production UI (vite build)..."
-  (cd "$REPO_ROOT/ui" && npm run build)
+  echo "[export] [3/8] Building production UI (turbo build @zenvora/console)..."
+  (cd "$REPO_ROOT/ui" && bun run build:console)
 else
-  echo "[export] [3/8] Reusing existing ui/dist"
+  echo "[export] [3/8] Reusing existing ui/apps/console/dist"
 fi
 cp -a "$UI_DIST_SRC/." "$STAGE_DIR/ui/"
 
