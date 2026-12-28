@@ -3094,7 +3094,7 @@ async def create_kiosk_token(
             "expires_at": meta.expires_at,
         },
     )
-    kiosk_url = f"#/dashboards/{dashboard_id}?kiosk=1&token={raw_token}"
+    kiosk_url = f"#/dashboards/{dashboard_id}?kiosk=1"
     return {
         "token": raw_token,
         "kiosk_url": kiosk_url,

@@ -736,7 +736,7 @@ export async function createKioskToken(
     },
   );
   const obj = asRecord(res);
-  const base = normalizeKioskTokenSummary(obj.token_info ?? obj);
+  const base = normalizeKioskTokenSummary(obj.token_meta ?? obj);
   return {
     ...base,
     token: asString(obj.token, ''),

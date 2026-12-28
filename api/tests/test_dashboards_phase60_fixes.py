@@ -111,3 +111,19 @@ def test_share_update_payload_requires_name() -> None:
     assert valid.name == "Unified Operations Wall"
     assert valid.visibility == "workspace"
 
+
+def test_kiosk_mint_source_uses_token_meta_and_omits_token_from_url() -> None:
+    router_src = (REPO_ROOT / "api" / "app" / "routers" / "dashboards.py").read_text(
+        encoding="utf-8"
+    )
+    assert '"token_meta": meta.model_dump()' in router_src
+    assert 'kiosk_url = f"#/dashboards/{dashboard_id}?kiosk=1"' in router_src
+    assert "&token={raw_token}" not in router_src
+
+    ui_api_src = (
+        REPO_ROOT / "ui" / "packages" / "mfe-dashboards" / "src" / "dashboardsApi.ts"
+    ).read_text(encoding="utf-8")
+    assert "obj.token_meta" in ui_api_src
+    assert "obj.token_info" not in ui_api_src
+
+

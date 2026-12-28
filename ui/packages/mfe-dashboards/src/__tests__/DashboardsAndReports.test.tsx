@@ -7,6 +7,7 @@ import { createAppStore, setAuthSession, setDataMode } from '@zenvora/shell';
 import {
   buildCsvContent,
   buildJsonExportPayload,
+  createKioskToken,
   DashboardWidgetCard,
   DashboardsView,
   DEFAULT_EXPORT_ROW_LIMIT,
@@ -855,5 +856,39 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       /metricName/i,
     );
     expect(screen.queryByTestId('dashboard-widget-chart')).not.toBeInTheDocument();
+  });
+
+  it('Phase 60 [HUMAN REVIEW]: createKioskToken parses token_meta and preserves tokenless kiosk_url', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            token: 'hbk_secret_abc123',
+            kiosk_url: '#/dashboards/dash-all-6?kiosk=1',
+            token_meta: {
+              id: 'tok-meta-1',
+              dashboard_id: 'dash-all-6',
+              name: 'Lobby Display',
+              token_prefix: 'hbk_secret_a',
+              expires_at: '2027-01-01T00:00:00Z',
+              last_used_at: null,
+              revoked_at: null,
+              created_at: '2026-12-29T00:00:00Z',
+            },
+          },
+          201,
+        ),
+      ),
+    );
+    const created = await createKioskToken('hb_test_token', 'dash-all-6', {
+      name: 'Lobby Display',
+      ttl_days: 7,
+    });
+    expect(created.id).toBe('tok-meta-1');
+    expect(created.token_prefix).toBe('hbk_secret_a');
+    expect(created.name).toBe('Lobby Display');
+    expect(created.kiosk_url).toBe('#/dashboards/dash-all-6?kiosk=1');
+    expect(created.kiosk_url).not.toContain('token=');
   });
 });

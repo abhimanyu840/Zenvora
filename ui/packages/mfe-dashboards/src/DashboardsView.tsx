@@ -720,7 +720,7 @@ export function DashboardsView() {
           revoked_at: null,
           created_at: new Date().toISOString(),
           token: demoToken,
-          kiosk_url: `#/dashboards/${encodeURIComponent(activeDashboard.id)}?kiosk=1&token=${encodeURIComponent(demoToken)}`,
+          kiosk_url: `#/dashboards/${encodeURIComponent(activeDashboard.id)}?kiosk=1`,
         };
         setKioskTokens((prev) => [created, ...prev]);
         return created;

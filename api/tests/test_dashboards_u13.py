@@ -1252,7 +1252,9 @@ def test_kiosk_token_security_lifecycle_and_cors(harness: _Harness) -> None:
     raw_token = body["token"]
     token_id = body["token_meta"]["id"]
     assert raw_token.startswith("hbk_")
-    assert f"#/dashboards/{d1}?kiosk=1&token={raw_token}" == body["kiosk_url"]
+    assert body["kiosk_url"] == f"#/dashboards/{d1}?kiosk=1"
+    assert "token=" not in body["kiosk_url"]
+    assert raw_token not in body["kiosk_url"]
 
     # List endpoint never returns token_hash or raw secret
     listed = harness.client.get(
