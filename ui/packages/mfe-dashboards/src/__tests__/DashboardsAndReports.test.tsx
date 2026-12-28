@@ -814,4 +814,43 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
     );
     expect(await screen.findByText('No scheduled reports configured')).toBeInTheDocument();
   });
+
+  it('Phase 60: renders Configuration error instead of falling back to CPU metric for invalid chart widget', () => {
+    const invalidWidget: DashboardWidget = {
+      id: 'w-invalid-metric',
+      type: 'chart',
+      title: 'Broken Metric Chart',
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 3,
+      config: {},
+    };
+    const emptyLiveData: DashboardLiveData = {
+      hosts: SAMPLE_HOSTS,
+      incidents: [],
+      overview: SAMPLE_OVERVIEW,
+      seriesByMetric: {
+        'system.cpu.utilization': [
+          { timestamp: '2026-12-12T10:00:00Z', value: 55.0, host_id: 'web-01' },
+        ],
+      },
+      fetchedAt: '2026-12-12T11:00:00Z',
+    };
+    render(
+      <DashboardWidgetCard
+        widget={invalidWidget}
+        liveData={emptyLiveData}
+        variables={{ host: 'all', group: 'all' }}
+        theme="dark"
+      />,
+    );
+    expect(screen.getByTestId('dashboard-widget-error-w-invalid-metric')).toHaveTextContent(
+      'Configuration error',
+    );
+    expect(screen.getByTestId('dashboard-widget-error-w-invalid-metric')).toHaveTextContent(
+      /metricName/i,
+    );
+    expect(screen.queryByTestId('dashboard-widget-chart')).not.toBeInTheDocument();
+  });
 });

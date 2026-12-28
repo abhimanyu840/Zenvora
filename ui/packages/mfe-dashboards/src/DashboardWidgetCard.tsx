@@ -309,7 +309,17 @@ export function DashboardWidgetCard({
   const [exportStatus, setExportStatus] = useState<ExportResult | null>(null);
 
   const canShowEditControls = editMode && !kioskMode;
-  const metricName = widget.config.metricName ?? 'system.cpu.utilization';
+  const rawMetricName = widget.config.metricName?.trim() ?? '';
+  const isMetricWidget =
+    widget.type === 'chart' ||
+    (widget.type === 'number' && widget.config.kpiKey === 'metric_latest') ||
+    (widget.type === 'table' && widget.config.dataSource === 'metrics');
+  const metricConfigError =
+    widget.configError ??
+    (isMetricWidget && !rawMetricName
+      ? 'Missing required metricName configuration for this widget.'
+      : undefined);
+  const metricName = rawMetricName;
   const unit = widget.config.unit ?? (metricName.includes('utilization') ? '%' : '');
   const chartStyle = widget.config.chartStyle ?? 'line';
 
@@ -651,101 +661,115 @@ export function DashboardWidgetCard({
           </div>
         )}
 
-        {widget.type === 'chart' && (
-          <WidgetChartBody
-            points={seriesPoints}
-            metricName={metricName}
-            chartStyle={chartStyle}
-            unit={unit}
-            theme={theme}
-            onChartReady={(instance) => {
-              chartInstanceRef.current = instance;
-            }}
-          />
-        )}
-
-        {widget.type === 'table' && (
-          <DataTable
-            label={widget.title}
-            columns={TABLE_COLUMNS}
-            data={tableRows}
-            getRowId={(row) => row.id}
-            density="compact"
-            height={180}
-            virtualize={false}
-            emptyMessage="No rows match the current dashboard filters."
-          />
-        )}
-
-        {widget.type === 'number' && (
-          <div {...stylex.props(dashboardsStyles.kpiContainer)}>
-            <div {...stylex.props(dashboardsStyles.kpiValue)}>{kpiSummary.value}</div>
-            <div {...stylex.props(dashboardsStyles.kpiMeta)}>{kpiSummary.subtitle}</div>
-            {kpiSummary.reason && (
-              <div {...stylex.props(dashboardsStyles.kpiReason)}>{kpiSummary.reason}</div>
-            )}
+        {metricConfigError ? (
+          <div
+            role="alert"
+            data-testid={`dashboard-widget-error-${widget.id}`}
+          >
+            <EmptyState
+              title="Configuration error"
+              description={metricConfigError}
+            />
           </div>
-        )}
+        ) : (
+          <>
+            {widget.type === 'chart' && (
+              <WidgetChartBody
+                points={seriesPoints}
+                metricName={metricName}
+                chartStyle={chartStyle}
+                unit={unit}
+                theme={theme}
+                onChartReady={(instance) => {
+                  chartInstanceRef.current = instance;
+                }}
+              />
+            )}
 
-        {widget.type === 'health_list' &&
-          (filteredHosts.length === 0 ? (
-            <EmptyState
-              title="No matching servers"
-              description="Adjust dashboard Host or Group filters to see monitored servers."
-            />
-          ) : (
-            <div {...stylex.props(dashboardsStyles.listStack)}>
-              {filteredHosts.slice(0, widget.config.limit ?? 8).map((host) => (
-                <div key={host.host_id} {...stylex.props(dashboardsStyles.listRow)}>
-                  <div {...stylex.props(dashboardsStyles.listRowMain)}>
-                    <a
-                      href={`#/servers/${encodeURIComponent(host.host_id)}`}
-                      {...stylex.props(dashboardsStyles.listRowLink)}
-                    >
-                      {host.hostname}
-                    </a>
-                    <span {...stylex.props(dashboardsStyles.listRowMeta)}>
-                      {host.group} · CPU {formatPct(host.cpu_pct)} · Mem {formatPct(host.mem_pct)}
-                    </span>
-                  </div>
-                  <StatusPill tone={hostStatusTone(host.status)} label={host.status} />
+            {widget.type === 'table' && (
+              <DataTable
+                label={widget.title}
+                columns={TABLE_COLUMNS}
+                data={tableRows}
+                getRowId={(row) => row.id}
+                density="compact"
+                height={180}
+                virtualize={false}
+                emptyMessage="No rows match the current dashboard filters."
+              />
+            )}
+
+            {widget.type === 'number' && (
+              <div {...stylex.props(dashboardsStyles.kpiContainer)}>
+                <div {...stylex.props(dashboardsStyles.kpiValue)}>{kpiSummary.value}</div>
+                <div {...stylex.props(dashboardsStyles.kpiMeta)}>{kpiSummary.subtitle}</div>
+                {kpiSummary.reason && (
+                  <div {...stylex.props(dashboardsStyles.kpiReason)}>{kpiSummary.reason}</div>
+                )}
+              </div>
+            )}
+
+            {widget.type === 'health_list' &&
+              (filteredHosts.length === 0 ? (
+                <EmptyState
+                  title="No matching servers"
+                  description="Adjust dashboard Host or Group filters to see monitored servers."
+                />
+              ) : (
+                <div {...stylex.props(dashboardsStyles.listStack)}>
+                  {filteredHosts.slice(0, widget.config.limit ?? 8).map((host) => (
+                    <div key={host.host_id} {...stylex.props(dashboardsStyles.listRow)}>
+                      <div {...stylex.props(dashboardsStyles.listRowMain)}>
+                        <a
+                          href={`#/servers/${encodeURIComponent(host.host_id)}`}
+                          {...stylex.props(dashboardsStyles.listRowLink)}
+                        >
+                          {host.hostname}
+                        </a>
+                        <span {...stylex.props(dashboardsStyles.listRowMeta)}>
+                          {host.group} · CPU {formatPct(host.cpu_pct)} · Mem {formatPct(host.mem_pct)}
+                        </span>
+                      </div>
+                      <StatusPill tone={hostStatusTone(host.status)} label={host.status} />
+                    </div>
+                  ))}
                 </div>
               ))}
-            </div>
-          ))}
 
-        {widget.type === 'problem_list' &&
-          (filteredIncidents.length === 0 ? (
-            <EmptyState
-              title="No active problems"
-              description="No open incidents match the active dashboard filters."
-            />
-          ) : (
-            <div {...stylex.props(dashboardsStyles.listStack)}>
-              {filteredIncidents.slice(0, widget.config.limit ?? 8).map((inc) => (
-                <div key={inc.id || inc.title} {...stylex.props(dashboardsStyles.listRow)}>
-                  <div {...stylex.props(dashboardsStyles.listRowMain)}>
-                    <a
-                      href={`#/problems/${encodeURIComponent(inc.id)}`}
-                      {...stylex.props(dashboardsStyles.listRowLink)}
-                    >
-                      {inc.title}
-                    </a>
-                    <span {...stylex.props(dashboardsStyles.listRowMeta)}>
-                      {[inc.host_id, inc.service, inc.status].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                  <StatusPill
-                    tone={severityTone(inc.severity)}
-                    label={`${inc.severity} · ${inc.status}`}
-                  />
+            {widget.type === 'problem_list' &&
+              (filteredIncidents.length === 0 ? (
+                <EmptyState
+                  title="No active problems"
+                  description="No open incidents match the active dashboard filters."
+                />
+              ) : (
+                <div {...stylex.props(dashboardsStyles.listStack)}>
+                  {filteredIncidents.slice(0, widget.config.limit ?? 8).map((inc) => (
+                    <div key={inc.id || inc.title} {...stylex.props(dashboardsStyles.listRow)}>
+                      <div {...stylex.props(dashboardsStyles.listRowMain)}>
+                        <a
+                          href={`#/problems/${encodeURIComponent(inc.id)}`}
+                          {...stylex.props(dashboardsStyles.listRowLink)}
+                        >
+                          {inc.title}
+                        </a>
+                        <span {...stylex.props(dashboardsStyles.listRowMeta)}>
+                          {[inc.host_id, inc.service, inc.status].filter(Boolean).join(' · ')}
+                        </span>
+                      </div>
+                      <StatusPill
+                        tone={severityTone(inc.severity)}
+                        label={`${inc.severity} · ${inc.status}`}
+                      />
+                    </div>
+                  ))}
                 </div>
               ))}
-            </div>
-          ))}
 
-        {widget.type === 'text' && (
-          <SafeTextRenderer markdown={widget.config.markdown ?? ''} />
+            {widget.type === 'text' && (
+              <SafeTextRenderer markdown={widget.config.markdown ?? ''} />
+            )}
+          </>
         )}
       </div>
 

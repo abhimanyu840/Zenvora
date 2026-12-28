@@ -55,6 +55,7 @@ export interface DashboardWidget {
   w: number;
   h: number;
   config: DashboardWidgetConfig;
+  configError?: string;
 }
 
 export interface DashboardRecord {
@@ -321,8 +322,12 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
   const y = clampInt(obj.y, 0, 200, index * 2);
   const h = clampInt(obj.h, 2, 6, 3);
   const cfg = asRecord(obj.config);
+  const metricName =
+    typeof cfg.metricName === 'string' && cfg.metricName.trim().length > 0
+      ? cfg.metricName.trim()
+      : undefined;
   const config: DashboardWidgetConfig = {
-    metricName: typeof cfg.metricName === 'string' ? cfg.metricName : undefined,
+    metricName,
     aggregation:
       cfg.aggregation === 'avg' ||
       cfg.aggregation === 'max' ||
@@ -353,6 +358,16 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
     markdown: typeof cfg.markdown === 'string' ? cfg.markdown : undefined,
     limit: asFiniteNumber(cfg.limit) ?? undefined,
   };
+  const isMetricWidget =
+    type === 'chart' ||
+    (type === 'number' && config.kpiKey === 'metric_latest') ||
+    (type === 'table' && config.dataSource === 'metrics');
+  const configError =
+    isMetricWidget && !metricName
+      ? typeof cfg.metric === 'string' && cfg.metric.trim().length > 0
+        ? `Invalid metric configuration: legacy key "metric" ("${cfg.metric.trim()}") is unsupported; use "metricName".`
+        : 'Missing required metricName configuration for this widget.'
+      : undefined;
   return {
     id: asString(obj.id, `widget-${index + 1}`),
     type,
@@ -362,6 +377,7 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
     w,
     h,
     config,
+    ...(configError ? { configError } : {}),
   };
 }
 

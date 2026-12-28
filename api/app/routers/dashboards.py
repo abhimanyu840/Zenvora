@@ -140,7 +140,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "hosts.online_count", "unit": "hosts"},
+                config={"kpiKey": "online_hosts", "unit": "hosts"},
             ),
             DashboardWidgetPayload(
                 id="srv-cpu-avg",
@@ -150,7 +150,12 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "cpu.usage_pct", "aggregation": "avg", "unit": "%"},
+                config={
+                    "kpiKey": "metric_latest",
+                    "metricName": "system.cpu.utilization",
+                    "aggregation": "avg",
+                    "unit": "%",
+                },
             ),
             DashboardWidgetPayload(
                 id="srv-mem-avg",
@@ -160,7 +165,12 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "memory.usage_pct", "aggregation": "avg", "unit": "%"},
+                config={
+                    "kpiKey": "metric_latest",
+                    "metricName": "system.memory.utilization",
+                    "aggregation": "avg",
+                    "unit": "%",
+                },
             ),
             DashboardWidgetPayload(
                 id="srv-cpu-chart",
@@ -170,7 +180,11 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=2,
                 w=8,
                 h=4,
-                config={"metric": "cpu.usage_pct", "chart_kind": "line"},
+                config={
+                    "metricName": "system.cpu.utilization",
+                    "chartStyle": "line",
+                    "unit": "%",
+                },
             ),
             DashboardWidgetPayload(
                 id="srv-health-list",
@@ -212,17 +226,26 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=8,
                 h=4,
-                config={"metric": "network.bytes_per_sec", "chart_kind": "area"},
+                config={
+                    "metricName": "system.network.rx_bytes_per_sec",
+                    "chartStyle": "area",
+                    "unit": "bytes/s",
+                },
             ),
             DashboardWidgetPayload(
                 id="net-errors",
                 type="number",
-                title="Interface errors",
+                title="Network sent throughput",
                 x=8,
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "network.errors_total", "unit": "errors"},
+                config={
+                    "kpiKey": "metric_latest",
+                    "metricName": "system.network.tx_bytes_per_sec",
+                    "aggregation": "avg",
+                    "unit": "bytes/s",
+                },
             ),
             DashboardWidgetPayload(
                 id="net-devices",
@@ -232,7 +255,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=2,
                 w=4,
                 h=4,
-                config={"group": "network", "limit": 10},
+                config={"hostTypeFilter": "snmp", "limit": 10},
             ),
             DashboardWidgetPayload(
                 id="net-table",
@@ -242,7 +265,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=4,
                 w=8,
                 h=4,
-                config={"source": "hosts", "columns": ["hostname", "status", "ip_address"]},
+                config={"dataSource": "hosts", "limit": 10},
             ),
         ],
     ),
@@ -264,7 +287,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "hosts.availability_pct", "unit": "%"},
+                config={"kpiKey": "active_hosts"},
             ),
             DashboardWidgetPayload(
                 id="exec-open-problems",
@@ -274,7 +297,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "incidents.open_count", "unit": "problems"},
+                config={"kpiKey": "open_incidents"},
             ),
             DashboardWidgetPayload(
                 id="exec-alert-rules",
@@ -284,7 +307,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=0,
                 w=4,
                 h=2,
-                config={"metric": "alerts.enabled_count", "unit": "rules"},
+                config={"kpiKey": "firing_rules"},
             ),
             DashboardWidgetPayload(
                 id="exec-problems-list",
@@ -305,7 +328,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 w=4,
                 h=4,
                 config={
-                    "body": (
+                    "markdown": (
                         "Availability figures reflect live host reporting status in this "
                         "workspace. Custom Service SLO error budgets are configured in "
                         "Service Health (Phase U14)."
@@ -352,7 +375,11 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=4,
                 w=6,
                 h=3,
-                config={"metric": "cpu.usage_pct", "chart_kind": "line"},
+                config={
+                    "metricName": "system.cpu.utilization",
+                    "chartStyle": "line",
+                    "unit": "%",
+                },
             ),
             DashboardWidgetPayload(
                 id="noc-hosts-table",
@@ -362,7 +389,7 @@ DASHBOARD_TEMPLATES: tuple[DashboardTemplateItem, ...] = (
                 y=4,
                 w=6,
                 h=3,
-                config={"source": "hosts", "limit": 12},
+                config={"dataSource": "hosts", "limit": 12},
             ),
         ],
     ),
