@@ -44,6 +44,7 @@ export interface DashboardWidgetCardProps {
   kioskMode?: boolean;
   demoData?: boolean;
   onEditWidget?: (widget: DashboardWidget) => void;
+  onDuplicateWidget?: (widget: DashboardWidget) => void;
   onRemoveWidget?: (widgetId: string) => void;
   onMoveWidget?: (widgetId: string, dx: number, dy: number) => void;
   onResizeWidget?: (widgetId: string, dw: number, dh: number) => void;
@@ -299,14 +300,40 @@ export function DashboardWidgetCard({
   kioskMode = false,
   demoData = false,
   onEditWidget,
+  onDuplicateWidget,
   onRemoveWidget,
-  onMoveWidget,
-  onResizeWidget,
+  onMoveWidget: _onMoveWidget,
+  onResizeWidget: _onResizeWidget,
   onStartPointerDrag,
   onStartPointerResize,
 }: DashboardWidgetCardProps) {
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const [exportStatus, setExportStatus] = useState<ExportResult | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [viewAsTable, setViewAsTable] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const canShowEditControls = editMode && !kioskMode;
   const rawMetricName = widget.config.metricName?.trim() ?? '';
@@ -503,7 +530,19 @@ export function DashboardWidgetCard({
     setExportStatus(exportRowsToJson(widget.title, rows, { demoData }));
   };
 
-  const showExportControls = !kioskMode && (widget.type === 'chart' || widget.type === 'table');
+  const showOverflowMenu = !kioskMode;
+  const chartTableRows = useMemo<TableRowItem[]>(
+    () =>
+      seriesPoints.map((pt, idx) => ({
+        id: `${pt.timestamp}-${idx}`,
+        name: metricName,
+        status: 'sample',
+        group: pt.group ?? '—',
+        value: `${pt.value}${unit}`,
+        detail: pt.timestamp,
+      })),
+    [seriesPoints, metricName, unit],
+  );
 
   return (
     <article
@@ -527,132 +566,127 @@ export function DashboardWidgetCard({
               ::
             </button>
           )}
-          <h3 {...stylex.props(dashboardsStyles.widgetTitle)}>{widget.title}</h3>
+          <h3 title={widget.title} {...stylex.props(dashboardsStyles.widgetTitle)}>
+            {widget.title}
+          </h3>
         </div>
 
-        <div {...stylex.props(dashboardsStyles.widgetActions)}>
-          {showExportControls && widget.type === 'chart' && (
+        {showOverflowMenu && (
+          <div ref={menuRef} {...stylex.props(dashboardsStyles.menuAnchor)}>
             <button
               type="button"
-              onClick={handleExportPng}
-              aria-label={`Export PNG for ${widget.title}`}
+              data-testid={`widget-menu-trigger-${widget.id}`}
+              aria-label={`Actions for ${widget.title}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
               {...stylex.props(dashboardsStyles.miniBtn)}
             >
-              Export PNG
+              ⋯
             </button>
-          )}
-          {showExportControls && (
-            <>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                aria-label={`Export CSV for ${widget.title}`}
-                {...stylex.props(dashboardsStyles.miniBtn)}
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label={`${widget.title} actions`}
+                {...stylex.props(dashboardsStyles.menuPanel)}
               >
-                Export CSV
-              </button>
-              <button
-                type="button"
-                onClick={handleExportJson}
-                aria-label={`Export JSON for ${widget.title}`}
-                {...stylex.props(dashboardsStyles.miniBtn)}
-              >
-                Export JSON
-              </button>
-            </>
-          )}
-          {canShowEditControls && (
-            <>
-              <button
-                type="button"
-                onClick={() => onEditWidget?.(widget)}
-                {...stylex.props(dashboardsStyles.miniBtn)}
-              >
-                Edit widget
-              </button>
-              <button
-                type="button"
-                onClick={() => onRemoveWidget?.(widget.id)}
-                {...stylex.props(dashboardsStyles.miniBtn, dashboardsStyles.miniBtnDanger)}
-              >
-                Remove widget
-              </button>
-            </>
-          )}
-        </div>
+                {canShowEditControls ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onEditWidget?.(widget);
+                      }}
+                      {...stylex.props(dashboardsStyles.menuItem)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDuplicateWidget?.(widget);
+                      }}
+                      {...stylex.props(dashboardsStyles.menuItem)}
+                    >
+                      Duplicate
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onRemoveWidget?.(widget.id);
+                      }}
+                      {...stylex.props(dashboardsStyles.menuItem, dashboardsStyles.menuItemDanger)}
+                    >
+                      Remove
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (widget.type === 'chart') {
+                          setViewAsTable((prev) => !prev);
+                        }
+                      }}
+                      {...stylex.props(dashboardsStyles.menuItem)}
+                    >
+                      {widget.type === 'chart' && viewAsTable ? 'View as chart' : 'View as table'}
+                    </button>
+                    {(widget.type === 'chart' || widget.type === 'table') && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          handleExportCsv();
+                        }}
+                        {...stylex.props(dashboardsStyles.menuItem)}
+                      >
+                        Export CSV
+                      </button>
+                    )}
+                    {widget.type === 'chart' && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          handleExportPng();
+                        }}
+                        {...stylex.props(dashboardsStyles.menuItem)}
+                      >
+                        Export PNG
+                      </button>
+                    )}
+                    {(widget.type === 'chart' || widget.type === 'table') && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          handleExportJson();
+                        }}
+                        {...stylex.props(dashboardsStyles.menuItem)}
+                      >
+                        Export JSON
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </header>
-
-      {canShowEditControls && (
-        <div
-          role="toolbar"
-          aria-label={`Layout controls for ${widget.title}`}
-          {...stylex.props(dashboardsStyles.layoutControlsBar)}
-        >
-          <button
-            type="button"
-            disabled={widget.x <= 0}
-            onClick={() => onMoveWidget?.(widget.id, -1, 0)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Move left
-          </button>
-          <button
-            type="button"
-            disabled={widget.x + widget.w >= 12}
-            onClick={() => onMoveWidget?.(widget.id, 1, 0)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Move right
-          </button>
-          <button
-            type="button"
-            disabled={widget.y <= 0}
-            onClick={() => onMoveWidget?.(widget.id, 0, -1)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Move up
-          </button>
-          <button
-            type="button"
-            onClick={() => onMoveWidget?.(widget.id, 0, 1)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Move down
-          </button>
-          <button
-            type="button"
-            disabled={widget.x + widget.w >= 12 || widget.w >= 12}
-            onClick={() => onResizeWidget?.(widget.id, 1, 0)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Wider
-          </button>
-          <button
-            type="button"
-            disabled={widget.w <= 3}
-            onClick={() => onResizeWidget?.(widget.id, -1, 0)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Narrower
-          </button>
-          <button
-            type="button"
-            disabled={widget.h >= 6}
-            onClick={() => onResizeWidget?.(widget.id, 0, 1)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Taller
-          </button>
-          <button
-            type="button"
-            disabled={widget.h <= 2}
-            onClick={() => onResizeWidget?.(widget.id, 0, -1)}
-            {...stylex.props(dashboardsStyles.miniBtn)}
-          >
-            Shorter
-          </button>
-        </div>
-      )}
 
       <div {...stylex.props(dashboardsStyles.widgetBody)}>
         {exportStatus?.warning && (
@@ -673,18 +707,30 @@ export function DashboardWidgetCard({
           </div>
         ) : (
           <>
-            {widget.type === 'chart' && (
-              <WidgetChartBody
-                points={seriesPoints}
-                metricName={metricName}
-                chartStyle={chartStyle}
-                unit={unit}
-                theme={theme}
-                onChartReady={(instance) => {
-                  chartInstanceRef.current = instance;
-                }}
-              />
-            )}
+            {widget.type === 'chart' &&
+              (viewAsTable ? (
+                <DataTable
+                  label={`${widget.title} table`}
+                  columns={TABLE_COLUMNS}
+                  data={chartTableRows}
+                  getRowId={(row) => row.id}
+                  density="compact"
+                  height={180}
+                  virtualize={false}
+                  emptyMessage="No samples match the current dashboard filters."
+                />
+              ) : (
+                <WidgetChartBody
+                  points={seriesPoints}
+                  metricName={metricName}
+                  chartStyle={chartStyle}
+                  unit={unit}
+                  theme={theme}
+                  onChartReady={(instance) => {
+                    chartInstanceRef.current = instance;
+                  }}
+                />
+              ))}
 
             {widget.type === 'table' && (
               <DataTable

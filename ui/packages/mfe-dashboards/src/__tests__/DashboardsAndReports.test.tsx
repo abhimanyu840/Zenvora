@@ -346,28 +346,21 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
     const safeLink = within(textWidget).getByRole('link', { name: 'Safe Link' });
     expect(safeLink).toHaveAttribute('href', 'https://status.example.local');
 
-    // Edit layout: move right & resize wider/taller
-    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
-    const chartToolbar = screen.getByRole('toolbar', {
-      name: 'Layout controls for CPU Utilization',
-    });
-    fireEvent.click(within(chartToolbar).getByRole('button', { name: 'Move right' }));
-    fireEvent.click(within(chartToolbar).getByRole('button', { name: 'Wider' }));
-    fireEvent.click(within(chartToolbar).getByRole('button', { name: 'Taller' }));
-
-    const chartGridItem = screen.getByTestId('dashboard-grid-item-w-chart');
-    expect(chartGridItem.style.gridColumn).toBe('2 / span 7');
-    expect(chartGridItem.style.gridRow).toBe('1 / span 4');
+    // Enter edit mode: drag/resize handles appear, legacy inline layout toolbar is gone
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByTestId('widget-drag-w-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-resize-w-chart')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('toolbar', { name: 'Layout controls for CPU Utilization' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => {
       expect(savedPutBody).not.toBeNull();
     });
-    const savedWidgets = (savedPutBody as unknown as { widgets: DashboardWidget[] }).widgets;
-    const savedChart = savedWidgets.find((w) => w.id === 'w-chart');
-    expect(savedChart?.x).toBe(1);
-    expect(savedChart?.w).toBe(7);
-    expect(savedChart?.h).toBe(4);
+    const savedPayload = savedPutBody as unknown as { name: string; widgets: DashboardWidget[] };
+    expect(savedPayload.name).toBe(SAMPLE_DASHBOARD.name);
+    expect(savedPayload.widgets.some((w) => w.id === 'w-chart')).toBe(true);
 
     // Switch time range and host variable (custom Select combobox)
     const timeRangeSelect = screen.getByRole('combobox', { name: 'Time range' });
@@ -468,8 +461,9 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
 
     expect(await screen.findByRole('heading', { name: 'Unified Operations Wall' })).toBeInTheDocument();
 
-    // Share modal
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    // Share modal (via "More ⋯" menu)
+    fireEvent.click(screen.getByRole('button', { name: 'More ⋯' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
     const shareDialog = await screen.findByRole('dialog');
     const visCombobox = within(shareDialog).getByRole('combobox', { name: 'Share visibility' });
     fireEvent.click(visCombobox);
@@ -482,8 +476,9 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       });
     });
 
-    // Version history preview & restore
-    fireEvent.click(screen.getByRole('button', { name: 'Version history' }));
+    // Version history preview & restore (via "More ⋯" menu)
+    fireEvent.click(screen.getByRole('button', { name: 'More ⋯' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Version history' }));
     expect(await screen.findByText(/Initial template/i)).toBeInTheDocument();
     const previewButtons = screen.getAllByRole('button', { name: 'Preview' });
     fireEvent.click(previewButtons[previewButtons.length - 1]);
@@ -493,8 +488,9 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       expect(restoreCalled).toBe(true);
     });
 
-    // Duplicate
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    // Duplicate (via "More ⋯" menu)
+    fireEvent.click(screen.getByRole('button', { name: 'More ⋯' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(() => {
       expect(duplicateCalled).toBe(true);
     });
@@ -513,11 +509,12 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Unified Operations Wall' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit layout' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Kiosk / NOC link' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Version history' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More ⋯' }));
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Kiosk / NOC link' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Version history' })).toBeInTheDocument();
   });
 
   it('U13-06: exports PNG, neutralizes CSV formula injection, exports JSON, and warns above 1,000 rows', () => {
@@ -582,7 +579,8 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
         theme="dark"
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Export CSV for Fleet Table' }));
+    fireEvent.click(screen.getByTestId('widget-menu-trigger-w-table'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export CSV' }));
     expect(screen.getByRole('status')).toHaveTextContent(/1,000 of 1,005 rows/i);
   });
 
@@ -890,5 +888,119 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
     expect(created.name).toBe('Lobby Display');
     expect(created.kiosk_url).toBe('#/dashboards/dash-all-6?kiosk=1');
     expect(created.kiosk_url).not.toContain('token=');
+  });
+
+  it('Phase 60 Plan 02: collapses widget actions into "⋯" menu by mode and keeps title tooltip', () => {
+    const longTitle = 'Cluster CPU Utilization Across Production Compute Nodes';
+    const chartWidget: DashboardWidget = {
+      ...ALL_SIX_WIDGETS[0],
+      title: longTitle,
+    };
+    const emptyLive: DashboardLiveData = {
+      hosts: SAMPLE_HOSTS,
+      incidents: SAMPLE_INCIDENTS,
+      overview: SAMPLE_OVERVIEW,
+      seriesByMetric: {
+        'system.cpu.utilization': [
+          { timestamp: '2026-12-12T10:55:00Z', value: 41.2, host_id: 'web-01', group: 'production' },
+        ],
+      },
+      fetchedAt: '2026-12-12T11:00:00Z',
+    };
+
+    const { rerender } = render(
+      <DashboardWidgetCard
+        widget={chartWidget}
+        liveData={emptyLive}
+        variables={{ host: 'all', group: 'all' }}
+        theme="dark"
+        editMode={false}
+      />,
+    );
+
+    // Full title tooltip present for wrapped 2-line title (DB-F2)
+    expect(screen.getByRole('heading', { name: longTitle })).toHaveAttribute('title', longTitle);
+
+    // View mode: no drag/resize handles or inline mutation buttons
+    expect(screen.queryByTestId(`widget-drag-${chartWidget.id}`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`widget-resize-${chartWidget.id}`)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export PNG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move right' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId(`widget-menu-trigger-${chartWidget.id}`));
+    const viewMenu = screen.getByRole('menu', { name: `${longTitle} actions` });
+    expect(within(viewMenu).getAllByRole('menuitem').map((el) => el.textContent)).toEqual([
+      'View as table',
+      'Export CSV',
+      'Export PNG',
+      'Export JSON',
+    ]);
+
+    // Edit mode: menu exposes Edit, Duplicate, Remove
+    const onDuplicate = vi.fn();
+    rerender(
+      <DashboardWidgetCard
+        widget={chartWidget}
+        liveData={emptyLive}
+        variables={{ host: 'all', group: 'all' }}
+        theme="dark"
+        editMode={true}
+        onDuplicateWidget={onDuplicate}
+      />,
+    );
+    const editMenu = screen.getByRole('menu', { name: `${longTitle} actions` });
+    expect(within(editMenu).getAllByRole('menuitem').map((el) => el.textContent)).toEqual([
+      'Edit',
+      'Duplicate',
+      'Remove',
+    ]);
+    fireEvent.click(within(editMenu).getByRole('menuitem', { name: 'Duplicate' }));
+    expect(onDuplicate).toHaveBeenCalledWith(chartWidget);
+  });
+
+  it('Phase 60 Plan 02: hides mutation controls in view mode and does not mark dirty on filter changes', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/v1/dashboards/dash-all-6') return jsonResponse(SAMPLE_DASHBOARD);
+      if (url.startsWith('/api/v1/hosts')) return jsonResponse({ hosts: SAMPLE_HOSTS });
+      if (url.startsWith('/api/v1/incidents')) return jsonResponse({ incidents: SAMPLE_INCIDENTS });
+      if (url.startsWith('/api/v1/overview')) return jsonResponse(SAMPLE_OVERVIEW);
+      if (url.startsWith('/api/v1/query_range')) {
+        return jsonResponse({
+          data: { result: [{ metric: { host_id: 'web-01' }, values: [[1733997600, '42.5']] }] },
+        });
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const store = makeStore('operator');
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/dashboards/dash-all-6']}>
+          <Routes>
+            <Route path="/dashboards/:dashboardId" element={<DashboardsView />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Unified Operations Wall' })).toBeInTheDocument();
+
+    // View mode hides edit-only top-bar controls
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Add widget' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+
+    // Changing time range and host variable does not mark dashboard dirty
+    fireEvent.click(screen.getByRole('combobox', { name: 'Time range' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Last 24 hours' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Host variable' }));
+    fireEvent.click(await screen.findByRole('option', { name: /web-01/i }));
+
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 });

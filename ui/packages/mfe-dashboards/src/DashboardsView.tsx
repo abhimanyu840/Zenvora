@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import * as stylex from '@stylexjs/stylex';
 import {
@@ -203,6 +203,8 @@ export function DashboardsView() {
 
   // Detail / editor state
   const [editMode, setEditMode] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [draftWidgets, setDraftWidgets] = useState<DashboardWidget[]>([]);
   const [activeTimeRange, setActiveTimeRange] = useState<DashboardTimeRange>('1h');
   const [activeVariables, setActiveVariables] = useState<DashboardVariables>({
@@ -383,6 +385,35 @@ export function DashboardsView() {
     }
   }, [dashboardId, activeDashboard?.id, activeTimeRange, activeVariables.host, activeVariables.group, metricNamesKey, loadTelemetry]);
 
+  useEffect(() => {
+    if (!moreMenuOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreMenuOpen]);
+
+  const isDirty = useMemo(() => {
+    if (!editMode || !activeDashboard) {
+      return false;
+    }
+    return JSON.stringify(draftWidgets) !== JSON.stringify(activeDashboard.widgets);
+  }, [editMode, activeDashboard, draftWidgets]);
+
   // Derived variable options for detail view
   const hostOptions = useMemo(() => {
     const opts = [{ value: 'all', label: 'All hosts' }];
@@ -546,6 +577,7 @@ export function DashboardsView() {
       }
 
       const updated = await updateDashboard(token, activeDashboard.id, {
+        name: activeDashboard.name,
         widgets: draftWidgets,
         time_range: activeTimeRange,
         variables: activeVariables,
@@ -583,6 +615,26 @@ export function DashboardsView() {
 
   const handleRemoveWidget = (widgetId: string) => {
     setDraftWidgets((prev) => prev.filter((w) => w.id !== widgetId));
+  };
+
+  const handleDuplicateWidget = (widget: DashboardWidget) => {
+    setDraftWidgets((prev) => {
+      if (prev.length >= MAX_WIDGETS_PER_DASHBOARD) {
+        setActionBanner(`Maximum ${MAX_WIDGETS_PER_DASHBOARD} widgets per dashboard reached.`);
+        return prev;
+      }
+      const nextY = prev.reduce((maxY, item) => Math.max(maxY, item.y + item.h), 0);
+      const copy: DashboardWidget = {
+        ...widget,
+        id: `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        title: `${widget.title} (Copy)`,
+        x: 0,
+        y: nextY,
+        config: { ...widget.config },
+      };
+      return [...prev, copy];
+    });
+    setEditMode(true);
   };
 
   const handleSaveShare = async (visibility: DashboardVisibility, teamId: string | null) => {
@@ -794,9 +846,12 @@ export function DashboardsView() {
                 </>
               )}
               <FreshnessBadge
-                updatedAt={liveData.fetchedAt ?? activeDashboard?.updated_at ?? null}
+                updatedAt={liveData.fetchedAt}
                 hasError={Boolean(error)}
               />
+              {isDirty && (
+                <Badge tone="warn">Unsaved changes</Badge>
+              )}
             </div>
           }
           primaryAction={
@@ -833,8 +888,15 @@ export function DashboardsView() {
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="primary" onClick={() => setEditMode(true)}>
-                  Edit layout
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setEditMode(true);
+                  }}
+                >
+                  Edit
                 </Button>
               )
             ) : undefined
@@ -918,56 +980,91 @@ export function DashboardsView() {
                 <Button type="button" variant="secondary" onClick={() => void loadTelemetry()}>
                   Refresh
                 </Button>
-                {canWrite && (
+                <div ref={moreMenuRef} {...stylex.props(dashboardsStyles.menuAnchor)}>
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={() => void handleDuplicate(activeDashboard)}
+                    aria-haspopup="menu"
+                    aria-expanded={moreMenuOpen}
+                    onClick={() => setMoreMenuOpen((prev) => !prev)}
                   >
-                    Duplicate
+                    More ⋯
                   </Button>
-                )}
-                {canEditActive && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setShareError(null);
-                      setShareOpen(true);
-                    }}
-                  >
-                    Share
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => void openVersionsDrawer()}
-                >
-                  Version history
-                </Button>
-                {canEditActive && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => void openKioskModal()}
-                  >
-                    Kiosk / NOC link
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    if (dataMode === 'demo') {
-                      navigate(`/dashboards/${encodeURIComponent(activeDashboard.id)}?kiosk=1`);
-                    } else if (canEditActive) {
-                      void openKioskModal();
-                    }
-                  }}
-                >
-                  Open fullscreen preview
-                </Button>
+                  {moreMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="More dashboard actions"
+                      {...stylex.props(dashboardsStyles.menuPanel)}
+                    >
+                      {canWrite && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            void handleDuplicate(activeDashboard);
+                          }}
+                          {...stylex.props(dashboardsStyles.menuItem)}
+                        >
+                          Duplicate
+                        </button>
+                      )}
+                      {canEditActive && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setShareError(null);
+                            setShareOpen(true);
+                          }}
+                          {...stylex.props(dashboardsStyles.menuItem)}
+                        >
+                          Share
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void openVersionsDrawer();
+                        }}
+                        {...stylex.props(dashboardsStyles.menuItem)}
+                      >
+                        Version history
+                      </button>
+                      {canEditActive && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            void openKioskModal();
+                          }}
+                          {...stylex.props(dashboardsStyles.menuItem)}
+                        >
+                          Kiosk / NOC link
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          if (dataMode === 'demo') {
+                            navigate(`/dashboards/${encodeURIComponent(activeDashboard.id)}?kiosk=1`);
+                          } else if (canEditActive) {
+                            void openKioskModal();
+                          }
+                        }}
+                        {...stylex.props(dashboardsStyles.menuItem)}
+                      >
+                        Open fullscreen preview
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -984,6 +1081,7 @@ export function DashboardsView() {
                 setEditingWidget(w);
                 setWidgetModalOpen(true);
               }}
+              onDuplicateWidget={handleDuplicateWidget}
               onRemoveWidget={handleRemoveWidget}
             />
 

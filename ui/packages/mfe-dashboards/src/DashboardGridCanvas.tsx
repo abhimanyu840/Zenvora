@@ -35,6 +35,7 @@ export interface DashboardGridCanvasProps {
   demoData?: boolean;
   onChangeWidgets?: (nextWidgets: DashboardWidget[]) => void;
   onEditWidget?: (widget: DashboardWidget) => void;
+  onDuplicateWidget?: (widget: DashboardWidget) => void;
   onRemoveWidget?: (widgetId: string) => void;
 }
 
@@ -75,6 +76,7 @@ export function DashboardGridCanvas({
   demoData = false,
   onChangeWidgets,
   onEditWidget,
+  onDuplicateWidget,
   onRemoveWidget,
 }: DashboardGridCanvasProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -246,6 +248,7 @@ export function DashboardGridCanvas({
               kioskMode={kioskMode}
               demoData={demoData}
               onEditWidget={onEditWidget}
+              onDuplicateWidget={onDuplicateWidget}
               onRemoveWidget={onRemoveWidget}
               onMoveWidget={handleMoveWidget}
               onResizeWidget={handleResizeWidget}
