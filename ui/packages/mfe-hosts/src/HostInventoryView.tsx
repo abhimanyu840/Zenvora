@@ -703,11 +703,14 @@ export function HostInventoryView() {
   }, [filtered, activeFilters.groupBy]);
 
   const kpis = useMemo(() => {
+    const summaryBucketTotal =
+      fleetSummary.onlineHosts + fleetSummary.staleHosts + fleetSummary.offlineHosts;
     if (
       dataMode === 'live' &&
       fleetSummary.lastFetchedAt !== null &&
       !hasAnyFilter &&
-      !includeSimulated
+      !includeSimulated &&
+      (fleetSummary.activeHosts === 0 || summaryBucketTotal > 0 || hosts.length === 0)
     ) {
       return {
         total: fleetSummary.activeHosts,

@@ -554,15 +554,20 @@ mod platform {
 
         pub fn sample_host_metrics(&mut self) -> Result<HostSnapshot, MetricsError> {
             let (cpu_pct, mem_pct) = self.sample_cpu_and_memory()?;
+            let (disk_total_bytes, disk_free_bytes, disk_used_pct) =
+                match read_root_disk_space() {
+                    Ok((total, free, used_pct)) => (Some(total), Some(free), Some(used_pct)),
+                    Err(_) => (None, None, None),
+                };
             let (net_rx_bytes_per_sec, net_tx_bytes_per_sec) = self.sample_net_rates();
             let load_1m = read_proc_loadavg().ok();
 
             Ok(HostSnapshot {
                 cpu_pct,
                 mem_pct,
-                disk_used_pct: None,
-                disk_free_bytes: None,
-                disk_total_bytes: None,
+                disk_used_pct,
+                disk_free_bytes,
+                disk_total_bytes,
                 net_rx_bytes_per_sec,
                 net_tx_bytes_per_sec,
                 load_1m,
@@ -751,6 +756,47 @@ mod platform {
             .next()
             .and_then(|v| v.parse::<f64>().ok())
             .ok_or_else(|| MetricsError::CollectionError("unexpected /proc/loadavg".to_owned()))
+    }
+
+    fn read_root_disk_space() -> Result<(u64, u64, f64), MetricsError> {
+        let output = std::process::Command::new("df")
+            .args(["-Pk", "/"])
+            .output()
+            .map_err(|err| MetricsError::CollectionError(format!("df failed: {err}")))?;
+        if !output.status.success() {
+            return Err(MetricsError::CollectionError(
+                "df -Pk / exited with non-zero status".to_owned(),
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let data_line = stdout
+            .lines()
+            .nth(1)
+            .ok_or_else(|| MetricsError::CollectionError("unexpected df output".to_owned()))?;
+        let cols: Vec<&str> = data_line.split_whitespace().collect();
+        if cols.len() < 4 {
+            return Err(MetricsError::CollectionError(
+                "insufficient columns in df output".to_owned(),
+            ));
+        }
+        let total_kb = cols[1]
+            .parse::<u64>()
+            .map_err(|err| MetricsError::CollectionError(format!("df total parse: {err}")))?;
+        let used_kb = cols[2]
+            .parse::<u64>()
+            .map_err(|err| MetricsError::CollectionError(format!("df used parse: {err}")))?;
+        let avail_kb = cols[3]
+            .parse::<u64>()
+            .map_err(|err| MetricsError::CollectionError(format!("df avail parse: {err}")))?;
+        if total_kb == 0 {
+            return Err(MetricsError::CollectionError(
+                "df reported zero total disk blocks".to_owned(),
+            ));
+        }
+        let total_bytes = total_kb.saturating_mul(1024);
+        let free_bytes = avail_kb.saturating_mul(1024);
+        let used_pct = ((used_kb as f64 / total_kb as f64) * 100.0).clamp(0.0, 100.0);
+        Ok((total_bytes, free_bytes, used_pct))
     }
 
     fn read_proc_net_dev() -> Result<(u64, u64), MetricsError> {
@@ -1069,14 +1115,11 @@ mod tests {
             .expect("net tx present");
         assert!(tx.value.is_finite() && tx.value >= 0.0);
 
-        #[cfg(target_os = "windows")]
-        {
-            let disk = samples
-                .iter()
-                .find(|s| s.metric_name == "system.disk.utilization")
-                .expect("disk utilization present on Windows");
-            assert!(disk.value.is_finite() && (0.0..=100.0).contains(&disk.value));
-        }
+        let disk = samples
+            .iter()
+            .find(|s| s.metric_name == "system.disk.utilization")
+            .expect("disk utilization present on all OSes");
+        assert!(disk.value.is_finite() && (0.0..=100.0).contains(&disk.value));
     }
 
     #[test]

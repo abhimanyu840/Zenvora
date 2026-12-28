@@ -280,6 +280,10 @@ fn build_sinks(config: &AgentConfig) -> Vec<Box<dyn OutputSink>> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args().skip(1).any(|a| a == "--version" || a == "-V") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let config = AgentConfig::from_env_and_args();
     if config.health_check {
         return Ok(());

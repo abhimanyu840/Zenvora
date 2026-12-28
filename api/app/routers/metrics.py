@@ -19,7 +19,8 @@ from app.storage import MetricPoint, TelemetryStorage, get_telemetry_storage
 
 router = APIRouter(prefix="/api/v1/metrics", tags=["metrics"])
 
-_WINDOW_MINUTES: dict[Literal["15m", "1h", "6h"], int] = {
+_WINDOW_MINUTES: dict[Literal["5m", "15m", "1h", "6h"], int] = {
+    "5m": 5,
     "15m": 15,
     "1h": 60,
     "6h": 360,
@@ -29,7 +30,7 @@ _WINDOW_MINUTES: dict[Literal["15m", "1h", "6h"], int] = {
 class MetricsQueryResponse(BaseModel):
     tenant_id: str
     metric_name: str
-    window: Literal["15m", "1h", "6h"]
+    window: Literal["5m", "15m", "1h", "6h"]
     points: list[MetricPoint]
     truncated: bool = False
     freshness: str = "fresh"
@@ -39,7 +40,7 @@ class MetricsQueryResponse(BaseModel):
 async def query_metrics(
     metric_name: str = "system.cpu.utilization",
     host_id: str | None = None,
-    window: Literal["15m", "1h", "6h"] = "15m",
+    window: Literal["5m", "15m", "1h", "6h"] = "15m",
     limit: int = Query(default=1000, ge=1, le=10000),
     auth: AuthContext = Depends(require_permission("metrics:read")),  # noqa: B008
     storage: TelemetryStorage = Depends(get_telemetry_storage),  # noqa: B008

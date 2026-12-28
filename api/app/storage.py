@@ -119,15 +119,24 @@ ORDER BY s.timestamp ASC
 
 _QUERY_HOSTS_SQL = """
 SELECT
-    host_id,
-    max(updated_at) AS last_seen,
-    countDistinct(series_id) AS series_count,
-    any(labels['source']) AS raw_source
-FROM metrics_series FINAL
-WHERE tenant_id = %(tenant_id)s
-  AND updated_at >= %(since)s
-GROUP BY host_id
-ORDER BY host_id ASC
+    m.host_id,
+    greatest(max(m.updated_at), max(s.last_sample_ts)) AS last_seen,
+    countDistinct(m.series_id) AS series_count,
+    any(m.labels['source']) AS raw_source
+FROM metrics_series AS m FINAL
+LEFT JOIN (
+    SELECT
+        series_id,
+        max(timestamp) AS last_sample_ts
+    FROM metrics_samples
+    WHERE tenant_id = %(tenant_id)s
+      AND timestamp >= %(since)s
+    GROUP BY series_id
+) AS s ON m.series_id = s.series_id
+WHERE m.tenant_id = %(tenant_id)s
+GROUP BY m.host_id
+HAVING last_seen >= %(since)s
+ORDER BY m.host_id ASC
 """
 
 _QUERY_HOST_MPS_SQL = """
@@ -157,6 +166,7 @@ WHERE s.tenant_id = %(tenant_id)s
   AND m.metric_name IN (
       'system.cpu.utilization',
       'system.memory.utilization',
+      'system.disk.utilization',
       'system.filesystem.utilization'
   )
 GROUP BY m.host_id, m.metric_name
@@ -165,6 +175,7 @@ GROUP BY m.host_id, m.metric_name
 _GAUGE_METRIC_MAP: dict[str, str] = {
     "system.cpu.utilization": "cpu_pct",
     "system.memory.utilization": "memory_pct",
+    "system.disk.utilization": "disk_pct",
     "system.filesystem.utilization": "disk_pct",
 }
 
@@ -489,18 +500,9 @@ class ClickHouseTelemetryStorage:
     def _execute_raw_sync(
         self, sql: str, parameters: dict[str, Any]
     ) -> list[tuple[Any, ...]]:
-        client = clickhouse_connect.get_client(
-            host=self._settings.ch_host,
-            port=self._settings.ch_port,
-            username=self._settings.ch_user,
-            password=self._settings.ch_password,
-            database=self._settings.ch_db,
-        )
-        try:
-            result = client.query(sql, parameters=parameters)
-            return list(result.result_rows)
-        finally:
-            client.close()
+        client = self._get_client()
+        result = client.query(sql, parameters=parameters)
+        return list(result.result_rows)
 
     @staticmethod
     def _ensure_utc(ts: datetime) -> datetime:
@@ -881,13 +883,21 @@ class ClickHouseTelemetryStorage:
             return {}
 
         gauges: dict[str, dict[str, float]] = {}
+        seen_disk_primary: set[str] = set()
         for h_id, metric_name, raw_val in rows:
-            field_name = _GAUGE_METRIC_MAP.get(str(metric_name))
+            m_name = str(metric_name)
+            field_name = _GAUGE_METRIC_MAP.get(m_name)
             if field_name is None or raw_val is None:
                 continue
+            host_key = str(h_id)
+            if field_name == "disk_pct":
+                if m_name == "system.disk.utilization":
+                    seen_disk_primary.add(host_key)
+                elif host_key in seen_disk_primary:
+                    continue
             val = float(raw_val)
             pct = val * 100.0 if 0.0 <= val <= 1.0 else val
-            gauges.setdefault(str(h_id), {})[field_name] = round(pct, 1)
+            gauges.setdefault(host_key, {})[field_name] = round(pct, 1)
         return gauges
 
     async def query_hosts(
@@ -901,8 +911,8 @@ class ClickHouseTelemetryStorage:
             "tenant_id": str(tenant_id),
             "since": since_ts,
         }
-        rows = await asyncio.to_thread(self._execute_raw_sync, _QUERY_HOSTS_SQL, params)
-        mps_rows = await asyncio.to_thread(
+        rows = await self._run_bounded(self._execute_raw_sync, _QUERY_HOSTS_SQL, params)
+        mps_rows = await self._run_bounded(
             self._execute_raw_sync, _QUERY_HOST_MPS_SQL, {"tenant_id": str(tenant_id)}
         )
         mps_by_host: dict[str, float] = {

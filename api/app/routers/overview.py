@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -23,6 +24,7 @@ from app.services.health_probe import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["overview"])
+logger = logging.getLogger("zenvora.overview")
 
 SubsystemStatus = Literal["healthy", "degraded", "unconfigured"]
 
@@ -44,14 +46,23 @@ SELECT
     countIf(last_seen < now64(3) - INTERVAL 15 MINUTE) AS offline_hosts
 FROM (
     SELECT
-        host_id,
-        max(updated_at) AS last_seen
-    FROM metrics_series FINAL
-    WHERE tenant_id = %(tenant_id)s
-      AND updated_at >= now64(3) - INTERVAL 1 HOUR
-      AND labels['source'] NOT IN ('load-test', 'simulated')
-      AND host_id NOT LIKE 'load-host-%'
-    GROUP BY host_id
+        m.host_id,
+        greatest(max(m.updated_at), max(s.last_sample_ts)) AS last_seen
+    FROM metrics_series AS m FINAL
+    LEFT JOIN (
+        SELECT
+            series_id,
+            max(timestamp) AS last_sample_ts
+        FROM metrics_samples
+        WHERE tenant_id = %(tenant_id)s
+          AND timestamp >= now64(3) - INTERVAL 1 HOUR
+        GROUP BY series_id
+    ) AS s ON m.series_id = s.series_id
+    WHERE m.tenant_id = %(tenant_id)s
+      AND m.labels['source'] NOT IN ('load-test', 'simulated')
+      AND NOT startsWith(m.host_id, 'load-host-')
+    GROUP BY m.host_id
+    HAVING last_seen >= now64(3) - INTERVAL 1 HOUR
 )
 """
 
@@ -323,7 +334,8 @@ class PostgresClickHouseOverviewStore:
                 stale_hosts,
                 offline_hosts,
             ) = await asyncio.to_thread(self._query_clickhouse_sync, tenant_id)
-        except Exception:
+        except Exception as exc:
+            logger.warning("overview clickhouse query failed tenant_id=%s: %s", tenant_id, exc)
             ch_degraded = True
             metrics_per_sec = 0.0
             ch_active_hosts = 0
