@@ -757,22 +757,21 @@ def harness() -> _Harness:
 
 
 def test_templates_and_dashboard_crud(harness: _Harness) -> None:
-    # U13-02: 4 canonical templates
+    # Phase 60-05: 3 canonical Phase A built-in templates
     r = harness.client.get("/api/v1/dashboards/templates", headers=harness.auth("viewer_a"))
     assert r.status_code == 200
     tpl_names = [t["name"] for t in r.json()["templates"]]
     assert tpl_names == [
-        "Server overview",
-        "Network overview",
-        "Executive health",
-        "NOC wall",
+        "Fleet Overview",
+        "Server Detail",
+        "Problems & Alerts",
     ]
 
     # Create from template
     r = harness.client.post(
         "/api/v1/dashboards",
         headers=harness.auth("op_a1"),
-        json={"name": "Prod Fleet", "template_key": "server_overview"},
+        json={"name": "Prod Fleet", "template_key": "fleet_overview"},
     )
     assert r.status_code == 201
     dash = r.json()["dashboard"]
@@ -1233,12 +1232,12 @@ def test_kiosk_token_security_lifecycle_and_cors(harness: _Harness) -> None:
     d1 = harness.client.post(
         "/api/v1/dashboards",
         headers=harness.auth("op_a1"),
-        json={"name": "NOC Wall 1", "template_key": "noc_wall"},
+        json={"name": "NOC Wall 1", "template_key": "problems_alerts"},
     ).json()["dashboard"]["id"]
     d2 = harness.client.post(
         "/api/v1/dashboards",
         headers=harness.auth("op_a1"),
-        json={"name": "NOC Wall 2", "template_key": "noc_wall"},
+        json={"name": "NOC Wall 2", "template_key": "problems_alerts"},
     ).json()["dashboard"]["id"]
 
     # Mint copy-once hbk_ kiosk token
