@@ -9,7 +9,7 @@ import type {
   MetricThresholdLine,
   PromqlMatrixSeries,
 } from './metricsApi';
-import { formatMetricValue } from './metricCatalog';
+import { formatMetricValue } from '@zenvora/metric-kit';
 import { metricsStyles } from './metrics.stylex';
 
 export interface MetricChartApi {

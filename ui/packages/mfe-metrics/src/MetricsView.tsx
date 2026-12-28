@@ -85,16 +85,16 @@ import {
   setWindowRange,
 } from './metricsSlice';
 import {
+  MetricPicker,
   STARTER_VIEWS,
+  TargetPicker,
   findCatalogMetric,
   mergeLiveMetricCatalog,
   type StarterViewPreset,
-} from './metricCatalog';
+} from '@zenvora/metric-kit';
 import { MetricChart, type MetricChartApi } from './MetricChart';
-import { MetricPicker } from './MetricPicker';
 import { MetricsTable } from './MetricsTable';
 import { PromqlStudio } from './PromqlStudio';
-import { TargetPicker } from './TargetPicker';
 import { metricsStyles } from './metrics.stylex';
 
 const AGGREGATION_OPTIONS: { value: PromqlAggregation; label: string }[] = [

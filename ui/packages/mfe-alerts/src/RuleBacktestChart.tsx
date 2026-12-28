@@ -4,7 +4,7 @@ import * as stylex from '@stylexjs/stylex';
 import { getBaseChartTheme, prefersReducedMotion } from '@zenvora/design-system';
 import { tokens } from '@zenvora/styles/tokens.stylex';
 import { resolveTheme, useAppSelector } from '@zenvora/shell';
-import { formatMetricValue } from '@zenvora/mfe-metrics';
+import { formatMetricValue } from '@zenvora/metric-kit';
 import type {
   AlertOperator,
   RulePreviewPoint,

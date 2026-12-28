@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import { DataTable, paginateArray, type ColumnDef } from '@zenvora/design-system';
 import { tokens } from '@zenvora/styles/tokens.stylex';
 import type { MetricPoint, PromqlMatrixSeries, PromqlVectorSample } from './metricsApi';
-import { formatMetricValue } from './metricCatalog';
+import { formatMetricValue } from '@zenvora/metric-kit';
 
 export interface MetricsTableRow {
   id: string;

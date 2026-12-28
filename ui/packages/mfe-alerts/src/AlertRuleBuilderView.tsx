@@ -23,7 +23,7 @@ import {
   type StatusPillTone,
   type ToastItem,
 } from '@zenvora/design-system';
-import { findCatalogMetric } from '@zenvora/mfe-metrics';
+import { findCatalogMetric } from '@zenvora/metric-kit';
 import {
   openHelpDrawer,
   serializeApiError,

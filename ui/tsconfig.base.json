@@ -21,6 +21,7 @@
       "@zenvora/styles/tokens.stylex": ["packages/styles/src/tokens.stylex.ts"],
       "@zenvora/styles/themes.stylex": ["packages/styles/src/themes.stylex.ts"],
       "@zenvora/design-system": ["packages/design-system/src/index.ts"],
+      "@zenvora/metric-kit": ["packages/metric-kit/src/index.ts"],
       "@zenvora/shell": ["packages/shell/src/index.ts"],
       "@zenvora/mfe-metrics": ["packages/mfe-metrics/src/index.ts"],
       "@zenvora/mfe-hosts": ["packages/mfe-hosts/src/index.ts"],

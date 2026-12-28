@@ -1,4 +1,4 @@
-import type { GroupByMode, PromqlAggregation, TimeWindow } from './metricsApi';
+import type { GroupByMode, PromqlAggregation, TimeWindow } from './types';
 
 export type MetricCategory = 'CPU' | 'Memory' | 'Disk' | 'Network' | 'Process' | 'Custom';
 

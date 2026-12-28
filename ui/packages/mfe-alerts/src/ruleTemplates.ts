@@ -1,4 +1,4 @@
-import { findCatalogMetric, formatMetricValue } from '@zenvora/mfe-metrics';
+import { findCatalogMetric, formatMetricValue } from '@zenvora/metric-kit';
 import type {
   AlertAggregation,
   AlertOperator,

@@ -8,7 +8,7 @@ import * as metricsApi from './metricsApi';
 import { MetricsView } from './MetricsView';
 import { MetricChart } from './MetricChart';
 import { PromqlStudio } from './PromqlStudio';
-import { KNOWN_METRIC_CATALOG } from './metricCatalog';
+import { KNOWN_METRIC_CATALOG } from '@zenvora/metric-kit';
 
 const mockChartInstance = {
   setOption: vi.fn(),

@@ -15,7 +15,7 @@ from app.routers.dashboards import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-METRIC_CATALOG_PATH = REPO_ROOT / "ui" / "packages" / "mfe-metrics" / "src" / "metricCatalog.ts"
+METRIC_CATALOG_PATH = REPO_ROOT / "ui" / "packages" / "metric-kit" / "src" / "metricCatalog.ts"
 
 ALLOWED_CAMEL_CONFIG_KEYS = {
     "metricName",

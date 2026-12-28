@@ -1,7 +1,7 @@
 export { MetricsView } from './MetricsView';
 export { MetricChart, type MetricChartApi, type MetricChartProps } from './MetricChart';
-export { MetricPicker, type MetricPickerProps } from './MetricPicker';
-export { TargetPicker, type TargetPickerProps } from './TargetPicker';
+export { MetricPicker, type MetricPickerProps } from '@zenvora/metric-kit';
+export { TargetPicker, type TargetPickerProps } from '@zenvora/metric-kit';
 export {
   MetricsTable,
   type MetricsTableProps,
@@ -16,7 +16,7 @@ export {
   type MetricCatalogEntry,
   type MetricCategory,
   type StarterViewPreset,
-} from './metricCatalog';
+} from '@zenvora/metric-kit';
 export {
   MAX_CHART_POINTS,
   DEMO_LABELS,

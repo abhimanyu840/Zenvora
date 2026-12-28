@@ -1,27 +1,25 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import { ApiError, apiFetch } from '@zenvora/shell';
+import type {
+  GroupByMode,
+  MetricTargetOption,
+  PromqlAggregation,
+  TargetFilterState,
+  TimeWindow,
+} from '@zenvora/metric-kit';
 
-export type TimeWindow = '5m' | '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
+export type {
+  GroupByMode,
+  MetricTargetOption,
+  PromqlAggregation,
+  TargetFilterState,
+  TimeWindow,
+};
+
 export type StreamStatus = 'connecting' | 'live' | 'error';
 export type StreamSource = 'gateway' | 'clickhouse';
-export type PromqlAggregation = 'none' | 'avg' | 'sum' | 'min' | 'max' | 'p95';
-export type GroupByMode = 'none' | 'host' | 'tag';
 export type AutoRefreshInterval = 0 | 10 | 30 | 60;
 export type ResultViewMode = 'range' | 'table' | 'instant';
-
-export interface TargetFilterState {
-  hosts: string[];
-  groups: string[];
-  tags: string[];
-}
-
-export interface MetricTargetOption {
-  host_id: string;
-  hostname: string;
-  host_type: string;
-  group?: string | null;
-  tags: Record<string, string>;
-}
 
 export interface MetricThresholdLine {
   id: string;

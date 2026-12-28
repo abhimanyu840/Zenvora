@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import * as stylex from '@stylexjs/stylex';
 import { Badge, Button, Input } from '@zenvora/design-system';
 import { tokens } from '@zenvora/styles/tokens.stylex';
-import type { MetricTargetOption, TargetFilterState } from './metricsApi';
+import type { MetricTargetOption, TargetFilterState } from './types';
 
 export interface TargetPickerProps {
   targets: MetricTargetOption[];

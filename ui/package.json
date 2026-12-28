@@ -15,7 +15,8 @@
     "build": "turbo run build",
     "build:console": "turbo run build --filter=@zenvora/console",
     "build:web": "turbo run build --filter=@zenvora/web",
-    "lint": "turbo run lint",
+    "check:boundaries": "node scripts/check-mfe-boundaries.mjs",
+    "lint": "node scripts/check-mfe-boundaries.mjs && turbo run lint",
     "test": "turbo run test"
   },
   "devDependencies": {

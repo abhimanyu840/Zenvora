@@ -9,7 +9,7 @@ import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   KNOWN_METRIC_CATALOG,
   type MetricCatalogEntry,
-} from './metricCatalog';
+} from '@zenvora/metric-kit';
 import { translatePromqlError, type ResultViewMode } from './metricsApi';
 import { metricsStyles } from './metrics.stylex';
 

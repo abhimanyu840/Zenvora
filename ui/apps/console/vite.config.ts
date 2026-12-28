@@ -15,6 +15,7 @@ const aliases = {
   '@zenvora/styles/tokens.stylex': fromRoot('../../packages/styles/src/tokens.stylex.ts'),
   '@zenvora/styles/themes.stylex': fromRoot('../../packages/styles/src/themes.stylex.ts'),
   '@zenvora/design-system': fromRoot('../../packages/design-system/src/index.ts'),
+  '@zenvora/metric-kit': fromRoot('../../packages/metric-kit/src/index.ts'),
   '@zenvora/shell': fromRoot('../../packages/shell/src/index.ts'),
   '@zenvora/mfe-metrics': fromRoot('../../packages/mfe-metrics/src/index.ts'),
   '@zenvora/mfe-hosts': fromRoot('../../packages/mfe-hosts/src/index.ts'),

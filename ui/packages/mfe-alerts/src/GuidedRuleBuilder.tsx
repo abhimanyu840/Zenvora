@@ -11,7 +11,7 @@ import { tokens } from '@zenvora/styles/tokens.stylex';
 import {
   KNOWN_METRIC_CATALOG,
   findCatalogMetric,
-} from '@zenvora/mfe-metrics';
+} from '@zenvora/metric-kit';
 import {
   type AlertAggregation,
   type AlertOperator,
