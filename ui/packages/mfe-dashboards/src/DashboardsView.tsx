@@ -606,6 +606,7 @@ export function DashboardsView() {
         return;
       }
       const updated = await updateDashboard(token, activeDashboard.id, {
+        name: activeDashboard.name,
         visibility,
         team_id: teamId,
         change_summary: `Changed visibility to ${visibility}`,

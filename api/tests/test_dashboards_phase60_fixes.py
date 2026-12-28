@@ -5,7 +5,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from app.routers.dashboards import DASHBOARD_TEMPLATES, DashboardWidgetPayload
+import pytest
+from pydantic import ValidationError
+
+from app.routers.dashboards import (
+    DASHBOARD_TEMPLATES,
+    DashboardUpdateRequest,
+    DashboardWidgetPayload,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 METRIC_CATALOG_PATH = REPO_ROOT / "ui" / "packages" / "mfe-metrics" / "src" / "metricCatalog.ts"
@@ -81,3 +88,26 @@ def test_builtin_templates_use_camelcase_schema_and_catalog_metric_ids() -> None
 
             if validated.type == "text":
                 assert isinstance(cfg.get("markdown"), str) and cfg["markdown"].strip()
+
+
+def test_share_update_payload_requires_name() -> None:
+    with pytest.raises(ValidationError):
+        DashboardUpdateRequest.model_validate(
+            {
+                "visibility": "workspace",
+                "team_id": None,
+                "change_summary": "Changed visibility to workspace",
+            }
+        )
+
+    valid = DashboardUpdateRequest.model_validate(
+        {
+            "name": "Unified Operations Wall",
+            "visibility": "workspace",
+            "team_id": None,
+            "change_summary": "Changed visibility to workspace",
+        }
+    )
+    assert valid.name == "Unified Operations Wall"
+    assert valid.visibility == "workspace"
+

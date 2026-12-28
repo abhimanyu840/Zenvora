@@ -475,7 +475,10 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Workspace/i }));
     fireEvent.click(within(shareDialog).getByRole('button', { name: 'Save visibility' }));
     await waitFor(() => {
-      expect(shareBody).toMatchObject({ visibility: 'workspace' });
+      expect(shareBody).toMatchObject({
+        name: SAMPLE_DASHBOARD.name,
+        visibility: 'workspace',
+      });
     });
 
     // Version history preview & restore
