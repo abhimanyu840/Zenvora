@@ -103,6 +103,7 @@ export function AdminView() {
   const dataMode = useAppSelector((state) => state.uiShell.dataMode);
   const activeTenantId = useAppSelector((state) => state.uiShell.activeTenantId);
   const authRole = useAppSelector((state) => state.auth.role);
+  const token = useAppSelector((state) => state.auth.token) ?? '';
   const adminState = useAppSelector((state) => state.admin);
 
   const activeTab = adminState?.activeTab ?? 'resolution';
@@ -129,7 +130,7 @@ export function AdminView() {
 
   const loadTabData = useCallback(
     async (tab: AdminTab, cancelledRef: { current: boolean }) => {
-      if (dataMode === 'demo') {
+      if (dataMode === 'demo' || !token) {
         dispatch(setAdminLoading(false));
         dispatch(setAdminError(null));
         return;
@@ -139,7 +140,7 @@ export function AdminView() {
       dispatch(setAdminError(null));
       try {
         if (tab === 'resolution' || tab === 'duplicates') {
-          const res = await fetchResolutionCandidates(activeTenantId);
+          const res = await fetchResolutionCandidates(token);
           if (cancelledRef.current) return;
           dispatch(
             setResolutionData({
@@ -148,14 +149,14 @@ export function AdminView() {
             }),
           );
         } else if (tab === 'audit') {
-          const res = await fetchAuditLogs(activeTenantId);
+          const res = await fetchAuditLogs(token);
           if (cancelledRef.current) return;
           dispatch(setAuditLogs(res));
         } else if (tab === 'privacy') {
           const [retRes, aiRes, egressRes] = await Promise.allSettled([
-            fetchRetentionPolicy(activeTenantId),
-            fetchAiEngineConfig(activeTenantId),
-            fetchPrivacyEgressCheck(activeTenantId),
+            fetchRetentionPolicy(token),
+            fetchAiEngineConfig(token),
+            fetchPrivacyEgressCheck(token),
           ]);
           if (cancelledRef.current) return;
           if (retRes.status === 'fulfilled') dispatch(setRetentionPolicy(retRes.value));
@@ -163,9 +164,9 @@ export function AdminView() {
           if (egressRes.status === 'fulfilled') dispatch(setEgressCheck(egressRes.value));
         } else if (tab === 'settings') {
           const [wsRes, licRes, healthRes] = await Promise.allSettled([
-            fetchWorkspaceSettings(activeTenantId),
-            fetchLicenseStatus(activeTenantId),
-            fetchSystemHealth(activeTenantId),
+            fetchWorkspaceSettings(token),
+            fetchLicenseStatus(token),
+            fetchSystemHealth(token),
           ]);
           if (cancelledRef.current) return;
           if (wsRes.status === 'fulfilled') dispatch(setWorkspaceSettings(wsRes.value));
@@ -173,11 +174,11 @@ export function AdminView() {
           if (healthRes.status === 'fulfilled') dispatch(setSystemHealth(healthRes.value));
         } else if (tab === 'users' || tab === 'sso') {
           const [ssoRes, usersRes, tokRes, capRes, tenRes] = await Promise.allSettled([
-            fetchSsoProviders(activeTenantId),
-            fetchUsers(activeTenantId),
-            fetchApiTokens(activeTenantId),
-            fetchAuthCapabilities(activeTenantId),
-            fetchTenants(activeTenantId),
+            fetchSsoProviders(token),
+            fetchUsers(token),
+            fetchApiTokens(token),
+            fetchAuthCapabilities(token),
+            fetchTenants(token),
           ]);
           if (cancelledRef.current) return;
           if (ssoRes.status === 'fulfilled') dispatch(setSsoProviders(ssoRes.value));
@@ -198,7 +199,7 @@ export function AdminView() {
         }
       }
     },
-    [activeTenantId, dataMode, dispatch],
+    [token, dataMode, dispatch],
   );
 
   useEffect(() => {
@@ -219,21 +220,15 @@ export function AdminView() {
 
   return (
     <div {...stylex.props(adminStyles.stack)}>
-      <div {...stylex.props(adminStyles.toolbar)}>
-        <PageHeader
-          title={t('nav.groups.admin')}
-          description="Users, access, entity resolution, data privacy, audit logs, and workspace settings."
-        />
-        <div {...stylex.props(adminStyles.actions)}>
-          <FreshnessBadge updatedAt={lastUpdated} />
-          <Button
-            variant="secondary"
-            onClick={() => dispatch(openHelpDrawer('admin'))}
-          >
-            {t('nav.help')}
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title={t('nav.groups.admin')}
+        description="Users, access, entity resolution, data privacy, audit logs, and workspace settings."
+        secondaryControls={<FreshnessBadge updatedAt={lastUpdated} />}
+        helpLabel={t('nav.help')}
+        onHelpClick={() => dispatch(openHelpDrawer('admin'))}
+        inContextHelpLabel="Quick help for Administration"
+        onInContextHelpClick={() => dispatch(openHelpDrawer('admin'))}
+      />
 
       <div {...stylex.props(adminStyles.tabRow)} role="tablist" aria-label="Admin sections">
         {visibleTabs.map((tab) => {
@@ -270,8 +265,8 @@ export function AdminView() {
             <div {...stylex.props(adminStyles.stack)}>
               <h3>Local Usage Analytics (Zero External Egress)</h3>
               <p>
-                Tracks feature and route usage strictly in browser localStorage
-                (<code>hb_local_analytics</code>). No data ever leaves this device.
+                Tracks feature and route usage strictly in your browser. No data ever leaves this
+                device.
               </p>
               <div {...stylex.props(adminStyles.actions)}>
                 <Button

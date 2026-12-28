@@ -43,7 +43,7 @@ const localStyles = stylex.create({
   },
   triageColumns: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(156px, 1fr))',
     gap: '12px',
   },
   stepList: {
@@ -282,7 +282,7 @@ export function StoragePathsAccessView() {
         <KpiCard
           label="Zero Active Paths"
           value={String(counts.zeroActive)}
-          subtitle="Active paths === 0"
+          subtitle="No active paths"
           deltaTone={counts.zeroActive > 0 ? 'crit' : undefined}
         />
         <KpiCard

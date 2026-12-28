@@ -338,7 +338,7 @@ describe('HelpPage', () => {
 
     fireEvent.click(screen.getByTestId('arch-stage-rca'));
     expect(screen.getByTestId('arch-stage-detail')).toHaveTextContent(
-      '4. Deterministic RCA & AI: Deterministic RCA & Air-Gapped AI',
+      '4. Deterministic RCA & AI',
     );
   });
 });

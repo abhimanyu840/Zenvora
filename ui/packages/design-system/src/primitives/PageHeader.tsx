@@ -23,7 +23,7 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     gap: tokens.spaceMd,
     paddingBottom: tokens.spaceMd,
-    marginBottom: tokens.spaceLg,
+    marginBottom: tokens.spaceMd,
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.borderSubtle,
@@ -162,7 +162,10 @@ export function PageHeader({
         {secondaryControls}
         {primaryAction}
         {helpTo ? (
-          <a href={`#${helpTo}`} {...stylex.props(styles.helpControl)}>
+          <a
+            href={helpTo.startsWith('#') ? helpTo : `#${helpTo}`}
+            {...stylex.props(styles.helpControl)}
+          >
             <Icon name="help" size={14} />
             <span>{helpLabel}</span>
           </a>

@@ -355,6 +355,26 @@ export function AppRouter() {
           </RoleGuard>
         }
       />
+      <Route
+        path="/admin/resolution"
+        element={
+          <RoleGuard allowedRoles={['admin']}>
+            <Suspense fallback={<CardListSkeleton cards={4} label="Loading duplicate servers" />}>
+              <AdminView />
+            </Suspense>
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/admin/sso"
+        element={
+          <RoleGuard allowedRoles={['admin']}>
+            <Suspense fallback={<CardListSkeleton cards={4} label="Loading sign-in and access" />}>
+              <AdminView />
+            </Suspense>
+          </RoleGuard>
+        }
+      />
 
       {/* Help Routes */}
       <Route
@@ -407,14 +427,6 @@ export function AppRouter() {
       />
       <Route
         path="/help/status"
-        element={
-          <Suspense fallback={<ViewSkeleton />}>
-            <HelpPage initialSection="status" />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/status"
         element={
           <Suspense fallback={<ViewSkeleton />}>
             <HelpPage initialSection="status" />

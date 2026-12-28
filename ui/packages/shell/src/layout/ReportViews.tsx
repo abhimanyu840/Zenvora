@@ -54,7 +54,7 @@ export function DashboardsView() {
         title={t('pages.dashboards.title')}
         description={t('pages.dashboards.description')}
         helpLabel={t('header.helpLabel')}
-        helpTo="#/help/guides"
+        helpTo="/help/guides"
         secondaryControls={<DashboardsReportsTabs active="dashboards" />}
       />
       <Card>
@@ -73,7 +73,7 @@ export function ReportsView() {
         title={t('pages.reports.title')}
         description={t('pages.reports.description')}
         helpLabel={t('header.helpLabel')}
-        helpTo="#/help/guides"
+        helpTo="/help/guides"
         secondaryControls={<DashboardsReportsTabs active="reports" />}
       />
       <Card>

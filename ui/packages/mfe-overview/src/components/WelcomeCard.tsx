@@ -74,7 +74,7 @@ const styles = stylex.create({
   },
   promisesGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
     gap: tokens.spaceSm,
   },
   promiseItem: {

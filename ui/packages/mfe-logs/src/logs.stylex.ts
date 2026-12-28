@@ -9,7 +9,7 @@ export const logsStyles = stylex.create({
   },
   kpiStrip: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))',
     gap: tokens.spaceMd,
   },
   toolbarStack: {

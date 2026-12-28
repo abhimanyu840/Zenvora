@@ -773,7 +773,7 @@ export function DashboardsView() {
             'Interactive custom dashboard with live telemetry, variables, and offline exports.'
           }
           helpLabel={t('header.helpLabel')}
-          helpTo="#/help/guides"
+          helpTo="/help/guides"
           onInContextHelpClick={() => dispatch(openHelpDrawer('dashboards'))}
           secondaryControls={
             <div {...stylex.props(dashboardsStyles.toolbarGroup)}>
@@ -1052,7 +1052,7 @@ export function DashboardsView() {
         title={t('pages.dashboards.title')}
         description={t('pages.dashboards.description')}
         helpLabel={t('header.helpLabel')}
-        helpTo="#/help/guides"
+        helpTo="/help/guides"
         onInContextHelpClick={() => dispatch(openHelpDrawer('dashboards'))}
         secondaryControls={<DashboardsReportsTabs active="dashboards" />}
         primaryAction={

@@ -461,7 +461,7 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
         <KpiSparkCard
           label="Enrolled Agents"
           value={enrolledAgents.length}
-          delta={`${activeTokenCount} active tokens`}
+          delta={`${activeTokenCount} active token${activeTokenCount === 1 ? '' : 's'}`}
           deltaTone="neutral"
           icon="hosts"
         />
@@ -471,7 +471,7 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
         <div {...stylex.props(connectionsStyles.formStack)}>
           <div {...stylex.props(connectionsStyles.toolbar)}>
             <h3 {...stylex.props(connectionsStyles.sectionTitle)}>
-              Agent Enrollment Token Generator (AGT-19)
+              Agent Enrollment Token Generator
             </h3>
             <div {...stylex.props(connectionsStyles.actions)}>
               <span {...stylex.props(connectionsStyles.fieldHint)}>TTL:</span>
@@ -588,7 +588,7 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
             </h3>
             <Input
               aria-label="Search fleet and tokens"
-              placeholder="Filter by host_id, hostname, OS, or token ID..."
+              placeholder="Filter by host ID, hostname, OS, or token ID..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -746,7 +746,7 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
               initialPage={paginateArray(filteredAgents, 0, 25)}
               height={300}
               initialSkeletonRows={8}
-              getRowId={(agent) => agent.id ?? agent.host_id}
+              getRowId={(agent, index) => `${agent.id ?? agent.host_id}:${index}`}
               emptyMessage="No enrolled agents match the current filter."
             />
           )}
@@ -795,7 +795,9 @@ export function AgentOnboardingTab({ onNotify, onOpenAddServer }: AgentOnboardin
                   header: 'Expires',
                   cell: ({ row }) => (
                     <span {...stylex.props(connectionsStyles.monoCell)}>
-                      {row.original.expires_at}
+                      {Number.isNaN(Date.parse(row.original.expires_at))
+                        ? row.original.expires_at
+                        : new Date(row.original.expires_at).toLocaleString()}
                     </span>
                   ),
                 },

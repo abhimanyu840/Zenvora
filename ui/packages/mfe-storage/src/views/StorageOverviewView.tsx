@@ -69,9 +69,11 @@ export function StorageOverviewView() {
         title="Storage Overview"
         description="Multi-site array health, usable vs. virtual capacity, and collector freshness."
         primaryAction={
-          <Button variant="primary" onClick={() => navigate('/integrations')}>
-            Onboard Storage Source
-          </Button>
+          !isEmpty ? (
+            <Button variant="primary" onClick={() => navigate('/integrations')}>
+              Onboard Storage Source
+            </Button>
+          ) : undefined
         }
       />
 

@@ -9,7 +9,7 @@ export const adminStyles = stylex.create({
   },
   kpiStrip: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(156px, 1fr))',
     gap: tokens.spaceMd,
   },
   toolbar: {
@@ -70,7 +70,7 @@ export const adminStyles = stylex.create({
     marginBottom: 0,
     marginLeft: 0,
     fontSize: '12px',
-    fontFamily: tokens.fontMono,
+    fontFamily: tokens.fontSans,
     fontVariantNumeric: 'tabular-nums',
     color: tokens.textMuted,
   },

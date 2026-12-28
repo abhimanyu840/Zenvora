@@ -9,7 +9,7 @@ export const alertsStyles = stylex.create({
   },
   kpiStrip: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(156px, 1fr))',
     gap: tokens.spaceMd,
   },
   tabBar: {

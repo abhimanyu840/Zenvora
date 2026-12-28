@@ -602,7 +602,7 @@ export function ReportsView() {
         title={t('pages.reports.title')}
         description={t('pages.reports.description')}
         helpLabel={t('header.helpLabel')}
-        helpTo="#/help/guides"
+        helpTo="/help/guides"
         onInContextHelpClick={() => dispatch(openHelpDrawer('reports'))}
         secondaryControls={
           <div {...stylex.props(dashboardsStyles.offlineBadgeRow)}>

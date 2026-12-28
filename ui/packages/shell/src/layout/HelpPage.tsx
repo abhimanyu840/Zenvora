@@ -339,12 +339,16 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: tokens.spaceXs,
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
   },
   archStageStep: {
     fontSize: '11px',
     fontWeight: 700,
     color: tokens.accentPrimary,
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
     fontFamily: tokens.fontMono,
     textTransform: 'uppercase',
   },
@@ -392,7 +396,7 @@ const ARCHITECTURE_STAGES: readonly ArchitectureStageSpec[] = [
     title: 'Collection',
     summary: 'Rust Host Agent (<= 10 MB RSS) + Go Agentless Collectors (SNMP/WinRM/SSH/K8s)',
     detail:
-      'Static Rust binary (< 10 MB RSS, #![forbid(unsafe_code)]) streams host telemetry over mTLS alongside sharded Go agentless collectors and CMDB/monitoring connectors.',
+      'Static Rust binary (< 10 MB RSS) streams host telemetry over mTLS alongside sharded Go agentless collectors and CMDB/monitoring connectors.',
     componentIds: ['ingestion', 'collectors', 'agent'],
   },
   {
@@ -1273,7 +1277,7 @@ export function HelpPage({ initialSection = 'glossary' }: HelpPageProps) {
                 <div {...stylex.props(styles.archDetailBox)} data-testid="arch-stage-detail">
                   <div {...stylex.props(styles.archStageHeader)}>
                     <h4 {...stylex.props(styles.archStageTitle)}>
-                      {activeStage.step}: {activeStage.title}
+                      {activeStage.step}
                     </h4>
                     {dataMode === 'demo' ? (
                       <Badge tone="warn">Demo sample</Badge>
@@ -1358,7 +1362,7 @@ export function HelpPage({ initialSection = 'glossary' }: HelpPageProps) {
                 ))}
               </div>
               <p {...stylex.props(styles.termNote)}>
-                Last checked: {statusData.checked_at} · API version: {statusData.version}
+                Last checked: {new Date(statusData.checked_at).toLocaleString()} · API version: {statusData.version}
               </p>
             </>
           ) : null}

@@ -1299,8 +1299,9 @@ export function UsersAccessSection() {
 
         {samlDisabled ? (
           <div role="note" {...stylex.props(adminStyles.warningBanner)}>
-            <strong>[SEC-10a]</strong> SAML is disabled on this server because{' '}
-            <code>HB_SAML_ENABLED</code> / <code>python3-saml</code> + <code>xmlsec1</code> are not enabled. Use OIDC or enable SAML in the backend environment.
+            SAML is disabled on this server. Enable <code>HB_SAML_ENABLED</code> with{' '}
+            <code>python3-saml</code> and <code>xmlsec1</code> in the backend environment, or use
+            OIDC instead.
           </div>
         ) : null}
 
@@ -1312,7 +1313,7 @@ export function UsersAccessSection() {
               value={protocol}
               options={[
                 { value: 'oidc', label: 'OIDC' },
-                { value: 'saml', label: samlDisabled ? 'SAML (disabled — SEC-10a)' : 'SAML', disabled: samlDisabled },
+                { value: 'saml', label: samlDisabled ? 'SAML (disabled)' : 'SAML', disabled: samlDisabled },
               ]}
               onChange={(e) => setProtocol(e.target.value as 'oidc' | 'saml')}
             />
@@ -1408,7 +1409,7 @@ export function UsersAccessSection() {
           Configure LDAP / Active Directory Server (UI)
         </h3>
         <div role="note" aria-label="LDAP security review notice" {...stylex.props(adminStyles.warningBanner)}>
-          [HUMAN REVIEW] Directory bind requires backend LDAP enablement and security sign-off
+          Directory bind requires backend LDAP enablement and security sign-off
           (LDAPS/StartTLS with certificate verification, parameterized filter escaping, and Vault secret_ref credentials).
         </div>
         <form onSubmit={handleAddLdap} {...stylex.props(adminStyles.formGrid)}>

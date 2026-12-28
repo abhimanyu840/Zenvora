@@ -206,7 +206,9 @@ describe('AdminView', () => {
         body: expect.stringContaining('"email_domains":["airgap.local","corp.example"]'),
       }),
     );
-    expect(screen.getByLabelText('LDAP security review notice')).toHaveTextContent('[HUMAN REVIEW]');
+    expect(screen.getByLabelText('LDAP security review notice')).toHaveTextContent(
+      'Directory bind requires backend LDAP enablement and security sign-off',
+    );
   });
 
   it('creates and copies a one-time air-gapped team invite link and lists invites', async () => {

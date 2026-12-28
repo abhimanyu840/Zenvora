@@ -520,21 +520,27 @@ export function SettingsLicenseSection() {
                 <option value="/metrics">Metrics (/metrics)</option>
               </Select>
             </label>
-            <label {...stylex.props(adminStyles.fieldLabel)}>
-              <span>Incident email notifications</span>
+            <label
+              {...stylex.props(adminStyles.fieldLabel)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, cursor: 'pointer' }}
+            >
               <input
                 type="checkbox"
                 checked={notifyIncidents}
                 onChange={(e) => setNotifyIncidents(e.target.checked)}
               />
+              <span>Incident email notifications</span>
             </label>
-            <label {...stylex.props(adminStyles.fieldLabel)}>
-              <span>Daily digest summary</span>
+            <label
+              {...stylex.props(adminStyles.fieldLabel)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, cursor: 'pointer' }}
+            >
               <input
                 type="checkbox"
                 checked={notifyDigest}
                 onChange={(e) => setNotifyDigest(e.target.checked)}
               />
+              <span>Daily digest summary</span>
             </label>
           </div>
           <p {...stylex.props(adminStyles.itemMeta)}>{t('admin.settings.logoAirgapNote')}</p>

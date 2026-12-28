@@ -441,6 +441,10 @@ function resolvePageTitle(pathname: string, t: (key: string) => string): string 
       return t('pages.admin.auditLog.title');
     case '/admin/settings':
       return t('pages.admin.settingsLicense.title');
+    case '/admin/resolution':
+      return t('common.possibleDuplicateServers');
+    case '/admin/sso':
+      return 'Sign-in & Access';
     case '/login':
       return t('header.signIn');
     case '/invite':
@@ -618,6 +622,9 @@ export function AppShell() {
 
   useEffect(() => {
     dispatch(setRoute(routeFromHash(location.pathname)));
+    if (typeof window.scrollTo === 'function' && typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent)) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, [dispatch, location.pathname]);
 
   useEffect(() => {
@@ -1247,7 +1254,10 @@ export function AppShell() {
                       stylex.props(
                         shellStyles.navItem,
                         collapsed && shellStyles.navItemCollapsed,
-                        isActive && shellStyles.navItemActive,
+                        (isActive ||
+                          (item.id === 'dashboards' &&
+                            location.pathname.startsWith('/reports'))) &&
+                          shellStyles.navItemActive,
                       ).className,
                   })}
                 >
@@ -1578,7 +1588,7 @@ export function AppShell() {
                   {...stylex.props(shellStyles.cmdTrigger)}
                 >
                   <Icon name="search" size={14} />
-                  <span {...stylex.props(shellStyles.hideOnMobile)}>{t('header.searchLabel')} (Ctrl+K)</span>
+                  <span {...stylex.props(shellStyles.hideOnMobile)}>{t('header.searchLabel')}</span>
                   <span {...stylex.props(shellStyles.kbdBadge)}>Ctrl+K</span>
                 </button>
 

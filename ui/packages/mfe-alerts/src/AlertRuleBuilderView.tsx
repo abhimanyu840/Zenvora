@@ -1135,7 +1135,7 @@ export function AlertRuleBuilderView() {
       ) : null}
 
       <div {...stylex.props(alertsStyles.deferredNote)}>
-        <strong>Note:</strong> Escalation policies &amp; on-call schedules (U8-08) are deferred to a
+        <strong>Note:</strong> Escalation policies &amp; on-call schedules are deferred to a
         future release. Use Notification Channels for direct Slack, Teams, PagerDuty, ServiceNow,
         Jira, Email, and Webhook routing.
       </div>

@@ -17,7 +17,6 @@ import {
   ErrorPanel,
   Input,
   StatusPill,
-  TableRegion,
   type ColumnDef,
 } from '@zenvora/design-system';
 import { serializeApiError, useAppSelector } from '@zenvora/shell';
@@ -304,13 +303,11 @@ export function AuditLogSection() {
             description="No immutable audit log entries match the current filters."
           />
         ) : (
-          <TableRegion label="Audit log entries">
-            <DataTable
-              label="Audit log entries"
-              columns={columns}
-              data={entries}
-            />
-          </TableRegion>
+          <DataTable
+            label="Audit log entries"
+            columns={columns}
+            data={entries}
+          />
         )}
       </Card>
     </div>

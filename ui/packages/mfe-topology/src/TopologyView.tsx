@@ -521,7 +521,7 @@ export function TopologyView() {
     <div {...stylex.props(topologyStyles.stack)}>
       <PageHeader
         title={t('nav.serviceMap')}
-        description={`${t('pages.serviceMap.description')} · ${topology.nodes.length} entities · ${topology.edges.length} relationships · ${topology.incidents.length} active incidents`}
+        description={`${t('pages.serviceMap.description')} · ${topology.nodes.length} ${topology.nodes.length === 1 ? 'entity' : 'entities'} · ${topology.edges.length} ${topology.edges.length === 1 ? 'relationship' : 'relationships'} · ${topology.incidents.length} active ${topology.incidents.length === 1 ? 'incident' : 'incidents'}`}
         secondaryControls={<FreshnessBadge updatedAt={lastFetchedAt} hasError={Boolean(error)} />}
         helpTo="/help/glossary"
         onInContextHelpClick={() => dispatch(openHelpDrawer('topology'))}

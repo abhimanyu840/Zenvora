@@ -50,7 +50,7 @@ const styles = stylex.create({
   },
   kpiGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(156px, 1fr))',
     gap: tokens.spaceMd,
   },
   kpiCard: {
@@ -115,7 +115,7 @@ const styles = stylex.create({
   },
   twoCol: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
     gap: tokens.spaceMd,
     alignItems: 'start',
   },
@@ -319,7 +319,12 @@ export function ExecutiveTab() {
           {summary ? (
             <>
               <Badge tone="neutral">Workspace: {summary.workspace_name}</Badge>
-              <Badge tone="neutral">Generated: {summary.generated_at}</Badge>
+              <Badge tone="neutral">
+                Generated:{' '}
+                {Number.isNaN(Date.parse(summary.generated_at))
+                  ? summary.generated_at
+                  : new Date(summary.generated_at).toLocaleString()}
+              </Badge>
             </>
           ) : null}
         </div>
