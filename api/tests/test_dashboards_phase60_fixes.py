@@ -127,3 +127,60 @@ def test_kiosk_mint_source_uses_token_meta_and_omits_token_from_url() -> None:
     assert "obj.token_info" not in ui_api_src
 
 
+AGENT_METRICS_PATH = REPO_ROOT / "agent" / "crates" / "agent-metrics" / "src" / "lib.rs"
+
+# Core system metrics that agent/crates/agent-metrics/src/lib.rs emits and
+# ui/packages/mfe-metrics/src/metricCatalog.ts MUST expose identically.
+REQUIRED_AGENT_SYSTEM_METRICS = {
+    "system.cpu.utilization",
+    "system.memory.utilization",
+    "system.disk.utilization",
+    "system.disk.free_bytes",
+    "system.network.rx_bytes_per_sec",
+    "system.network.tx_bytes_per_sec",
+    "system.load.1m",
+}
+
+# Catalog entries not directly emitted by agent-metrics/src/lib.rs (retained for
+# existing API/alert/service-health compatibility or collector/synthetic sources).
+DOCUMENTED_NON_AGENT_CATALOG_METRICS = {
+    "system.filesystem.utilization",  # alias mapped in api/app/storage.py & service_health.py
+    "process.cpu.utilization",  # not emitted by agent-metrics/src/lib.rs
+    "process.memory.rss_bytes",  # agent emits host.process.memory_bytes
+    "agent.heartbeat",  # synthetic/control-plane heartbeat
+    "service.up",  # agent emits host.service.up
+}
+
+
+def _extract_agent_emitted_metric_names() -> set[str]:
+    text = AGENT_METRICS_PATH.read_text(encoding="utf-8")
+    return set(re.findall(r'metric_name:\s*"([^"]+)"\.to_owned\(\)', text))
+
+
+def test_metric_catalog_matches_agent_emitted_names() -> None:
+    agent_metrics = _extract_agent_emitted_metric_names()
+    catalog_ids = _extract_catalog_metric_ids()
+
+    assert "system.load.1m" in agent_metrics
+    assert "system.load.1m" in catalog_ids
+    assert "system.load.average.1m" not in agent_metrics
+    assert "system.load.average.1m" not in catalog_ids
+
+    missing_from_agent = REQUIRED_AGENT_SYSTEM_METRICS - agent_metrics
+    assert not missing_from_agent, (
+        f"Expected core metrics missing from agent-metrics/src/lib.rs: {sorted(missing_from_agent)}"
+    )
+
+    missing_from_catalog = REQUIRED_AGENT_SYSTEM_METRICS - catalog_ids
+    assert not missing_from_catalog, (
+        f"Agent-emitted core metrics missing from metricCatalog.ts: {sorted(missing_from_catalog)}"
+    )
+
+    unaccounted_catalog_ids = catalog_ids - agent_metrics - DOCUMENTED_NON_AGENT_CATALOG_METRICS
+    assert not unaccounted_catalog_ids, (
+        "Catalog contains metric IDs neither emitted by agent-metrics nor documented "
+        f"in DOCUMENTED_NON_AGENT_CATALOG_METRICS: {sorted(unaccounted_catalog_ids)}"
+    )
+
+
+
