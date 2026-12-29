@@ -299,3 +299,18 @@
   - [ ] `58-03-PLAN.md` — Fail-closed `migrate seed` + idempotent `bootstrap-hosted` (`token_prefix` `zv_<8-hex>`, `0600` `--token-out`, safe SQL quoting) + `bootstrap_test.go` + all 12 `migrate seed` callers (Wave 2)
   - [ ] `58-04-PLAN.md` — `scripts/bootstrap-hosted-lite.sh` (`--entrypoint /usr/local/bin/pki`, dynamic `GATEWAY_UID`/`GATEWAY_GID` `10001:101`, `0750` `${PKI_DIR}`, `--user 0:0` `bootstrap-hosted`, internal `/readyz`), `docs/operations/hosted-lite-deployment-guide.md`, and local Compose/Valkey/SSE checks (Wave 3)
   - [ ] `58-05-PLAN.md` — Human-gated Stage 1 live Linux VM (`HOSTED_READY`), Stage 2 outbound pilot (`2a` Linux host, `2b` SNMP/Brocade two-tier, `2c` UI/SSE/alert), and honest `docs/validation/phase-58-pilot-report.md` (Wave 4)
+
+### Phase 60: Dashboards v2 — Phase A (Bug Fixes, Batched Query, `@zenvora/metric-kit` & Demo Built-ins)
+**Goal:** Make Zenvora dashboards usable, accurate, and visually rich for a live demo by fixing existing root-cause bugs first, adding a bounded batched query endpoint (`POST /api/v1/dashboards/query`), extracting shared pickers/catalog into `@zenvora/metric-kit` with a cross-MFE boundary check, adding multi-series `by (host_id)` charts, Top N horizontal bars, a 4-query editor, and 3 built-in templates (`fleet_overview`, `server_detail`, `problems_alerts`) — with no Postgres migration (`00029_*`) and no `.znv` format infrastructure. (Note: Phase 59 exists separately on disk under `.planning/phases/59-agent-enrollment-bootstrap/`.)
+**Depends on:** Baseline `03ce3b3` (`[HUMAN REVIEW]` deferred on `4bcdecc` kiosk token fix and `c9c7ac7` batched query tenant cache keys)
+**Requirements:** P60-FIX-TPL, P60-FIX-SHARE, P60-FIX-KIOSK, P60-FIX-CAT, P60-CONTRACT, P60-UX-CLEAN, P60-METRIC-KIT, P60-LINT-BOUNDARY, P60-BATCH-QUERY, P60-RATE-CAP, P60-LIMITS, P60-MULTISERIES, P60-TOPN, P60-EDITOR, P60-BUILTINS, P60-BENCH
+**Success Criteria** (what must be TRUE):
+  1. Built-in templates emit camelCase schema keys and verified catalog metric IDs, silent CPU fallback is replaced with `"Configuration error"`, Share modal sends required `name`, kiosk tokens align on `token_meta` without URL token embedding (`[HUMAN REVIEW]`), and contract/catalog drift tests fail CI on mismatch.
+  2. `POST /api/v1/dashboards/query` enforces `24` widgets / `4` queries / `20` series / `6h` `rate()` (`422`) limits, deduplicates identical queries, caches per tenant (`[HUMAN REVIEW]`), caps per-tenant concurrency (`503`), and pairs with visible-only loading and `AbortController`.
+  3. `@zenvora/metric-kit` holds the shared catalog and pickers with zero cross-MFE imports (`ui/scripts/check-mfe-boundaries.mjs`), and `mfe-dashboards` renders multi-series charts, Top N horizontal bars, outside-canvas HTML table legend, time-series crosshair sync, 4-query editor, and 3 built-ins.
+**Plans:** 5 plans (4 waves) — **Executed (`03ce3b3..e65f286`)**
+  - [x] `60-01-PLAN.md` — 4 standalone pre-feature bug-fix commits (`9586457`, `685d688`, `4bcdecc` `[HUMAN REVIEW]`, `9e94c4c`) (Wave 1)
+  - [x] `60-02-PLAN.md` — OpenAPI/contract guardrail tests, `DB-F2`/`DB-F8` fixes, view/edit separation & `"⋯"` menu (`9d935b7`) (Wave 2)
+  - [x] `60-04-PLAN.md` — `api/app/dashboard_query.py`, `POST /api/v1/dashboards/query` `[HUMAN REVIEW]`, visible-only loading & `AbortController` (`c9c7ac7`) (Wave 2)
+  - [x] `60-03-PLAN.md` — Extract `@zenvora/metric-kit` and add dependency-free `ui/scripts/check-mfe-boundaries.mjs` (`32cc554`) (Wave 3)
+  - [x] `60-05-PLAN.md` — Additive widget JSON, multi-series ECharts, Top N bars, 4-query editor, 3 built-ins & synthetic p95 benchmark (`0cedc7b`, U13 alignment `e65f286`) (Wave 4)
