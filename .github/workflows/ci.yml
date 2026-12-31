@@ -307,6 +307,9 @@ jobs:
           PYTHONPATH=.:api pytest tests/contracts/test_phase48_conformance.py
           python3 scripts/sanitize_fixture.py --check tests/contracts/fixtures/v1/vendors
           PYTHONPATH=.:api pytest tests/contracts/test_vendor_contracts.py
+          PYTHONPATH=.:api python3 scripts/znv validate tests/contracts/fixtures/v1/znv/valid_minimal.znv
+          PYTHONPATH=.:api python3 scripts/znv validate --allow-builtin-id dashboards/builtin/*.znv
+          PYTHONPATH=.:api pytest api/tests/test_znv_format.py api/tests/test_dashboards_migration_00029.py api/tests/test_dashboard_formula.py api/tests/test_dashboard_query_phase61.py api/tests/test_dashboards_znv_api.py -q
 
   ui:
     name: Frontend UI (bun install, turbo lint/test/build)

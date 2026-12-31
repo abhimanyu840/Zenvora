@@ -1,0 +1,52 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "minimal-host-overview",
+  "title": "Minimal Host Overview",
+  "description": "Minimal valid .znv v1 dashboard fixture.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "fixture",
+    "host"
+  ],
+  "requires": {
+    "metrics": [
+      "cpu_utilization_ratio"
+    ],
+    "sources": []
+  },
+  "variables": [],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "w-cpu",
+      "type": "chart",
+      "title": "CPU Utilization",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "cpu_utilization_ratio",
+          "agg": "avg"
+        }
+      ]
+    },
+    {
+      "id": "w-note",
+      "type": "text",
+      "title": "Note",
+      "text": "Hello <script>alert(1)</script>"
+    }
+  ],
+  "integrity": {
+    "sha256": "f76131314b17b3189029d98d4c5986d5d3d1fd86f6d52af03357402b26463038"
+  }
+}

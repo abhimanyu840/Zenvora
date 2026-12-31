@@ -1,0 +1,51 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "host-overview-with-x-meta",
+  "title": "Minimal Host Overview",
+  "description": "Minimal valid .znv v1 dashboard fixture.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "fixture",
+    "host"
+  ],
+  "requires": {
+    "metrics": [
+      "cpu_utilization_ratio"
+    ],
+    "sources": []
+  },
+  "variables": [],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "w-cpu",
+      "type": "chart",
+      "title": "CPU Utilization",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "cpu_utilization_ratio",
+          "agg": "avg"
+        }
+      ],
+      "x-panel-note": "custom metadata preserved on export"
+    }
+  ],
+  "integrity": {
+    "sha256": "16d4f338efaa4f8799507a74572f0ad73c86d4141d7ba7ef393e2ac4349f282a"
+  },
+  "x-vendor-meta": {
+    "owner": "platform-team",
+    "tier": 1
+  }
+}

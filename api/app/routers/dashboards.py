@@ -62,7 +62,28 @@ _FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 MAX_VERSION_HISTORY_LIMIT = 50
 MAX_REPORT_RECIPIENTS = 50
 
-WidgetType = Literal["chart", "table", "number", "health_list", "problem_list", "text"]
+WidgetType = Literal[
+    "chart",
+    "table",
+    "number",
+    "health_list",
+    "problem_list",
+    "text",
+    "gauge",
+    "bar_gauge",
+    "alerts_list",
+    "logs_panel",
+    "slo_panel",
+    "heatmap",
+    "status_grid",
+]
+KIOSK_EXCLUDED_WIDGET_TYPES: frozenset[str] = frozenset(
+    {"alerts_list", "logs_panel", "slo_panel"}
+)
+_LEGACY_WIDGET_TYPE_ALIASES: dict[str, str] = {
+    "timeseries": "chart",
+    "stat": "number",
+}
 DashboardVisibility = Literal["private", "team", "workspace"]
 DashboardTimeRange = Literal["15m", "1h", "6h", "24h", "7d"]
 SavedViewScope = Literal["servers", "logs", "problems", "metrics"]
@@ -588,18 +609,34 @@ _TEMPLATE_BY_KEY: dict[str, DashboardTemplateItem] = {t.key: t for t in DASHBOAR
 # ---------------------------------------------------------------------------
 
 
+MAX_VARIABLES_PER_DASHBOARD = 20
+_VARIABLE_KEY_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
+
+
 def _normalize_variables(raw: dict[str, str] | None) -> dict[str, str]:
     src = raw or {}
-    return {
+    out: dict[str, str] = {
         "host": str(src.get("host", "") or "").strip()[:128],
         "group": str(src.get("group", "") or "").strip()[:128],
     }
+    for raw_key, raw_val in src.items():
+        key = str(raw_key)
+        if key in out:
+            continue
+        if not _VARIABLE_KEY_RE.fullmatch(key):
+            continue
+        if len(out) >= MAX_VARIABLES_PER_DASHBOARD:
+            break
+        out[key] = str(raw_val or "").strip()[:128]
+    return out
 
 
 class DashboardCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=1000)
-    template_key: str | None = Field(default=None, max_length=64)
+    template_key: str | None = Field(default=None, max_length=128)
+    template_version: str | None = Field(default=None, max_length=64)
+    znv_id: str | None = Field(default=None, max_length=128)
     visibility: DashboardVisibility = "workspace"
     team_id: UUID | None = None
     time_range: DashboardTimeRange = "1h"
@@ -620,6 +657,7 @@ class DashboardCreateRequest(BaseModel):
 class DashboardUpdateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=1000)
+    template_version: str | None = Field(default=None, max_length=64)
     visibility: DashboardVisibility = "workspace"
     team_id: UUID | None = None
     time_range: DashboardTimeRange = "1h"
@@ -650,6 +688,8 @@ class DashboardItem(BaseModel):
     name: str
     description: str = ""
     template_key: str | None = None
+    template_version: str | None = None
+    znv_id: str | None = None
     visibility: DashboardVisibility = "workspace"
     team_id: str | None = None
     owner_id: str | None = None
@@ -658,8 +698,38 @@ class DashboardItem(BaseModel):
     variables: dict[str, str] = Field(default_factory=lambda: {"host": "", "group": ""})
     widgets: list[dict[str, Any]] = Field(default_factory=list)
     current_version: int = 1
+    schema_version: int = 1
     created_at: str | None = None
     updated_at: str | None = None
+
+
+def upgrade_widget_v1_to_v2(widget: dict[str, Any]) -> dict[str, Any]:
+    """Pure, non-mutating v1 -> v2 widget upgrader (maps legacy type aliases)."""
+    upgraded = dict(widget)
+    raw_type = upgraded.get("type")
+    if isinstance(raw_type, str) and raw_type in _LEGACY_WIDGET_TYPE_ALIASES:
+        upgraded["type"] = _LEGACY_WIDGET_TYPE_ALIASES[raw_type]
+    if isinstance(upgraded.get("config"), dict):
+        upgraded["config"] = dict(upgraded["config"])
+    return upgraded
+
+
+def upgrade_v1_to_v2(dashboard: DashboardItem) -> DashboardItem:
+    """Pure, non-mutating v1 -> v2 read-time dashboard upgrader.
+
+    Maps legacy ``timeseries`` -> ``chart`` and ``stat`` -> ``number`` without
+    mutating the input model or writing back to PostgreSQL on read.
+    """
+    upgraded_widgets = [
+        upgrade_widget_v1_to_v2(w) if isinstance(w, dict) else w for w in dashboard.widgets
+    ]
+    return dashboard.model_copy(
+        update={
+            "schema_version": 2 if dashboard.schema_version <= 1 else dashboard.schema_version,
+            "variables": dict(dashboard.variables),
+            "widgets": upgraded_widgets,
+        }
+    )
 
 
 class DashboardVersionItem(BaseModel):
@@ -1569,12 +1639,17 @@ class DashboardsStore(Protocol):
 
 
 def _row_to_dashboard(row: tuple[Any, ...]) -> DashboardItem:
+    schema_version = int(row[15]) if len(row) > 15 and row[15] is not None else 1
+    template_version = str(row[16]) if len(row) > 16 and row[16] is not None else None
+    znv_id = str(row[17]) if len(row) > 17 and row[17] is not None else None
     return DashboardItem(
         id=str(row[0]),
         tenant_id=str(row[1]),
         name=str(row[2]),
         description=str(row[3] or ""),
         template_key=str(row[4]) if row[4] is not None else None,
+        template_version=template_version,
+        znv_id=znv_id,
         visibility=str(row[5]),  # type: ignore[arg-type]
         team_id=str(row[6]) if row[6] is not None else None,
         owner_id=str(row[7]) if row[7] is not None else None,
@@ -1583,6 +1658,7 @@ def _row_to_dashboard(row: tuple[Any, ...]) -> DashboardItem:
         variables=dict(row[10]) if isinstance(row[10], dict) else {"host": "", "group": ""},
         widgets=list(row[11]) if isinstance(row[11], list) else [],
         current_version=int(row[12] or 1),
+        schema_version=schema_version,
         created_at=_iso(row[13]),
         updated_at=_iso(row[14]),
     )
@@ -1756,7 +1832,8 @@ class PostgresDashboardsStore:
                             """
                             SELECT id, tenant_id, name, description, template_key, visibility,
                                    team_id, owner_id, owner_label, time_range, variables, widgets,
-                                   current_version, created_at, updated_at
+                                   current_version, created_at, updated_at,
+                                   schema_version, template_version, znv_id
                             FROM dashboards
                             ORDER BY updated_at DESC
                             LIMIT 200
@@ -1781,7 +1858,8 @@ class PostgresDashboardsStore:
                             """
                             SELECT id, tenant_id, name, description, template_key, visibility,
                                    team_id, owner_id, owner_label, time_range, variables, widgets,
-                                   current_version, created_at, updated_at
+                                   current_version, created_at, updated_at,
+                                   schema_version, template_version, znv_id
                             FROM dashboards
                             WHERE id = %s
                             """,
@@ -1791,6 +1869,40 @@ class PostgresDashboardsStore:
                         return _row_to_dashboard(row) if row else None
 
         return await self._run_sync(_op)
+
+    async def list_dashboards_by_znv_id(
+        self, tenant_id: UUID, znv_id: str, limit: int = 50
+    ) -> list[DashboardItem]:
+        def _op() -> list[DashboardItem]:
+            with psycopg.connect(self._dsn) as conn:
+                with conn.transaction():
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT set_config('app.tenant_id', %s, true)",
+                            (str(tenant_id),),
+                        )
+                        cur.execute(
+                            """
+                            SELECT id, tenant_id, name, description, template_key, visibility,
+                                   team_id, owner_id, owner_label, time_range, variables, widgets,
+                                   current_version, created_at, updated_at,
+                                   schema_version, template_version, znv_id
+                            FROM dashboards
+                            WHERE znv_id = %s
+                            ORDER BY updated_at DESC
+                            LIMIT %s
+                            """,
+                            (znv_id, max(1, min(200, int(limit)))),
+                        )
+                        return [_row_to_dashboard(row) for row in cur.fetchall()]
+
+        return await self._run_sync(_op)
+
+    async def get_dashboard_by_znv_id(
+        self, tenant_id: UUID, znv_id: str
+    ) -> DashboardItem | None:
+        items = await self.list_dashboards_by_znv_id(tenant_id, znv_id, limit=1)
+        return items[0] if items else None
 
     async def create_dashboard(
         self,
@@ -1815,16 +1927,17 @@ class PostgresDashboardsStore:
                             INSERT INTO dashboards (
                                 tenant_id, name, description, template_key, visibility, team_id,
                                 owner_id, owner_label, time_range, variables, widgets,
-                                current_version
+                                current_version, schema_version, template_version, znv_id
                             )
                             VALUES (
                                 %s, %s, %s, %s, %s, %s,
                                 %s, %s, %s, %s::jsonb, %s::jsonb,
-                                1
+                                1, 2, %s, %s
                             )
                             RETURNING id, tenant_id, name, description, template_key, visibility,
                                       team_id, owner_id, owner_label, time_range, variables,
-                                      widgets, current_version, created_at, updated_at
+                                      widgets, current_version, created_at, updated_at,
+                                      schema_version, template_version, znv_id
                             """,
                             (
                                 str(tenant_id),
@@ -1838,6 +1951,8 @@ class PostgresDashboardsStore:
                                 resolved_time_range,
                                 json.dumps(resolved_variables),
                                 json.dumps(resolved_widgets),
+                                payload.template_version,
+                                payload.znv_id,
                             ),
                         )
                         row = cur.fetchone()
@@ -1848,12 +1963,12 @@ class PostgresDashboardsStore:
                             INSERT INTO dashboard_versions (
                                 tenant_id, dashboard_id, version_number, name, description,
                                 time_range, variables, widgets, change_summary,
-                                created_by, created_by_label
+                                created_by, created_by_label, schema_version
                             )
                             VALUES (
                                 %s, %s, 1, %s, %s,
                                 %s, %s::jsonb, %s::jsonb, %s,
-                                %s, %s
+                                %s, %s, 2
                             )
                             """,
                             (
@@ -1897,21 +2012,25 @@ class PostgresDashboardsStore:
                             UPDATE dashboards
                             SET name = %s,
                                 description = %s,
+                                template_version = COALESCE(%s, template_version),
                                 visibility = %s,
                                 team_id = %s,
                                 time_range = %s,
                                 variables = %s::jsonb,
                                 widgets = %s::jsonb,
                                 current_version = current_version + 1,
+                                schema_version = 2,
                                 updated_at = now()
                             WHERE id = %s
                             RETURNING id, tenant_id, name, description, template_key, visibility,
                                       team_id, owner_id, owner_label, time_range, variables,
-                                      widgets, current_version, created_at, updated_at
+                                      widgets, current_version, created_at, updated_at,
+                                      schema_version, template_version, znv_id
                             """,
                             (
                                 payload.name,
                                 payload.description,
+                                payload.template_version,
                                 payload.visibility,
                                 str(payload.team_id) if payload.team_id else None,
                                 payload.time_range,
@@ -1929,12 +2048,12 @@ class PostgresDashboardsStore:
                             INSERT INTO dashboard_versions (
                                 tenant_id, dashboard_id, version_number, name, description,
                                 time_range, variables, widgets, change_summary,
-                                created_by, created_by_label
+                                created_by, created_by_label, schema_version
                             )
                             VALUES (
                                 %s, %s, %s, %s, %s,
                                 %s, %s::jsonb, %s::jsonb, %s,
-                                %s, %s
+                                %s, %s, 2
                             )
                             """,
                             (
@@ -2070,11 +2189,13 @@ class PostgresDashboardsStore:
                                 variables = %s::jsonb,
                                 widgets = %s::jsonb,
                                 current_version = current_version + 1,
+                                schema_version = 2,
                                 updated_at = now()
                             WHERE id = %s
                             RETURNING id, tenant_id, name, description, template_key, visibility,
                                       team_id, owner_id, owner_label, time_range, variables,
-                                      widgets, current_version, created_at, updated_at
+                                      widgets, current_version, created_at, updated_at,
+                                      schema_version, template_version, znv_id
                             """,
                             (
                                 t_name,
@@ -2094,12 +2215,12 @@ class PostgresDashboardsStore:
                             INSERT INTO dashboard_versions (
                                 tenant_id, dashboard_id, version_number, name, description,
                                 time_range, variables, widgets, change_summary,
-                                created_by, created_by_label
+                                created_by, created_by_label, schema_version
                             )
                             VALUES (
                                 %s, %s, %s, %s, %s,
                                 %s, %s::jsonb, %s::jsonb, %s,
-                                %s, %s
+                                %s, %s, 2
                             )
                             """,
                             (
@@ -2923,9 +3044,16 @@ require_kiosk_token.__authz__ = True  # type: ignore[attr-defined]
 
 @router.get("/api/v1/dashboards/templates")
 async def list_dashboard_templates(
+    request: Request,
     _auth: AuthContext = Depends(require_permission("dashboards:read")),  # noqa: B008
 ) -> dict[str, Any]:
-    return {"templates": [tpl.model_dump() for tpl in DASHBOARD_TEMPLATES]}
+    from app.services.template_source import get_default_template_source
+
+    templates: list[dict[str, Any]] = [tpl.model_dump() for tpl in DASHBOARD_TEMPLATES]
+    source = getattr(request.app.state, "znv_template_source", None) or get_default_template_source()
+    for entry in source.list_templates(include_hidden=False):
+        templates.append(entry.to_template_dict())
+    return {"templates": templates}
 
 
 @router.get("/api/v1/dashboards/teams")
@@ -3003,7 +3131,9 @@ async def list_dashboards(
 ) -> dict[str, Any]:
     rows = await store.list_dashboards(auth.tenant_id)
     user_teams = await store.get_user_teams(auth.tenant_id, auth.actor_id)
-    visible = [d.model_dump() for d in rows if _can_view_dashboard(auth, d, user_teams)]
+    visible = [
+        upgrade_v1_to_v2(d).model_dump() for d in rows if _can_view_dashboard(auth, d, user_teams)
+    ]
     return {"dashboards": visible}
 
 
@@ -3059,6 +3189,11 @@ async def create_dashboard(
     return {"dashboard": created.model_dump()}
 
 
+from app.routers import dashboards_znv as _dashboards_znv  # noqa: E402
+
+router.include_router(_dashboards_znv.router)
+
+
 @router.get("/api/v1/dashboards/{dashboard_id}")
 async def get_dashboard(
     dashboard_id: UUID,
@@ -3074,7 +3209,7 @@ async def get_dashboard(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to view this dashboard",
         )
-    return {"dashboard": dashboard.model_dump()}
+    return {"dashboard": upgrade_v1_to_v2(dashboard).model_dump()}
 
 
 @router.put("/api/v1/dashboards/{dashboard_id}")
@@ -3384,9 +3519,16 @@ async def get_kiosk_dashboard_snapshot(
     dashboard = await store.get_dashboard(kiosk.tenant_id, dashboard_id)
     if dashboard is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dashboard not found")
+    upgraded = upgrade_v1_to_v2(dashboard)
+    kiosk_widgets = [
+        w
+        for w in upgraded.widgets
+        if not (isinstance(w, dict) and str(w.get("type", "")) in KIOSK_EXCLUDED_WIDGET_TYPES)
+    ]
+    kiosk_dashboard = upgraded.model_copy(update={"widgets": kiosk_widgets})
     snapshot = await store.gather_telemetry_snapshot(kiosk.tenant_id)
     return {
-        "dashboard": dashboard.model_dump(),
+        "dashboard": kiosk_dashboard.model_dump(),
         "snapshot": {
             "workspace_name": snapshot.workspace_name,
             "hosts": snapshot.hosts[:50],

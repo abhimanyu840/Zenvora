@@ -757,7 +757,8 @@ def harness() -> _Harness:
 
 
 def test_templates_and_dashboard_crud(harness: _Harness) -> None:
-    # Phase 60-05: 3 canonical Phase A built-in templates
+    # Phase 60-05 + Phase 61-05: 3 Phase A + 4 visible Phase B built-in templates
+    # (telegraf-host-overview is hidden via requires.sources: ["influx-telegraf"])
     r = harness.client.get("/api/v1/dashboards/templates", headers=harness.auth("viewer_a"))
     assert r.status_code == 200
     tpl_names = [t["name"] for t in r.json()["templates"]]
@@ -765,7 +766,12 @@ def test_templates_and_dashboard_crud(harness: _Harness) -> None:
         "Fleet Overview",
         "Server Detail",
         "Problems & Alerts",
+        "Network Devices",
+        "Platform Health",
+        "Storage Capacity",
+        "Windows Server",
     ]
+    assert "Telegraf Host Overview" not in tpl_names
 
     # Create from template
     r = harness.client.post(

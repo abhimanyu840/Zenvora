@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""CLI for validating, formatting, and signing Zenvora .znv v1 dashboard files."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_API_ROOT = _REPO_ROOT / "api"
+if str(_API_ROOT) not in sys.path:
+    sys.path.insert(0, str(_API_ROOT))
+
+from app.services.znv_format import (  # noqa: E402
+    ZnvValidationError,
+    format_znv_json,
+    sign_znv_document,
+    validate_znv_document,
+)
+
+
+def _write_atomic(path: Path, content: str) -> None:
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    exit_code = 0
+    for file_str in args.files:
+        path = Path(file_str)
+        try:
+            raw = path.read_bytes()
+            result = validate_znv_document(
+                raw,
+                allow_builtin_id=args.allow_builtin_id,
+                verify_hash=not args.skip_hash,
+            )
+            print(
+                f"OK {path} (id={result.dashboard.id}, widgets={len(result.dashboard.widgets)}, "
+                f"signature={result.signature_status})"
+            )
+        except (OSError, ZnvValidationError) as exc:
+            code = getattr(exc, "code", "io_error")
+            print(f"FAIL {path} [{code}]: {exc}", file=sys.stderr)
+            exit_code = 1
+    return exit_code
+
+
+def _cmd_fmt(args: argparse.Namespace) -> int:
+    exit_code = 0
+    for file_str in args.files:
+        path = Path(file_str)
+        try:
+            result = validate_znv_document(
+                path.read_bytes(),
+                allow_builtin_id=args.allow_builtin_id,
+                verify_hash=False,
+            )
+            formatted = format_znv_json(result.raw_doc, update_hash=args.update_hash)
+            _write_atomic(path, formatted)
+            print(f"FORMATTED {path}" + (" (sha256 updated)" if args.update_hash else ""))
+        except (OSError, ZnvValidationError) as exc:
+            code = getattr(exc, "code", "io_error")
+            print(f"FAIL {path} [{code}]: {exc}", file=sys.stderr)
+            exit_code = 1
+    return exit_code
+
+
+def _cmd_sign(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    key_path = Path(args.key)
+    try:
+        result = validate_znv_document(
+            path.read_bytes(),
+            allow_builtin_id=args.allow_builtin_id,
+            verify_hash=False,
+        )
+        priv_pem = key_path.read_bytes()
+        signed = sign_znv_document(result.raw_doc, priv_pem, key_id=args.key_id)
+        _write_atomic(path, format_znv_json(signed, update_hash=False))
+        print(f"SIGNED {path} (key_id={args.key_id})")
+        return 0
+    except (OSError, ZnvValidationError) as exc:
+        code = getattr(exc, "code", "io_error")
+        print(f"FAIL {path} [{code}]: {exc}", file=sys.stderr)
+        return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="znv", description="Zenvora .znv v1 dashboard CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_val = sub.add_parser("validate", help="Validate one or more .znv dashboard files")
+    p_val.add_argument("files", nargs="+")
+    p_val.add_argument("--allow-builtin-id", action="store_true", help="Permit zenvora.builtin.* IDs")
+    p_val.add_argument("--skip-hash", action="store_true", help="Skip integrity.sha256 verification")
+    p_val.set_defaults(func=_cmd_validate)
+
+    p_fmt = sub.add_parser("fmt", help="Canonicalize formatting and optionally update sha256")
+    p_fmt.add_argument("--allow-builtin-id", action="store_true", help="Permit zenvora.builtin.* IDs")
+    p_fmt.add_argument("--update-hash", action="store_true", help="Recompute integrity.sha256")
+    p_fmt.add_argument("files", nargs="+")
+    p_fmt.set_defaults(func=_cmd_fmt)
+
+    p_sign = sub.add_parser("sign", help="Attach an Ed25519 signature using a PEM private key")
+    p_sign.add_argument("--allow-builtin-id", action="store_true", help="Permit zenvora.builtin.* IDs")
+    p_sign.add_argument("--key", required=True, help="Path to Ed25519 private key PEM")
+    p_sign.add_argument("--key-id", required=True, help="Key identifier embedded in signature")
+    p_sign.add_argument("file")
+    p_sign.set_defaults(func=_cmd_sign)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

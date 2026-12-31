@@ -1,0 +1,175 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "zenvora.builtin.platform-health",
+  "title": "Platform Health",
+  "description": "Self-monitoring for Zenvora ingestion rate, queue and writer lag, ClickHouse and Postgres health, and collector status.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "builtin",
+    "platform",
+    "self-monitoring"
+  ],
+  "requires": {
+    "metrics": [
+      "zenvora.ingest.metrics_per_sec",
+      "zenvora.ingest.queue_lag",
+      "zenvora.writer.lag_seconds",
+      "zenvora.clickhouse.up",
+      "zenvora.postgres.up",
+      "zenvora.collector.up"
+    ],
+    "sources": []
+  },
+  "variables": [
+    {
+      "name": "component",
+      "label": "Component",
+      "type": "custom",
+      "include_all": true,
+      "default": "all",
+      "values": [
+        "gateway",
+        "writer",
+        "clickhouse",
+        "postgres",
+        "collectors"
+      ]
+    }
+  ],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "platform-ingest-rate",
+      "type": "chart",
+      "title": "Ingestion Rate (metrics/sec)",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "zenvora.ingest.metrics_per_sec",
+          "agg": "sum"
+        }
+      ],
+      "display": {
+        "unit": "m/s",
+        "include_band": true
+      }
+    },
+    {
+      "id": "platform-queue-writer-lag",
+      "type": "chart",
+      "title": "Queue & Writer Lag",
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "zenvora.ingest.queue_lag",
+          "agg": "max",
+          "legend": "Queue lag"
+        },
+        {
+          "id": "B",
+          "metric": "zenvora.writer.lag_seconds",
+          "agg": "max",
+          "legend": "Writer lag (s)"
+        }
+      ],
+      "series_overrides": [
+        {
+          "query_id": "B",
+          "axis": "right",
+          "unit": "s",
+          "style": "line"
+        }
+      ],
+      "display": {
+        "unit": "msgs"
+      }
+    },
+    {
+      "id": "platform-clickhouse-health",
+      "type": "number",
+      "title": "ClickHouse Health",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 3,
+        "h": 2
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "zenvora.clickhouse.up",
+          "agg": "min"
+        }
+      ]
+    },
+    {
+      "id": "platform-postgres-health",
+      "type": "number",
+      "title": "PostgreSQL Health",
+      "layout": {
+        "x": 3,
+        "y": 3,
+        "w": 3,
+        "h": 2
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "zenvora.postgres.up",
+          "agg": "min"
+        }
+      ]
+    },
+    {
+      "id": "platform-collector-status",
+      "type": "health_list",
+      "title": "Collector Status",
+      "layout": {
+        "x": 6,
+        "y": 3,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "zenvora.collector.up",
+          "agg": "min",
+          "group_by": [
+            "collector"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platform-alerts-list",
+      "type": "alerts_list",
+      "title": "Active Platform Alerts",
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 3
+      }
+    }
+  ],
+  "integrity": {
+    "sha256": "59354fc50c6da26b2af067b89911d93970f885ad7376d09d250f2b4a0ca06037"
+  }
+}

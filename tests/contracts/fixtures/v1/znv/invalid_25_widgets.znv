@@ -1,0 +1,153 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "minimal-host-overview",
+  "title": "Minimal Host Overview",
+  "description": "Minimal valid .znv v1 dashboard fixture.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "fixture",
+    "host"
+  ],
+  "requires": {
+    "metrics": [
+      "cpu_utilization_ratio"
+    ],
+    "sources": []
+  },
+  "variables": [],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "w-0",
+      "type": "number",
+      "title": "Widget 0"
+    },
+    {
+      "id": "w-1",
+      "type": "number",
+      "title": "Widget 1"
+    },
+    {
+      "id": "w-2",
+      "type": "number",
+      "title": "Widget 2"
+    },
+    {
+      "id": "w-3",
+      "type": "number",
+      "title": "Widget 3"
+    },
+    {
+      "id": "w-4",
+      "type": "number",
+      "title": "Widget 4"
+    },
+    {
+      "id": "w-5",
+      "type": "number",
+      "title": "Widget 5"
+    },
+    {
+      "id": "w-6",
+      "type": "number",
+      "title": "Widget 6"
+    },
+    {
+      "id": "w-7",
+      "type": "number",
+      "title": "Widget 7"
+    },
+    {
+      "id": "w-8",
+      "type": "number",
+      "title": "Widget 8"
+    },
+    {
+      "id": "w-9",
+      "type": "number",
+      "title": "Widget 9"
+    },
+    {
+      "id": "w-10",
+      "type": "number",
+      "title": "Widget 10"
+    },
+    {
+      "id": "w-11",
+      "type": "number",
+      "title": "Widget 11"
+    },
+    {
+      "id": "w-12",
+      "type": "number",
+      "title": "Widget 12"
+    },
+    {
+      "id": "w-13",
+      "type": "number",
+      "title": "Widget 13"
+    },
+    {
+      "id": "w-14",
+      "type": "number",
+      "title": "Widget 14"
+    },
+    {
+      "id": "w-15",
+      "type": "number",
+      "title": "Widget 15"
+    },
+    {
+      "id": "w-16",
+      "type": "number",
+      "title": "Widget 16"
+    },
+    {
+      "id": "w-17",
+      "type": "number",
+      "title": "Widget 17"
+    },
+    {
+      "id": "w-18",
+      "type": "number",
+      "title": "Widget 18"
+    },
+    {
+      "id": "w-19",
+      "type": "number",
+      "title": "Widget 19"
+    },
+    {
+      "id": "w-20",
+      "type": "number",
+      "title": "Widget 20"
+    },
+    {
+      "id": "w-21",
+      "type": "number",
+      "title": "Widget 21"
+    },
+    {
+      "id": "w-22",
+      "type": "number",
+      "title": "Widget 22"
+    },
+    {
+      "id": "w-23",
+      "type": "number",
+      "title": "Widget 23"
+    },
+    {
+      "id": "w-24",
+      "type": "number",
+      "title": "Widget 24"
+    }
+  ],
+  "integrity": {
+    "sha256": "b9830d61555ee16162ad810c9a3739f7db00e0ba0a616a92216d692c204428ed"
+  }
+}

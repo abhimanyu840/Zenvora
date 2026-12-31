@@ -1,0 +1,196 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "zenvora.builtin.windows-server",
+  "title": "Windows Server",
+  "description": "CPU, memory, disk, network throughput, and Windows service status filtered by $host_id.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "builtin",
+    "windows",
+    "server"
+  ],
+  "requires": {
+    "metrics": [
+      "system.cpu.utilization",
+      "system.memory.utilization",
+      "system.disk.utilization",
+      "system.network.io",
+      "windows.service.state"
+    ],
+    "sources": []
+  },
+  "variables": [
+    {
+      "name": "host_id",
+      "label": "Windows Host",
+      "type": "host",
+      "include_all": true,
+      "default": "all"
+    }
+  ],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "win-cpu-chart",
+      "type": "chart",
+      "title": "CPU Utilization (%)",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "system.cpu.utilization",
+          "agg": "avg",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "%",
+        "compare": "1d"
+      }
+    },
+    {
+      "id": "win-memory-chart",
+      "type": "chart",
+      "title": "Memory Utilization (%)",
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "system.memory.utilization",
+          "agg": "avg",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "%"
+      }
+    },
+    {
+      "id": "win-disk-gauge",
+      "type": "bar_gauge",
+      "title": "Disk Utilization (%)",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "system.disk.utilization",
+          "agg": "max",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "thresholds": [
+          {
+            "value": 80,
+            "color": "warn",
+            "label": "High"
+          },
+          {
+            "value": 92,
+            "color": "crit",
+            "label": "Critical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "win-network-chart",
+      "type": "chart",
+      "title": "Network I/O",
+      "layout": {
+        "x": 4,
+        "y": 3,
+        "w": 8,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "system.network.io",
+          "agg": "rate",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "B/s"
+      }
+    },
+    {
+      "id": "win-services-table",
+      "type": "table",
+      "title": "Windows Services Status",
+      "layout": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "windows.service.state",
+          "agg": "min",
+          "group_by": [
+            "service_name"
+          ],
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "integrity": {
+    "sha256": "75b8381816cbb741ba07e8da6e9596d23bbebb3e6533933bf09c4113a653e485"
+  }
+}

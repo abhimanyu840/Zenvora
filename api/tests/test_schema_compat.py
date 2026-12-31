@@ -22,7 +22,7 @@ from app.schema_compat import (
 
 def test_baseline_constants_match_repo_migrations() -> None:
     assert MIN_PG_SCHEMA_VERSION == 25
-    assert CURRENT_PG_SCHEMA_HEAD == 27
+    assert CURRENT_PG_SCHEMA_HEAD == 29
     assert MAX_PG_SCHEMA_VERSION == 35
     assert MIN_CH_SCHEMA_VERSION == 3
     assert CURRENT_CH_SCHEMA_HEAD == 4

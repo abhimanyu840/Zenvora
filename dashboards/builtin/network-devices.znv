@@ -1,0 +1,199 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "zenvora.builtin.network-devices",
+  "title": "Network Devices",
+  "description": "Interface traffic dual series, errors and discards, CPU/memory utilization, and fleet status grid filtered by $device.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "builtin",
+    "network",
+    "snmp"
+  ],
+  "requires": {
+    "metrics": [
+      "net.if.in_bytes",
+      "net.if.out_bytes",
+      "net.if.errors",
+      "net.if.discards",
+      "device.cpu.utilization",
+      "device.memory.utilization"
+    ],
+    "sources": [
+      "snmp"
+    ]
+  },
+  "variables": [
+    {
+      "name": "device",
+      "label": "Network Device",
+      "type": "device",
+      "include_all": true,
+      "default": "all"
+    }
+  ],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "net-if-traffic",
+      "type": "chart",
+      "title": "Interface Traffic (In / Out)",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "net.if.in_bytes",
+          "agg": "rate",
+          "legend": "Inbound",
+          "matchers": [
+            {
+              "label": "device",
+              "op": "=",
+              "value": "$device"
+            }
+          ]
+        },
+        {
+          "id": "B",
+          "metric": "net.if.out_bytes",
+          "agg": "rate",
+          "legend": "Outbound",
+          "matchers": [
+            {
+              "label": "device",
+              "op": "=",
+              "value": "$device"
+            }
+          ]
+        }
+      ],
+      "series_overrides": [
+        {
+          "query_id": "B",
+          "axis": "right",
+          "unit": "B/s",
+          "style": "line"
+        }
+      ],
+      "display": {
+        "unit": "B/s"
+      }
+    },
+    {
+      "id": "net-device-status-grid",
+      "type": "status_grid",
+      "title": "Network Device Status Grid",
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "device.cpu.utilization",
+          "agg": "avg",
+          "group_by": [
+            "device"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "net-if-errors-discards",
+      "type": "chart",
+      "title": "Interface Errors & Discards",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "net.if.errors",
+          "agg": "rate",
+          "legend": "Errors",
+          "matchers": [
+            {
+              "label": "device",
+              "op": "=",
+              "value": "$device"
+            }
+          ]
+        },
+        {
+          "id": "B",
+          "metric": "net.if.discards",
+          "agg": "rate",
+          "legend": "Discards",
+          "matchers": [
+            {
+              "label": "device",
+              "op": "=",
+              "value": "$device"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "pkts/s"
+      }
+    },
+    {
+      "id": "net-cpu-mem",
+      "type": "chart",
+      "title": "Device CPU & Memory (%)",
+      "layout": {
+        "x": 6,
+        "y": 3,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "device.cpu.utilization",
+          "agg": "avg",
+          "legend": "CPU %",
+          "matchers": [
+            {
+              "label": "device",
+              "op": "=",
+              "value": "$device"
+            }
+          ]
+        },
+        {
+          "id": "B",
+          "metric": "device.memory.utilization",
+          "agg": "avg",
+          "legend": "Memory %",
+          "matchers": [
+            {
+              "label": "device",
+              "op": "=",
+              "value": "$device"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "%"
+      }
+    }
+  ],
+  "integrity": {
+    "sha256": "d174ee236abc889d3fad20eff7a4e793a08677155025368ad7539d7c0449994d"
+  }
+}

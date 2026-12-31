@@ -1,0 +1,132 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "zenvora.builtin.telegraf-host-overview",
+  "title": "Telegraf Host Overview",
+  "description": "Hidden template for hosts ingesting Influx/Telegraf metrics. Computes CPU usage via formula 100 - A from cpu_usage_idle.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "builtin",
+    "telegraf",
+    "influx"
+  ],
+  "requires": {
+    "metrics": [
+      "cpu_usage_idle",
+      "mem_used_percent",
+      "disk_used_percent"
+    ],
+    "sources": [
+      "influx-telegraf"
+    ]
+  },
+  "variables": [
+    {
+      "name": "host_id",
+      "label": "Host",
+      "type": "host",
+      "include_all": true,
+      "default": "all"
+    }
+  ],
+  "time": {
+    "range": "1h"
+  },
+  "widgets": [
+    {
+      "id": "telegraf-cpu-used",
+      "type": "chart",
+      "title": "CPU Used (%) [100 - idle]",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "cpu_usage_idle",
+          "agg": "avg",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "formula": "100 - A",
+      "display": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      }
+    },
+    {
+      "id": "telegraf-mem-used",
+      "type": "chart",
+      "title": "Memory Used (%)",
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "mem_used_percent",
+          "agg": "avg",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      }
+    },
+    {
+      "id": "telegraf-disk-used",
+      "type": "bar_gauge",
+      "title": "Disk Used (%)",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "disk_used_percent",
+          "agg": "max",
+          "matchers": [
+            {
+              "label": "host_id",
+              "op": "=",
+              "value": "$host_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      }
+    }
+  ],
+  "integrity": {
+    "sha256": "cb110e2f61a0fa8dc8a0acafd6a45995c230acb01a3b83b2e4635e66c80d8c03"
+  }
+}

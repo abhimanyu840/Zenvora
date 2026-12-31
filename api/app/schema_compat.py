@@ -4,7 +4,7 @@ Prevents silent runtime corruption when binaries are deployed against an
 incompatible PostgreSQL or ClickHouse Goose migration version.
 
 Repo baseline at HEAD (576ba11):
-- PostgreSQL migrations: 00001..00027 (CURRENT_PG_SCHEMA_HEAD = 27); N-2
+- PostgreSQL migrations: 00001..00029 (CURRENT_PG_SCHEMA_HEAD = 29); N-2
   backwards-compatible floor is MIN_PG_SCHEMA_VERSION = 25, ceiling
   MAX_PG_SCHEMA_VERSION = 35.
 - ClickHouse migrations: 00001..00004 (CURRENT_CH_SCHEMA_HEAD = 4); N-1
@@ -24,7 +24,7 @@ import psycopg
 
 logger = logging.getLogger("zenvora.schema_compat")
 
-CURRENT_PG_SCHEMA_HEAD = 27
+CURRENT_PG_SCHEMA_HEAD = 29
 MIN_PG_SCHEMA_VERSION = 25
 MAX_PG_SCHEMA_VERSION = 35
 

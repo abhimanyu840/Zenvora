@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zenvora.io/contracts/v1/znv-dashboard.v1.schema.json",
+  "title": "Zenvora Portable Dashboard Format (.znv) v1",
+  "description": "Portable, tenant-free UTF-8 JSON envelope for Zenvora v2 dashboards. Runtime validation uses Pydantic v2 plus duplicate-key rejection; this Draft 2020-12 schema is enforced in CI conformance tests. [HUMAN REVIEW: HR-D2, HR-D3]",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "znv",
+    "kind",
+    "id",
+    "title",
+    "description",
+    "version",
+    "min_app_version",
+    "tags",
+    "requires",
+    "variables",
+    "time",
+    "widgets",
+    "integrity"
+  ],
+  "patternProperties": {
+    "^x-": {
+      "description": "Vendor or user extension field (bounded by 1 MiB file size, depth 12, and secret scanning; ignored by runtime)."
+    }
+  },
+  "properties": {
+    "znv": {
+      "type": "string",
+      "const": "1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "dashboard"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "min_app_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metrics", "sources"],
+      "properties": {
+        "metrics": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "variables": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/variable"
+      }
+    },
+    "time": {
+      "$ref": "#/$defs/timeConfig"
+    },
+    "widgets": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "$ref": "#/$defs/widget"
+      }
+    },
+    "integrity": {
+      "$ref": "#/$defs/integrity"
+    }
+  },
+  "$defs": {
+    "variable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["query", "custom", "host", "group", "device", "text", "interval"]
+        },
+        "default": {
+          "type": ["string", "null"],
+          "maxLength": 256
+        },
+        "multi": {
+          "type": "boolean"
+        },
+        "include_all": {
+          "type": "boolean"
+        },
+        "values": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "regex": {
+          "type": ["string", "null"],
+          "maxLength": 256
+        }
+      }
+    },
+    "timeConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["range"],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "range": {
+          "type": "string",
+          "enum": ["15m", "1h", "6h", "24h", "7d"]
+        },
+        "refresh_seconds": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "compare": {
+          "type": ["string", "null"],
+          "enum": ["none", "1h", "1d", "7d", null]
+        }
+      }
+    },
+    "matcher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "op", "value"],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "op": {
+          "type": "string",
+          "enum": ["=", "!=", "=~", "!~"]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "metric": {
+          "type": ["string", "null"],
+          "maxLength": 256
+        },
+        "promql": {
+          "type": ["string", "null"],
+          "maxLength": 2048
+        },
+        "agg": {
+          "type": ["string", "null"],
+          "enum": ["avg", "sum", "min", "max", "p50", "p90", "p95", "p99", "rate", "count", null]
+        },
+        "group_by": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "matchers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/matcher"
+          }
+        },
+        "regex": {
+          "type": ["string", "null"],
+          "maxLength": 256
+        },
+        "legend": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "unit": {
+          "type": ["string", "null"],
+          "maxLength": 32
+        },
+        "disabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "seriesOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "query_id": {
+          "type": ["string", "null"],
+          "maxLength": 32
+        },
+        "label": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "axis": {
+          "type": "string",
+          "enum": ["left", "right"]
+        },
+        "unit": {
+          "type": ["string", "null"],
+          "maxLength": 32
+        },
+        "color": {
+          "type": ["string", "null"],
+          "maxLength": 32
+        },
+        "style": {
+          "type": ["string", "null"],
+          "enum": ["line", "area", "bar", "dashed", null]
+        },
+        "scale": {
+          "type": ["string", "null"],
+          "enum": ["linear", "log", null]
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0, "maximum": 12 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "w": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "h": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "unit": { "type": ["string", "null"], "maxLength": 32 },
+        "decimals": { "type": ["integer", "null"], "minimum": 0, "maximum": 6 },
+        "min": { "type": ["number", "null"] },
+        "max": { "type": ["number", "null"] },
+        "max_series": { "type": ["integer", "null"], "minimum": 1, "maximum": 20 },
+        "include_band": { "type": "boolean" },
+        "compare": { "type": ["string", "null"], "enum": ["none", "1h", "1d", "7d", null] },
+        "legend_position": { "type": ["string", "null"], "enum": ["bottom", "right", "none", null] },
+        "orientation": { "type": ["string", "null"], "enum": ["horizontal", "vertical", null] },
+        "thresholds": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value", "color"],
+            "properties": {
+              "value": { "type": "number" },
+              "color": { "type": "string", "maxLength": 32 },
+              "label": { "type": ["string", "null"], "maxLength": 64 }
+            }
+          }
+        }
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "problems": { "type": "boolean" },
+        "alerts": { "type": "boolean" },
+        "changes": { "type": "boolean" }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "title"],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "chart",
+            "table",
+            "number",
+            "health_list",
+            "problem_list",
+            "text",
+            "gauge",
+            "bar_gauge",
+            "alerts_list",
+            "logs_panel",
+            "slo_panel",
+            "heatmap",
+            "status_grid"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": ["string", "null"],
+          "maxLength": 1000
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "queries": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/query"
+          }
+        },
+        "formula": {
+          "type": ["string", "null"],
+          "maxLength": 256
+        },
+        "series_overrides": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/seriesOverride"
+          }
+        },
+        "display": {
+          "$ref": "#/$defs/display"
+        },
+        "annotations": {
+          "$ref": "#/$defs/annotations"
+        },
+        "text": {
+          "type": ["string", "null"],
+          "maxLength": 10000
+        },
+        "options": {
+          "type": "object"
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "key_id", "value"],
+      "properties": {
+        "alg": {
+          "type": "string",
+          "const": "ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256"],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
+        }
+      }
+    }
+  }
+}

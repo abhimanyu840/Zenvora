@@ -1,0 +1,195 @@
+{
+  "znv": "1",
+  "kind": "dashboard",
+  "id": "zenvora.builtin.storage-capacity",
+  "title": "Storage Capacity",
+  "description": "Pool utilization, subscription ratios, growth trends, days-to-full forecast table, and storage path health.",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tags": [
+    "builtin",
+    "storage",
+    "capacity"
+  ],
+  "requires": {
+    "metrics": [
+      "storage.pool.used_ratio",
+      "storage.pool.subscribed_ratio",
+      "storage.pool.growth_bytes_per_day",
+      "storage.pool.days_to_full",
+      "storage.path.health"
+    ],
+    "sources": []
+  },
+  "variables": [
+    {
+      "name": "array_id",
+      "label": "Storage Array",
+      "type": "query",
+      "include_all": true,
+      "default": "all"
+    },
+    {
+      "name": "pool",
+      "label": "Pool",
+      "type": "query",
+      "include_all": true,
+      "default": "all"
+    }
+  ],
+  "time": {
+    "range": "24h"
+  },
+  "widgets": [
+    {
+      "id": "storage-pool-used-gauge",
+      "type": "gauge",
+      "title": "Pool Used %",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "storage.pool.used_ratio",
+          "agg": "avg"
+        }
+      ],
+      "display": {
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "thresholds": [
+          {
+            "value": 75,
+            "color": "warn",
+            "label": "Warning"
+          },
+          {
+            "value": 90,
+            "color": "crit",
+            "label": "Critical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "storage-subscription-gauge",
+      "type": "bar_gauge",
+      "title": "Thin Provisioning Subscription %",
+      "layout": {
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "storage.pool.subscribed_ratio",
+          "agg": "max"
+        }
+      ],
+      "display": {
+        "unit": "%",
+        "min": 0,
+        "max": 200,
+        "orientation": "horizontal",
+        "thresholds": [
+          {
+            "value": 100,
+            "color": "warn",
+            "label": "Over-subscribed"
+          },
+          {
+            "value": 150,
+            "color": "crit",
+            "label": "High Risk"
+          }
+        ]
+      }
+    },
+    {
+      "id": "storage-growth-chart",
+      "type": "chart",
+      "title": "Daily Capacity Growth",
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "storage.pool.growth_bytes_per_day",
+          "agg": "avg",
+          "matchers": [
+            {
+              "label": "array_id",
+              "op": "=",
+              "value": "$array_id"
+            }
+          ]
+        }
+      ],
+      "display": {
+        "unit": "B/d",
+        "compare": "7d"
+      }
+    },
+    {
+      "id": "storage-days-to-full-table",
+      "type": "table",
+      "title": "Days to Full by Pool",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 7,
+        "h": 4
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "storage.pool.days_to_full",
+          "agg": "min",
+          "group_by": [
+            "array_id",
+            "pool"
+          ]
+        }
+      ],
+      "display": {
+        "unit": "days"
+      }
+    },
+    {
+      "id": "storage-path-health",
+      "type": "status_grid",
+      "title": "Storage Path Health",
+      "layout": {
+        "x": 7,
+        "y": 3,
+        "w": 5,
+        "h": 4
+      },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "storage.path.health",
+          "agg": "min",
+          "group_by": [
+            "array_id",
+            "path_id"
+          ]
+        }
+      ]
+    }
+  ],
+  "integrity": {
+    "sha256": "c21ffdac6c34f49d90a5a76d46152a0bb60d33b608e5cc7ea1befae847c80d19"
+  }
+}
