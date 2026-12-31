@@ -21,14 +21,19 @@ import {
 import type { ResolvedTheme } from '@zenvora/shell';
 import {
   MAX_SERIES_PER_CHART,
+  type AnnotationSource,
   type ChartStyle,
+  type CompareOffset,
   type DashboardHostItem,
   type DashboardIncidentItem,
   type DashboardLiveData,
   type DashboardMetricPoint,
+  type DashboardTimeRange,
   type DashboardVariables,
   type DashboardWidget,
   type DashboardWidgetQueryResult,
+  type SeriesOverrideConfig,
+  type WidgetAnnotationEvent,
   type WidgetThresholdConfig,
   type WidgetTopNBy,
 } from './dashboardsApi';
@@ -38,7 +43,15 @@ import {
   exportRowsToJson,
   type ExportResult,
 } from './exportUtils';
-import { SafeTextRenderer } from './SafeTextRenderer';
+import { SafeTextRenderer, isAllowedLinkHref } from './SafeTextRenderer';
+import { GaugeWidget } from './widgets/GaugeWidget';
+import { HeatmapWidget } from './widgets/HeatmapWidget';
+import { StatusGridWidget } from './widgets/StatusGridWidget';
+import {
+  AlertsListWidget,
+  LogsPanelWidget,
+  SloPanelWidget,
+} from './widgets/OperationalPanels';
 import { dashboardsStyles } from './dashboards.stylex';
 
 export interface DashboardWidgetCardProps {
@@ -46,6 +59,7 @@ export interface DashboardWidgetCardProps {
   liveData: DashboardLiveData;
   variables: DashboardVariables;
   theme: ResolvedTheme;
+  timeRange?: DashboardTimeRange;
   editMode?: boolean;
   kioskMode?: boolean;
   demoData?: boolean;
@@ -171,6 +185,438 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const COMPARE_OFFSET_MS: Record<CompareOffset, number> = {
+  '1h': 3600 * 1000,
+  '1d': 86400 * 1000,
+  '7d': 7 * 86400 * 1000,
+};
+
+function annotationColor(kind: AnnotationSource, isDark: boolean): string {
+  if (kind === 'problems') {
+    return isDark ? '#F87171' : '#DC2626';
+  }
+  if (kind === 'alerts') {
+    return isDark ? '#FBBF24' : '#D97706';
+  }
+  return isDark ? '#60A5FA' : '#2563EB';
+}
+
+/**
+ * Formats an annotation tooltip with strict HTML escaping and URL allowlist validation.
+ * [HUMAN REVIEW] HR-D7 mitigation.
+ */
+export function formatAnnotationTooltipHtml(ev: WidgetAnnotationEvent): string {
+  const safeKind = escapeHtml(ev.kind.toUpperCase());
+  const safeTitle = escapeHtml(ev.title);
+  const safeDetail = ev.detail ? `<br/>${escapeHtml(ev.detail)}` : '';
+  const safeTs = escapeHtml(ev.timestamp);
+  let linkHtml = '';
+  if (ev.href && isAllowedLinkHref(ev.href)) {
+    const safeHref = escapeHtml(ev.href.trim());
+    linkHtml = `<br/><a href="${safeHref}" rel="noopener noreferrer">View details</a>`;
+  }
+  return `<strong>[${safeKind}] ${safeTitle}</strong><br/>${safeTs}${safeDetail}${linkHtml}`;
+}
+
+export function resolveAnnotationsForWidget(
+  sources: AnnotationSource[] | undefined,
+  liveData: DashboardLiveData,
+): WidgetAnnotationEvent[] {
+  if (!sources || sources.length === 0) {
+    return [];
+  }
+  const allowed = new Set(sources);
+  const out: WidgetAnnotationEvent[] = [];
+  if (liveData.annotations) {
+    for (const ev of liveData.annotations) {
+      if (allowed.has(ev.kind)) {
+        out.push(ev);
+      }
+    }
+  }
+  if (allowed.has('problems') && !out.some((e) => e.kind === 'problems')) {
+    for (const inc of liveData.incidents) {
+      if (!inc.created_at) continue;
+      out.push({
+        id: inc.id || inc.title,
+        kind: 'problems',
+        timestamp: inc.created_at,
+        title: inc.title,
+        detail: [inc.severity, inc.status, inc.host_id].filter(Boolean).join(' · '),
+        severity: inc.severity,
+        href: inc.id ? `#/problems/${encodeURIComponent(inc.id)}` : undefined,
+      });
+    }
+  }
+  return out;
+}
+
+export function findSeriesOverride(
+  overrides: SeriesOverrideConfig[] | undefined,
+  entry: ResolvedSeriesEntry,
+): SeriesOverrideConfig | undefined {
+  if (!overrides || overrides.length === 0) {
+    return undefined;
+  }
+  return overrides.find((o) => {
+    const targetQueryId = o.queryId ?? o.query_id;
+    if (targetQueryId) {
+      return Boolean(entry.queryId) && entry.queryId === targetQueryId;
+    }
+    if (o.seriesKey) {
+      return o.seriesKey === entry.key || o.seriesKey === entry.label;
+    }
+    return false;
+  });
+}
+
+export interface BuildTimeSeriesOptionInput {
+  seriesEntries: ResolvedSeriesEntry[];
+  hiddenKeys?: Set<string>;
+  metricName: string;
+  chartStyle: ChartStyle;
+  unit: string;
+  thresholds: WidgetThresholdConfig[];
+  seriesOverrides?: SeriesOverrideConfig[];
+  compareOffset?: CompareOffset;
+  includeBand?: boolean;
+  annotations?: WidgetAnnotationEvent[];
+  theme: ResolvedTheme;
+  baseTheme: ReturnType<typeof getBaseChartTheme>;
+}
+
+/**
+ * Pure ECharts option builder for time-series charts supporting dual y-axes,
+ * compare-to-previous-period dashed overlays, min/max shaded bands, and
+ * HTML-escaped vertical annotation markLines.
+ */
+export function buildTimeSeriesChartOption({
+  seriesEntries,
+  hiddenKeys = new Set<string>(),
+  metricName,
+  chartStyle,
+  unit,
+  thresholds,
+  seriesOverrides,
+  compareOffset,
+  includeBand = false,
+  annotations = [],
+  theme,
+  baseTheme,
+}: BuildTimeSeriesOptionInput): Record<string, unknown> {
+  const isDark = theme === 'dark';
+  const palette = baseTheme.color;
+  const visibleEntries = seriesEntries.filter((e) => !hiddenKeys.has(e.key));
+
+  const rightOverride = seriesOverrides?.find((o) => o.axis === 'right');
+  const hasRightAxis = Boolean(rightOverride);
+  const rightUnit = rightOverride?.unit ?? '';
+  const leftScaleLog = Boolean(
+    seriesOverrides?.some((o) => (o.axis ?? 'left') === 'left' && o.scale === 'log'),
+  );
+  const rightScaleLog = Boolean(
+    seriesOverrides?.some((o) => o.axis === 'right' && o.scale === 'log'),
+  );
+
+  const thresholdMarkLines = thresholds.map((t) => {
+    const lineColor = thresholdColor(t.severity, isDark);
+    const labelText = t.label ? `${t.label}: ${t.value}${unit}` : `${t.value}${unit}`;
+    return {
+      name: t.label ?? labelText,
+      yAxis: t.value,
+      lineStyle: { color: lineColor, width: 1.5, type: 'dashed' as const },
+      label: {
+        show: true,
+        position: 'insideEndTop' as const,
+        color: lineColor,
+        fontSize: 10,
+        formatter: () => labelText,
+      },
+    };
+  });
+
+  const annotationMarkLines = annotations.map((ev) => {
+    const color = annotationColor(ev.kind, isDark);
+    return {
+      name: ev.title,
+      xAxis: ev.timestamp,
+      lineStyle: { color, width: 1.5, type: 'dotted' as const },
+      label: {
+        show: true,
+        position: 'insideEndTop' as const,
+        color,
+        fontSize: 10,
+        formatter: () => ev.kind.toUpperCase(),
+      },
+      tooltip: {
+        trigger: 'item' as const,
+        formatter: () => formatAnnotationTooltipHtml(ev),
+      },
+    };
+  });
+
+  const markLineData = [...thresholdMarkLines, ...annotationMarkLines];
+
+  const isStacked = chartStyle === 'stacked';
+  const isArea = chartStyle === 'area' || isStacked;
+  const isBar = chartStyle === 'bar';
+
+  const hasBackendCompareSeries = visibleEntries.some((e) => e.compareOffset != null);
+  const plotEntries = visibleEntries.filter((e) => e.bandRole !== 'min' && e.bandRole !== 'max');
+  const seriesOptions: echarts.SeriesOption[] = [];
+
+  for (const entry of plotEntries) {
+    const colorIdx = seriesEntries.findIndex((x) => x.key === entry.key);
+    const override = findSeriesOverride(seriesOverrides, entry);
+    const color =
+      override?.color ?? palette[(colorIdx >= 0 ? colorIdx : 0) % palette.length];
+    const yAxisIndex = override?.axis === 'right' ? 1 : 0;
+    const effectiveStyle = override?.style ?? chartStyle;
+    const isDashed = override?.style === 'dashed' || entry.compareOffset != null;
+    const data = entry.points.map((p) => [p.timestamp, p.value] as [string, number]);
+    const baseName = override?.label ?? entry.label;
+    const displayName =
+      entry.compareOffset != null && !baseName.includes(`(-${entry.compareOffset})`)
+        ? `${baseName} (-${entry.compareOffset})`
+        : baseName;
+
+    if (effectiveStyle === 'bar' && entry.compareOffset == null) {
+      seriesOptions.push({
+        name: displayName,
+        type: 'bar',
+        yAxisIndex,
+        itemStyle: { color, borderRadius: [3, 3, 0, 0] },
+        data,
+      });
+    } else if (isBar && !override?.style && entry.compareOffset == null) {
+      seriesOptions.push({
+        name: displayName,
+        type: 'bar',
+        yAxisIndex,
+        itemStyle: { color, borderRadius: [3, 3, 0, 0] },
+        data,
+      });
+    } else {
+      seriesOptions.push({
+        name: displayName,
+        type: 'line',
+        yAxisIndex,
+        smooth: true,
+        showSymbol: false,
+        ...(isStacked && entry.compareOffset == null ? { stack: 'total' } : {}),
+        lineStyle: {
+          width: entry.compareOffset != null ? 1.5 : 2,
+          color,
+          ...(isDashed ? { type: 'dashed' as const } : {}),
+          ...(entry.compareOffset != null ? { opacity: 0.6 } : {}),
+        },
+        itemStyle: { color },
+        areaStyle:
+          entry.compareOffset == null &&
+          !isDashed &&
+          (isArea || effectiveStyle === 'area')
+            ? {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: `${color}${isDark ? '3D' : '2E'}` },
+                  { offset: 1, color: `${color}08` },
+                ]),
+              }
+            : undefined,
+        data,
+      });
+    }
+
+    // Fallback: synthesize shifted compare overlay only when no backend compare_offset series exist.
+    if (
+      !hasBackendCompareSeries &&
+      entry.compareOffset == null &&
+      compareOffset &&
+      COMPARE_OFFSET_MS[compareOffset] &&
+      entry.points.length > 0
+    ) {
+      const shiftMs = COMPARE_OFFSET_MS[compareOffset];
+      const compareData = entry.points
+        .map((p) => {
+          const tsMs = new Date(p.timestamp).getTime();
+          if (!Number.isFinite(tsMs)) {
+            return null;
+          }
+          return [new Date(tsMs + shiftMs).toISOString(), p.value] as [string, number];
+        })
+        .filter((pt): pt is [string, number] => pt !== null);
+      if (compareData.length > 0) {
+        seriesOptions.push({
+          name: `${displayName} (-${compareOffset})`,
+          type: 'line',
+          yAxisIndex,
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 1.5, type: 'dashed', color, opacity: 0.6 },
+          itemStyle: { color },
+          data: compareData,
+        });
+      }
+    }
+  }
+
+  // UI-WARN-1: Pair backend bandRole === 'min' | 'max' entries by queryId.
+  const bandGroups = new Map<string, { min?: ResolvedSeriesEntry; max?: ResolvedSeriesEntry }>();
+  for (const entry of visibleEntries) {
+    if (entry.bandRole === 'min' || entry.bandRole === 'max') {
+      const groupKey = entry.queryId ?? '__default__';
+      const pair = bandGroups.get(groupKey) ?? {};
+      pair[entry.bandRole] = entry;
+      bandGroups.set(groupKey, pair);
+    }
+  }
+  const hasExplicitBand = Array.from(bandGroups.values()).some((p) => p.min && p.max);
+  if (hasExplicitBand) {
+    const bandColor = isDark ? 'rgba(96, 165, 250, 0.16)' : 'rgba(37, 99, 235, 0.12)';
+    for (const [groupKey, pair] of bandGroups.entries()) {
+      if (!pair.min || !pair.max) continue;
+      const minByTs = new Map(pair.min.points.map((p) => [p.timestamp, p.value]));
+      const bandDiff = pair.max.points
+        .map((p) => {
+          const minVal = minByTs.get(p.timestamp);
+          if (typeof minVal !== 'number' || !Number.isFinite(minVal)) return null;
+          return [p.timestamp, Math.max(0, p.value - minVal)] as [string, number];
+        })
+        .filter((pt): pt is [string, number] => pt !== null);
+      if (bandDiff.length > 0) {
+        const stackId = `minmax-band-${groupKey}`;
+        seriesOptions.push({
+          name: 'Min/Max band base',
+          type: 'line',
+          stack: stackId,
+          showSymbol: false,
+          silent: true,
+          lineStyle: { opacity: 0 },
+          areaStyle: { opacity: 0 },
+          tooltip: { show: false },
+          data: pair.min.points.map((p) => [p.timestamp, p.value] as [string, number]),
+        });
+        seriesOptions.push({
+          name: 'Min/Max band',
+          type: 'line',
+          stack: stackId,
+          showSymbol: false,
+          silent: true,
+          lineStyle: { opacity: 0 },
+          areaStyle: { color: bandColor },
+          tooltip: { show: false },
+          data: bandDiff,
+        });
+      }
+    }
+  } else if (includeBand && plotEntries.length > 0 && plotEntries[0].points.length > 0) {
+    const primaryPts = plotEntries[0].points;
+    const minVal = plotEntries[0].min;
+    const maxVal = plotEntries[0].max;
+    if (minVal !== null && maxVal !== null && maxVal > minVal) {
+      const bandColor = isDark ? 'rgba(20, 184, 166, 0.12)' : 'rgba(11, 94, 87, 0.10)';
+      seriesOptions.push({
+        name: 'Min/Max band base',
+        type: 'line',
+        stack: 'minmax-band',
+        showSymbol: false,
+        silent: true,
+        lineStyle: { opacity: 0 },
+        areaStyle: { opacity: 0 },
+        tooltip: { show: false },
+        data: primaryPts.map((p) => [p.timestamp, minVal] as [string, number]),
+      });
+      seriesOptions.push({
+        name: 'Min/Max band',
+        type: 'line',
+        stack: 'minmax-band',
+        showSymbol: false,
+        silent: true,
+        lineStyle: { opacity: 0 },
+        areaStyle: { color: bandColor },
+        tooltip: { show: false },
+        data: primaryPts.map((p) => [p.timestamp, maxVal - minVal] as [string, number]),
+      });
+    }
+  }
+
+  if (seriesOptions.length > 0 && markLineData.length > 0) {
+    const primary = seriesOptions[0] as echarts.LineSeriesOption;
+    primary.markLine = {
+      silent: false,
+      symbol: ['none', 'none'],
+      data: markLineData,
+    };
+  }
+
+  const leftAxis: Record<string, unknown> = {
+    ...baseTheme.yAxis,
+    type: leftScaleLog ? 'log' : 'value',
+    name: unit || undefined,
+    min: leftScaleLog ? undefined : unit === '%' ? 0 : undefined,
+    max: leftScaleLog ? undefined : unit === '%' ? 100 : undefined,
+  };
+  const yAxis: unknown = hasRightAxis
+    ? [
+        leftAxis,
+        {
+          ...baseTheme.yAxis,
+          type: rightScaleLog ? 'log' : 'value',
+          name: rightUnit || undefined,
+          position: 'right',
+          min: rightScaleLog ? undefined : rightUnit === '%' ? 0 : undefined,
+          max: rightScaleLog ? undefined : rightUnit === '%' ? 100 : undefined,
+          splitLine: { show: false },
+        },
+      ]
+    : leftAxis;
+
+  return {
+    ...baseTheme,
+    backgroundColor: 'transparent',
+    legend: { show: false },
+    tooltip: {
+      ...baseTheme.tooltip,
+      trigger: 'axis',
+      confine: true,
+      formatter: (rawParams: unknown) => {
+        const list = Array.isArray(rawParams) ? rawParams : [rawParams];
+        if (list.length === 0) return '';
+        const first = list[0] as {
+          axisValue?: string | number;
+          value?: [string | number, number] | number;
+        };
+        const rawTs =
+          first.axisValue ?? (Array.isArray(first.value) ? first.value[0] : undefined);
+        const tsLabel = rawTs !== undefined ? escapeHtml(String(rawTs)) : '';
+        const rows = list.map((item) => {
+          const entry = item as {
+            seriesName?: string;
+            color?: string;
+            value?: [string | number, number] | number;
+          };
+          const rawVal = Array.isArray(entry.value) ? entry.value[1] : entry.value;
+          const numVal = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+          const safeName = escapeHtml(entry.seriesName ?? metricName);
+          const dotColor =
+            typeof entry.color === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(entry.color)
+              ? entry.color
+              : palette[0];
+          return `<div><span style="display:inline-block;margin-right:6px;border-radius:50%;width:8px;height:8px;background-color:${dotColor};"></span>${safeName}: <strong>${escapeHtml(formatShortVal(numVal, unit))}</strong></div>`;
+        });
+        return `<div style="font-weight:600;margin-bottom:4px;">${tsLabel}</div>${rows.join('')}`;
+      },
+    },
+    grid: { ...baseTheme.grid, left: 46, right: hasRightAxis ? 52 : 16, top: 14, bottom: 22 },
+    xAxis: {
+      ...baseTheme.xAxis,
+      type: 'time',
+      splitLine: { show: false },
+    },
+    yAxis,
+    series: seriesOptions,
+  };
+}
+
 function thresholdColor(severity: 'warn' | 'crit' | 'info' | undefined, isDark: boolean): string {
   if (severity === 'crit') {
     return isDark ? '#F87171' : '#DC2626';
@@ -189,9 +635,12 @@ function formatShortVal(value: number | null, unit: string): string {
   return unit ? `${formatted}${unit}` : formatted;
 }
 
-interface ResolvedSeriesEntry {
+export interface ResolvedSeriesEntry {
   key: string;
   label: string;
+  queryId?: string;
+  compareOffset?: CompareOffset;
+  bandRole?: 'min' | 'max';
   points: DashboardMetricPoint[];
   last: number | null;
   min: number | null;
@@ -203,6 +652,7 @@ function summarizeSeriesPoints(
   key: string,
   label: string,
   points: DashboardMetricPoint[],
+  meta?: { queryId?: string; compareOffset?: CompareOffset; bandRole?: 'min' | 'max' },
 ): ResolvedSeriesEntry {
   let min: number | null = null;
   let max: number | null = null;
@@ -222,6 +672,9 @@ function summarizeSeriesPoints(
   return {
     key,
     label,
+    ...(meta?.queryId ? { queryId: meta.queryId } : {}),
+    ...(meta?.compareOffset ? { compareOffset: meta.compareOffset } : {}),
+    ...(meta?.bandRole ? { bandRole: meta.bandRole } : {}),
     points,
     last,
     min,
@@ -289,7 +742,13 @@ function resolveWidgetSeries(
         fallbackMetricName,
         (widget.config.queries?.length ?? 0) > 1 ? s.query_id : undefined,
       );
-      rawList.push(summarizeSeriesPoints(`${s.query_id}:${idx}:${label}`, label, pts));
+      rawList.push(
+        summarizeSeriesPoints(`${s.query_id}:${idx}:${label}`, label, pts, {
+          queryId: s.query_id,
+          compareOffset: s.compare_offset ?? undefined,
+          bandRole: s.band_role ?? undefined,
+        }),
+      );
     });
   } else if (widget.config.queries && widget.config.queries.length > 0) {
     const activeQueries = widget.config.queries.filter((q) => !q.disabled && q.metricName.trim());
@@ -306,11 +765,11 @@ function resolveWidgetSeries(
         }
         for (const [hostId, hPts] of byHost.entries()) {
           const label = q.label || (activeQueries.length > 1 ? `${hostId} (${q.id})` : hostId);
-          rawList.push(summarizeSeriesPoints(`${q.id}:${hostId}`, label, hPts));
+          rawList.push(summarizeSeriesPoints(`${q.id}:${hostId}`, label, hPts, { queryId: q.id }));
         }
       } else {
         const label = q.label || (activeQueries.length > 1 ? `${q.id}: ${q.metricName}` : q.metricName);
-        rawList.push(summarizeSeriesPoints(`${q.id}:${q.metricName}`, label, pts));
+        rawList.push(summarizeSeriesPoints(`${q.id}:${q.metricName}`, label, pts, { queryId: q.id }));
       }
     }
   } else if (fallbackMetricName) {
@@ -361,6 +820,10 @@ interface WidgetChartBodyProps {
   chartStyle: ChartStyle;
   unit: string;
   thresholds: WidgetThresholdConfig[];
+  seriesOverrides?: SeriesOverrideConfig[];
+  compareOffset?: CompareOffset;
+  includeBand?: boolean;
+  annotations?: WidgetAnnotationEvent[];
   theme: ResolvedTheme;
   dashboardGroupId?: string;
   widgetStatus?: DashboardWidgetQueryResult['status'];
@@ -378,6 +841,10 @@ function WidgetChartBody({
   chartStyle,
   unit,
   thresholds,
+  seriesOverrides,
+  compareOffset,
+  includeBand,
+  annotations,
   theme,
   dashboardGroupId,
   widgetStatus,
@@ -527,123 +994,22 @@ function WidgetChartBody({
       return;
     }
 
-    const markLineData = thresholds.map((t) => {
-      const lineColor = thresholdColor(t.severity, isDark);
-      const labelText = t.label ? `${t.label}: ${t.value}${unit}` : `${t.value}${unit}`;
-      return {
-        name: t.label ?? labelText,
-        yAxis: t.value,
-        lineStyle: { color: lineColor, width: 1.5, type: 'dashed' as const },
-        label: {
-          show: true,
-          position: 'insideEndTop' as const,
-          color: lineColor,
-          fontSize: 10,
-          formatter: () => labelText,
-        },
-      };
+    const option = buildTimeSeriesChartOption({
+      seriesEntries,
+      hiddenKeys,
+      metricName,
+      chartStyle,
+      unit,
+      thresholds,
+      seriesOverrides,
+      compareOffset,
+      includeBand,
+      annotations,
+      theme,
+      baseTheme,
     });
-
-    const isStacked = chartStyle === 'stacked';
-    const isArea = chartStyle === 'area' || isStacked;
-    const isBar = chartStyle === 'bar';
-
-    const seriesOptions: echarts.SeriesOption[] = visibleEntries.map((entry) => {
-      const colorIdx = seriesEntries.findIndex((x) => x.key === entry.key);
-      const color = palette[(colorIdx >= 0 ? colorIdx : 0) % palette.length];
-      const data = entry.points.map((p) => [p.timestamp, p.value] as [string, number]);
-      if (isBar) {
-        return {
-          name: entry.label,
-          type: 'bar',
-          itemStyle: { color, borderRadius: [3, 3, 0, 0] },
-          data,
-        };
-      }
-      return {
-        name: entry.label,
-        type: 'line',
-        smooth: true,
-        showSymbol: false,
-        ...(isStacked ? { stack: 'total' } : {}),
-        lineStyle: { width: 2, color },
-        itemStyle: { color },
-        areaStyle: isArea
-          ? {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: `${color}${isDark ? '3D' : '2E'}` },
-                { offset: 1, color: `${color}08` },
-              ]),
-            }
-          : undefined,
-        data,
-      };
-    });
-
-    if (seriesOptions.length > 0 && markLineData.length > 0) {
-      const primary = seriesOptions[0] as echarts.LineSeriesOption;
-      primary.markLine = {
-        silent: false,
-        symbol: ['none', 'none'],
-        data: markLineData,
-      };
-    }
-
-    chart.setOption(
-      {
-        ...baseTheme,
-        backgroundColor: 'transparent',
-        legend: { show: false },
-        tooltip: {
-          ...baseTheme.tooltip,
-          trigger: 'axis',
-          confine: true,
-          formatter: (rawParams: unknown) => {
-            const list = Array.isArray(rawParams) ? rawParams : [rawParams];
-            if (list.length === 0) return '';
-            const first = list[0] as {
-              axisValue?: string | number;
-              value?: [string | number, number] | number;
-            };
-            const rawTs =
-              first.axisValue ?? (Array.isArray(first.value) ? first.value[0] : undefined);
-            const tsLabel = rawTs !== undefined ? escapeHtml(String(rawTs)) : '';
-            const rows = list.map((item) => {
-              const entry = item as {
-                seriesName?: string;
-                color?: string;
-                value?: [string | number, number] | number;
-              };
-              const rawVal = Array.isArray(entry.value) ? entry.value[1] : entry.value;
-              const numVal = typeof rawVal === 'number' ? rawVal : Number(rawVal);
-              const safeName = escapeHtml(entry.seriesName ?? metricName);
-              const dotColor =
-                typeof entry.color === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(entry.color)
-                  ? entry.color
-                  : palette[0];
-              return `<div><span style="display:inline-block;margin-right:6px;border-radius:50%;width:8px;height:8px;background-color:${dotColor};"></span>${safeName}: <strong>${escapeHtml(formatShortVal(numVal, unit))}</strong></div>`;
-            });
-            return `<div style="font-weight:600;margin-bottom:4px;">${tsLabel}</div>${rows.join('')}`;
-          },
-        },
-        grid: { ...baseTheme.grid, left: 46, right: 16, top: 14, bottom: 22 },
-        xAxis: {
-          ...baseTheme.xAxis,
-          type: 'time',
-          splitLine: { show: false },
-        },
-        yAxis: {
-          ...baseTheme.yAxis,
-          type: 'value',
-          name: unit || undefined,
-          min: unit === '%' ? 0 : undefined,
-          max: unit === '%' ? 100 : undefined,
-        },
-        series: seriesOptions,
-      },
-      true,
-    );
-  }, [seriesEntries, hiddenKeys, metricName, chartStyle, isTopN, rankBy, unit, thresholds, theme, baseTheme, palette]);
+    chart.setOption(option, true);
+  }, [seriesEntries, hiddenKeys, metricName, chartStyle, isTopN, rankBy, unit, thresholds, seriesOverrides, compareOffset, includeBand, annotations, theme, baseTheme, palette]);
 
   const toggleSeries = (key: string) => {
     setHiddenKeys((prev) => {
@@ -801,6 +1167,7 @@ export function DashboardWidgetCard({
   liveData,
   variables,
   theme,
+  timeRange,
   editMode = false,
   kioskMode = false,
   demoData = false,
@@ -880,6 +1247,40 @@ export function DashboardWidgetCard({
     () => resolveWidgetSeries(widget, liveData, variables, metricName),
     [widget, liveData, variables, metricName],
   );
+
+  const effectiveCompareOffset: CompareOffset | undefined =
+    widget.config.compare?.enabled === false
+      ? undefined
+      : widget.config.compare?.enabled && widget.config.compare.offset
+        ? widget.config.compare.offset
+        : widget.config.compareOffset;
+
+  const resolvedAnnotations = useMemo(
+    () => resolveAnnotationsForWidget(widget.config.annotations, liveData),
+    [widget.config.annotations, liveData],
+  );
+
+  const gaugeLatestValue = useMemo<number | null>(() => {
+    const firstEntry = resolvedChartData.entries[0];
+    if (firstEntry?.last !== null && firstEntry?.last !== undefined) {
+      return firstEntry.last;
+    }
+    if (seriesPoints.length > 0) {
+      return seriesPoints[seriesPoints.length - 1].value;
+    }
+    const vals = filteredHosts
+      .map((h) => h.cpu_pct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (vals.length > 0) {
+      return vals.reduce((acc, v) => acc + v, 0) / vals.length;
+    }
+    return null;
+  }, [resolvedChartData.entries, seriesPoints, filteredHosts]);
+
+  const heatmapSeries = useMemo(() => {
+    const targetMetric = widget.config.heatmapMetric?.trim() || metricName;
+    return targetMetric ? filterMetricSeries(liveData, targetMetric, variables) : seriesPoints;
+  }, [widget.config.heatmapMetric, metricName, liveData, variables, seriesPoints]);
 
   const tableRows = useMemo<TableRowItem[]>(() => {
     const source = widget.config.dataSource ?? 'hosts';
@@ -1245,6 +1646,10 @@ export function DashboardWidgetCard({
                   chartStyle={chartStyle}
                   unit={unit}
                   thresholds={thresholds}
+                  seriesOverrides={widget.config.seriesOverrides}
+                  compareOffset={effectiveCompareOffset}
+                  includeBand={widget.config.includeBand}
+                  annotations={resolvedAnnotations}
                   theme={theme}
                   dashboardGroupId={dashboardGroupId}
                   widgetStatus={resolvedChartData.widgetResult?.status}
@@ -1338,6 +1743,65 @@ export function DashboardWidgetCard({
 
             {widget.type === 'text' && (
               <SafeTextRenderer markdown={widget.config.markdown ?? ''} />
+            )}
+
+            {(widget.type === 'gauge' || widget.type === 'bar_gauge') && (
+              <GaugeWidget
+                title={widget.title}
+                mode={widget.type === 'bar_gauge' ? 'bar' : 'radial'}
+                value={gaugeLatestValue}
+                unit={unit || '%'}
+                min={widget.config.gaugeMin ?? 0}
+                max={widget.config.gaugeMax ?? 100}
+                thresholds={thresholds}
+                theme={theme}
+              />
+            )}
+
+            {widget.type === 'heatmap' && (
+              <HeatmapWidget
+                title={widget.title}
+                hosts={filteredHosts}
+                seriesPoints={heatmapSeries}
+                unit={unit || '%'}
+                theme={theme}
+                onChartReady={(instance) => {
+                  chartInstanceRef.current = instance;
+                }}
+              />
+            )}
+
+            {widget.type === 'status_grid' && (
+              <StatusGridWidget
+                title={widget.title}
+                hosts={filteredHosts}
+                metric={widget.config.statusGridMetric ?? 'status'}
+              />
+            )}
+
+            {widget.type === 'alerts_list' && (
+              <AlertsListWidget
+                limit={widget.config.limit ?? 10}
+                severityFilter={widget.config.severityFilter}
+                variables={variables}
+              />
+            )}
+
+            {widget.type === 'logs_panel' && (
+              <LogsPanelWidget
+                limit={widget.config.limit ?? 20}
+                timeRange={timeRange}
+                variables={variables}
+                search={widget.config.logSearch}
+                severity={widget.config.logSeverity ?? widget.config.severityFilter}
+              />
+            )}
+
+            {widget.type === 'slo_panel' && (
+              <SloPanelWidget
+                limit={widget.config.limit ?? 10}
+                serviceId={widget.config.serviceId}
+              />
             )}
           </>
         )}

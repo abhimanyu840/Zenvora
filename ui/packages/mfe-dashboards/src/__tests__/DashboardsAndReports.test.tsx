@@ -246,6 +246,9 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
       if (url === '/api/v1/dashboards/teams') {
         return jsonResponse({ teams: [{ id: 'team-sre', name: 'SRE On-Call' }] });
       }
+      if (url === '/api/v1/dashboards/templates/server_overview/instantiate' && method === 'POST') {
+        return jsonResponse({ dashboard: createdDashboard }, 201);
+      }
       if (url === '/api/v1/dashboards' && method === 'POST') {
         return jsonResponse(createdDashboard, 201);
       }
@@ -323,7 +326,7 @@ describe('DashboardsAndReports — U13-01..U13-03, U13-05..U13-07', () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/v1/dashboards',
+        '/api/v1/dashboards/templates/server_overview/instantiate',
         expect.objectContaining({ method: 'POST' }),
       );
     });

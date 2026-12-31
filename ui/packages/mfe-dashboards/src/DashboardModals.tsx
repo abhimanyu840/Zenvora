@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import { formatDateTime } from '@zenvora/shell';
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { formatDateTime, useI18n } from '@zenvora/shell';
 import * as stylex from '@stylexjs/stylex';
 import {
   Badge,
@@ -23,7 +23,12 @@ import {
   MAX_QUERIES_PER_WIDGET,
   MAX_SERIES_PER_CHART,
   batchQueryDashboards,
+  exportDashboardZnv,
+  importDashboardZnv,
+  previewImportZnv,
+  type AnnotationSource,
   type ChartStyle,
+  type CompareOffset,
   type CreateDashboardPayload,
   type DashboardRecord,
   type DashboardTeamOption,
@@ -35,11 +40,18 @@ import {
   type KioskTokenCreated,
   type KioskTokenSummary,
   type KpiKey,
+  type SeriesAxis,
+  type SeriesOverrideConfig,
   type WidgetQueryConfig,
   type WidgetThresholdConfig,
   type WidgetTopNBy,
   type WidgetType,
+  type ZnvConflictMode,
+  type ZnvImportPreviewResponse,
+  type ZnvOrigin,
+  type ZnvSignatureStatus,
 } from './dashboardsApi';
+import { sanitizeFilename, triggerBlobDownload } from './exportUtils';
 import { dashboardsStyles } from './dashboards.stylex';
 
 const modalStyles = stylex.create({
@@ -191,6 +203,38 @@ const modalStyles = stylex.create({
     borderColor: tokens.accentPrimary,
     backgroundColor: tokens.accentSoft,
   },
+  dropZone: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusMd,
+    borderWidth: '1px',
+    borderStyle: 'dashed',
+    borderColor: tokens.borderStrong,
+    backgroundColor: tokens.bgSurfaceElevated,
+    textAlign: 'center',
+  },
+  dropZoneActive: {
+    borderColor: tokens.accentPrimary,
+    backgroundColor: tokens.accentSoft,
+  },
+  advancedSection: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusMd,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: tokens.borderSubtle,
+    backgroundColor: tokens.bgSurfaceElevated,
+  },
+  hiddenInput: {
+    display: 'none',
+  },
 });
 
 function formatTimestamp(iso: string | null | undefined): string {
@@ -302,6 +346,12 @@ export function CreateDashboardModal({
     await onSubmit(payload);
   };
 
+  const visibleTemplates = templates.filter(
+    (tpl) =>
+      tpl.key !== 'telegraf-host-overview' &&
+      tpl.key !== 'zenvora.builtin.telegraf-host-overview' &&
+      !tpl.requires?.sources?.includes('influx-telegraf'),
+  );
   const teamOptions = teams.map((t) => ({ value: t.id, label: t.name }));
 
   return (
@@ -342,7 +392,7 @@ export function CreateDashboardModal({
               <strong>Blank dashboard</strong>
               <span {...stylex.props(modalStyles.helperText)}>Empty 12-column canvas</span>
             </button>
-            {templates.map((tpl) => (
+            {visibleTemplates.map((tpl) => (
               <button
                 key={tpl.key}
                 type="button"
@@ -454,6 +504,13 @@ export interface WidgetEditorModalProps {
 
 const WIDGET_TYPE_OPTIONS: { value: WidgetType; label: string }[] = [
   { value: 'chart', label: 'Chart (time series / Top N)' },
+  { value: 'gauge', label: 'Gauge (radial)' },
+  { value: 'bar_gauge', label: 'Bar gauge' },
+  { value: 'heatmap', label: 'Heatmap (host × time)' },
+  { value: 'status_grid', label: 'Status grid (hosts)' },
+  { value: 'alerts_list', label: 'Firing alerts list' },
+  { value: 'logs_panel', label: 'Logs panel' },
+  { value: 'slo_panel', label: 'SLO summary panel' },
   { value: 'table', label: 'Table' },
   { value: 'number', label: 'Number / KPI' },
   { value: 'health_list', label: 'Server health list' },
@@ -476,6 +533,8 @@ export function WidgetEditorModal({
   const typeId = useId();
   const unitId = useId();
   const markdownId = useId();
+  const formulaId = useId();
+  const { t } = useI18n();
 
   const [type, setType] = useState<WidgetType>('chart');
   const [title, setTitle] = useState('');
@@ -490,6 +549,12 @@ export function WidgetEditorModal({
   const [topNCount, setTopNCount] = useState('10');
   const [topNBy, setTopNBy] = useState<WidgetTopNBy>('max');
   const [thresholds, setThresholds] = useState<WidgetThresholdConfig[]>([]);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [formula, setFormula] = useState('');
+  const [seriesOverrides, setSeriesOverrides] = useState<SeriesOverrideConfig[]>([]);
+  const [compareOffset, setCompareOffset] = useState<'off' | CompareOffset>('off');
+  const [includeBand, setIncludeBand] = useState(false);
+  const [annotations, setAnnotations] = useState<AnnotationSource[]>([]);
   const [previewTargets, setPreviewTargets] = useState<TargetFilterState>({
     hosts: [],
     groups: [],
@@ -508,6 +573,13 @@ export function WidgetEditorModal({
   const [severityFilter, setSeverityFilter] = useState('all');
   const [markdown, setMarkdown] = useState('## Runbook\n- Verify host telemetry before escalating.');
   const [limit, setLimit] = useState('8');
+  const [gaugeMin, setGaugeMin] = useState('0');
+  const [gaugeMax, setGaugeMax] = useState('100');
+  const [heatmapMetric, setHeatmapMetric] = useState('system.cpu.utilization');
+  const [statusGridMetric, setStatusGridMetric] = useState<'cpu' | 'mem' | 'disk' | 'status'>('status');
+  const [logSearch, setLogSearch] = useState('');
+  const [logSeverity, setLogSeverity] = useState('all');
+  const [serviceId, setServiceId] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -541,6 +613,18 @@ export function WidgetEditorModal({
       setTopNCount(String(initialWidget.config.topN?.n ?? 10));
       setTopNBy(initialWidget.config.topN?.by ?? 'max');
       setThresholds(initialWidget.config.thresholds ?? []);
+      setFormula(initialWidget.config.formula ?? '');
+      setSeriesOverrides(initialWidget.config.seriesOverrides ?? []);
+      setCompareOffset(
+        initialWidget.config.compare?.enabled === false
+          ? 'off'
+          : initialWidget.config.compare?.enabled
+            ? initialWidget.config.compare.offset
+            : (initialWidget.config.compareOffset ?? 'off'),
+      );
+      setIncludeBand(Boolean(initialWidget.config.includeBand));
+      setAnnotations(initialWidget.config.annotations ?? []);
+      setAdvancedOpen(false);
       setAggregation(initialWidget.config.aggregation ?? 'avg');
       setChartStyle(initialWidget.config.chartStyle ?? 'line');
       setUnit(initialWidget.config.unit ?? '');
@@ -550,6 +634,13 @@ export function WidgetEditorModal({
       setSeverityFilter(initialWidget.config.severityFilter ?? 'all');
       setMarkdown(initialWidget.config.markdown ?? '');
       setLimit(String(initialWidget.config.limit ?? 8));
+      setGaugeMin(String(initialWidget.config.gaugeMin ?? 0));
+      setGaugeMax(String(initialWidget.config.gaugeMax ?? 100));
+      setHeatmapMetric(initialWidget.config.heatmapMetric ?? primaryMetric);
+      setStatusGridMetric(initialWidget.config.statusGridMetric ?? 'status');
+      setLogSearch(initialWidget.config.logSearch ?? '');
+      setLogSeverity(initialWidget.config.logSeverity ?? 'all');
+      setServiceId(initialWidget.config.serviceId ?? '');
     } else {
       setType('chart');
       setTitle('CPU utilization (%)');
@@ -562,6 +653,12 @@ export function WidgetEditorModal({
       setTopNCount('10');
       setTopNBy('max');
       setThresholds([]);
+      setFormula('');
+      setSeriesOverrides([]);
+      setCompareOffset('off');
+      setIncludeBand(false);
+      setAnnotations([]);
+      setAdvancedOpen(false);
       setAggregation('avg');
       setChartStyle('area');
       setUnit('%');
@@ -571,6 +668,13 @@ export function WidgetEditorModal({
       setSeverityFilter('all');
       setMarkdown('## Runbook\n- Verify host telemetry before escalating.');
       setLimit('8');
+      setGaugeMin('0');
+      setGaugeMax('100');
+      setHeatmapMetric('system.cpu.utilization');
+      setStatusGridMetric('status');
+      setLogSearch('');
+      setLogSeverity('all');
+      setServiceId('');
     }
     setPreviewTargets({ hosts: [], groups: [], tags: [] });
     setPreviewState({ status: 'idle', summary: '' });
@@ -737,6 +841,27 @@ export function WidgetEditorModal({
     }
 
     const config: DashboardWidgetConfig = {};
+    const applyAdvancedConfig = () => {
+      if (formula.trim().length > 0) {
+        config.formula = formula.trim();
+      }
+      if (seriesOverrides.length > 0) {
+        config.seriesOverrides = seriesOverrides;
+      }
+      if (compareOffset !== 'off') {
+        config.compare = { enabled: true, offset: compareOffset };
+        config.compareOffset = compareOffset;
+      } else {
+        config.compare = { enabled: false, offset: initialWidget?.config.compare?.offset ?? '1d' };
+      }
+      if (includeBand) {
+        config.includeBand = true;
+      }
+      if (annotations.length > 0) {
+        config.annotations = [...annotations];
+      }
+    };
+
     if (type === 'chart') {
       config.metricName = cleanQueries[0].metricName;
       config.queries = cleanQueries;
@@ -755,6 +880,36 @@ export function WidgetEditorModal({
       if (thresholds.length > 0) {
         config.thresholds = thresholds.filter((t) => Number.isFinite(t.value));
       }
+      applyAdvancedConfig();
+    } else if (type === 'gauge' || type === 'bar_gauge') {
+      config.metricName = metricName.trim() || 'system.cpu.utilization';
+      config.unit = unit.trim();
+      const parsedMin = Number(gaugeMin);
+      const parsedMax = Number(gaugeMax);
+      if (Number.isFinite(parsedMin)) config.gaugeMin = parsedMin;
+      if (Number.isFinite(parsedMax)) config.gaugeMax = parsedMax;
+      if (thresholds.length > 0) {
+        config.thresholds = thresholds.filter((t) => Number.isFinite(t.value));
+      }
+      applyAdvancedConfig();
+    } else if (type === 'heatmap') {
+      const hmMetric = heatmapMetric.trim() || metricName.trim() || 'system.cpu.utilization';
+      config.metricName = hmMetric;
+      config.heatmapMetric = hmMetric;
+      config.unit = unit.trim();
+      applyAdvancedConfig();
+    } else if (type === 'status_grid') {
+      config.statusGridMetric = statusGridMetric;
+    } else if (type === 'alerts_list') {
+      config.severityFilter = severityFilter;
+      config.limit = parsedLimit;
+    } else if (type === 'logs_panel') {
+      if (logSearch.trim()) config.logSearch = logSearch.trim();
+      config.logSeverity = logSeverity;
+      config.limit = parsedLimit;
+    } else if (type === 'slo_panel') {
+      if (serviceId.trim()) config.serviceId = serviceId.trim();
+      config.limit = parsedLimit;
     } else if (type === 'table') {
       config.dataSource = dataSource;
       if (dataSource === 'metrics') {
@@ -1112,7 +1267,368 @@ export function WidgetEditorModal({
                 <span>{previewState.summary}</span>
               </div>
             )}
+
+            <div {...stylex.props(modalStyles.advancedSection)}>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-expanded={advancedOpen}
+                data-testid="widget-editor-advanced-toggle"
+                onClick={() => setAdvancedOpen((prev) => !prev)}
+              >
+                {t('dashboards.advanced.toggle')} {advancedOpen ? '▾' : '▸'}
+              </Button>
+              {advancedOpen && (
+                <div
+                  data-testid="widget-editor-advanced-panel"
+                  {...stylex.props(dashboardsStyles.stack)}
+                >
+                  <div {...stylex.props(dashboardsStyles.formField)}>
+                    <label htmlFor={formulaId} {...stylex.props(dashboardsStyles.fieldLabel)}>
+                      {t('dashboards.advanced.formulaLabel')}
+                    </label>
+                    <Input
+                      id={formulaId}
+                      aria-label={t('dashboards.advanced.formulaLabel')}
+                      value={formula}
+                      onChange={(e) => setFormula(e.target.value)}
+                      placeholder={t('dashboards.advanced.formulaPlaceholder')}
+                      maxLength={256}
+                    />
+                    <p {...stylex.props(modalStyles.helperText)}>
+                      {t('dashboards.advanced.formulaHint')}
+                    </p>
+                  </div>
+
+                  <div {...stylex.props(dashboardsStyles.formField)}>
+                    <div {...stylex.props(modalStyles.versionHeader)}>
+                      <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                        {t('dashboards.advanced.overridesLabel')}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() =>
+                          setSeriesOverrides((prev) => [
+                            ...prev,
+                            { seriesKey: 'B', axis: 'right', style: 'line', unit: '' },
+                          ])
+                        }
+                      >
+                        {t('dashboards.advanced.addOverride')}
+                      </Button>
+                    </div>
+                    {seriesOverrides.map((ov, idx) => (
+                      <div key={idx} {...stylex.props(modalStyles.inlineRow)}>
+                        <Input
+                          aria-label={`${t('dashboards.advanced.overrideSeriesKey')} ${idx + 1}`}
+                          value={ov.seriesKey ?? ''}
+                          placeholder="B"
+                          onChange={(e) =>
+                            setSeriesOverrides((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, seriesKey: e.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <Select
+                          aria-label={`${t('dashboards.advanced.overrideAxis')} ${idx + 1}`}
+                          value={ov.axis ?? 'left'}
+                          onValueChange={(v) =>
+                            setSeriesOverrides((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, axis: v as SeriesAxis } : item,
+                              ),
+                            )
+                          }
+                          options={[
+                            { value: 'left', label: t('dashboards.advanced.overrideAxisLeft') },
+                            { value: 'right', label: t('dashboards.advanced.overrideAxisRight') },
+                          ]}
+                        />
+                        <Select
+                          aria-label={`${t('dashboards.advanced.overrideStyle')} ${idx + 1}`}
+                          value={ov.style ?? 'line'}
+                          onValueChange={(v) =>
+                            setSeriesOverrides((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, style: v as ChartStyle } : item,
+                              ),
+                            )
+                          }
+                          options={[
+                            { value: 'line', label: 'Line' },
+                            { value: 'area', label: 'Area' },
+                            { value: 'bar', label: 'Bar' },
+                          ]}
+                        />
+                        <Input
+                          aria-label={`${t('dashboards.advanced.overrideUnit')} ${idx + 1}`}
+                          value={ov.unit ?? ''}
+                          placeholder="Unit"
+                          onChange={(e) =>
+                            setSeriesOverrides((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, unit: e.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() =>
+                            setSeriesOverrides((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div {...stylex.props(dashboardsStyles.formGrid)}>
+                    <div {...stylex.props(dashboardsStyles.formField)}>
+                      <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                        {t('dashboards.advanced.compareLabel')}
+                      </span>
+                      <Select
+                        aria-label={t('dashboards.advanced.compareLabel')}
+                        value={compareOffset}
+                        onValueChange={(v) => setCompareOffset(v as 'off' | CompareOffset)}
+                        options={[
+                          { value: 'off', label: t('dashboards.advanced.compareOff') },
+                          { value: '1h', label: t('dashboards.advanced.compare1h') },
+                          { value: '1d', label: t('dashboards.advanced.compare1d') },
+                          { value: '7d', label: t('dashboards.advanced.compare7d') },
+                        ]}
+                      />
+                    </div>
+                    <label {...stylex.props(modalStyles.inlineRow)}>
+                      <input
+                        type="checkbox"
+                        checked={includeBand}
+                        onChange={(e) => setIncludeBand(e.target.checked)}
+                      />
+                      <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                        {t('dashboards.advanced.includeBand')}
+                      </span>
+                    </label>
+                  </div>
+
+                  <div {...stylex.props(dashboardsStyles.formField)}>
+                    <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                      {t('dashboards.advanced.annotationsLabel')}
+                    </span>
+                    <div {...stylex.props(modalStyles.inlineRow)}>
+                      {(['problems', 'alerts', 'changes'] as const).map((layer) => {
+                        const checked = annotations.includes(layer);
+                        const labelKey =
+                          layer === 'problems'
+                            ? 'dashboards.advanced.annotationProblems'
+                            : layer === 'alerts'
+                              ? 'dashboards.advanced.annotationAlerts'
+                              : 'dashboards.advanced.annotationChanges';
+                        return (
+                          <label key={layer} {...stylex.props(modalStyles.inlineRow)}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setAnnotations((prev) =>
+                                  e.target.checked
+                                    ? Array.from(new Set([...prev, layer]))
+                                    : prev.filter((item) => item !== layer),
+                                )
+                              }
+                            />
+                            <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                              {t(labelKey)}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </>
+        )}
+
+        {(type === 'gauge' || type === 'bar_gauge') && (
+          <div {...stylex.props(dashboardsStyles.formGrid)}>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <MetricPicker
+                catalog={KNOWN_METRIC_CATALOG}
+                value={metricName}
+                onChange={setMetricName}
+                label="Metric"
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <label htmlFor={unitId} {...stylex.props(dashboardsStyles.fieldLabel)}>
+                Unit
+              </label>
+              <Input
+                id={unitId}
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="%, ms, bytes/s"
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Min</span>
+              <Input
+                type="number"
+                aria-label="Gauge min"
+                value={gaugeMin}
+                onChange={(e) => setGaugeMin(e.target.value)}
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Max</span>
+              <Input
+                type="number"
+                aria-label="Gauge max"
+                value={gaugeMax}
+                onChange={(e) => setGaugeMax(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {type === 'heatmap' && (
+          <div {...stylex.props(dashboardsStyles.formGrid)}>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <MetricPicker
+                catalog={KNOWN_METRIC_CATALOG}
+                value={heatmapMetric}
+                onChange={setHeatmapMetric}
+                label="Heatmap metric"
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <label htmlFor={unitId} {...stylex.props(dashboardsStyles.fieldLabel)}>
+                Unit
+              </label>
+              <Input
+                id={unitId}
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="%, ms"
+              />
+            </div>
+          </div>
+        )}
+
+        {type === 'status_grid' && (
+          <div {...stylex.props(dashboardsStyles.formField)}>
+            <span {...stylex.props(dashboardsStyles.fieldLabel)}>Tile metric</span>
+            <Select
+              aria-label="Status grid metric"
+              value={statusGridMetric}
+              onValueChange={(v) => setStatusGridMetric(v as 'cpu' | 'mem' | 'disk' | 'status')}
+              options={[
+                { value: 'status', label: 'Host status' },
+                { value: 'cpu', label: 'CPU %' },
+                { value: 'mem', label: 'Memory %' },
+                { value: 'disk', label: 'Disk %' },
+              ]}
+            />
+          </div>
+        )}
+
+        {type === 'alerts_list' && (
+          <div {...stylex.props(dashboardsStyles.formGrid)}>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Severity filter</span>
+              <Select
+                aria-label="Alerts severity filter"
+                value={severityFilter}
+                onValueChange={setSeverityFilter}
+                options={[
+                  { value: 'all', label: 'All severities' },
+                  { value: 'critical', label: 'Critical' },
+                  { value: 'warning', label: 'Warning' },
+                  { value: 'info', label: 'Info' },
+                ]}
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Max rows</span>
+              <Input
+                type="number"
+                min={1}
+                max={50}
+                value={limit}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {type === 'logs_panel' && (
+          <div {...stylex.props(dashboardsStyles.formGrid)}>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Search filter</span>
+              <Input
+                aria-label="Log search filter"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+                placeholder="error, timeout, ..."
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Severity</span>
+              <Select
+                aria-label="Log severity filter"
+                value={logSeverity}
+                onValueChange={setLogSeverity}
+                options={[
+                  { value: 'all', label: 'All severities' },
+                  { value: 'critical', label: 'Critical' },
+                  { value: 'warning', label: 'Warning' },
+                  { value: 'info', label: 'Info' },
+                ]}
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Max rows</span>
+              <Input
+                type="number"
+                min={1}
+                max={50}
+                value={limit}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {type === 'slo_panel' && (
+          <div {...stylex.props(dashboardsStyles.formGrid)}>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Service ID</span>
+              <Input
+                aria-label="SLO service ID"
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                placeholder="Optional service filter"
+              />
+            </div>
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>Max rows</span>
+              <Input
+                type="number"
+                min={1}
+                max={50}
+                value={limit}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            </div>
+          </div>
         )}
 
         {type === 'table' && (
@@ -1744,6 +2260,391 @@ export function KioskTokensModal({
             })
           )}
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 6. ExportZnvModal (Phase 61-05)
+// ---------------------------------------------------------------------------
+
+export interface ExportZnvModalProps {
+  open: boolean;
+  onClose: () => void;
+  dashboardId: string;
+  dashboardName: string;
+  token: string;
+  onExported?: (filename: string) => void;
+}
+
+export function ExportZnvModal({
+  open,
+  onClose,
+  dashboardId,
+  dashboardName,
+  token,
+  onExported,
+}: ExportZnvModalProps) {
+  const { t } = useI18n();
+  const [portable, setPortable] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setPortable(true);
+      setError(null);
+    }
+  }, [open]);
+
+  const handleExport = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const result = await exportDashboardZnv(token, dashboardId, portable);
+      const rawBase = result.filename.replace(/\.znv$/i, '') || dashboardName;
+      const safeName = `${sanitizeFilename(rawBase)}.znv`;
+      triggerBlobDownload(safeName, result.content, 'application/json;charset=utf-8');
+      onExported?.(safeName);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export dashboard.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="md"
+      title={t('dashboards.export.znvTitle')}
+      description={t('dashboards.export.znvDescription')}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={exporting}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={exporting}
+            data-testid="export-znv-confirm"
+            onClick={() => void handleExport()}
+          >
+            {exporting ? 'Exporting…' : t('dashboards.export.znvConfirm')}
+          </Button>
+        </>
+      }
+    >
+      <div {...stylex.props(modalStyles.form)}>
+        <label {...stylex.props(modalStyles.inlineRow)}>
+          <input
+            type="checkbox"
+            checked={portable}
+            data-testid="export-znv-portable-checkbox"
+            onChange={(e) => setPortable(e.target.checked)}
+          />
+          <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+            {t('dashboards.export.znvPortable')}
+          </span>
+        </label>
+        {error && (
+          <p role="alert" {...stylex.props(modalStyles.errorText)}>
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 7. ImportZnvModal (Phase 61-05)
+// ---------------------------------------------------------------------------
+
+export interface ImportZnvModalProps {
+  open: boolean;
+  onClose: () => void;
+  token: string;
+  onImported: (dashboard: DashboardRecord) => void;
+}
+
+export function formatZnvOriginSignatureBadge(
+  origin: ZnvOrigin,
+  signatureStatus: ZnvSignatureStatus,
+  t: (key: string) => string,
+): { label: string; tone: 'ok' | 'warn' | 'crit' } {
+  if (origin === 'builtin') {
+    if (signatureStatus === 'verified') {
+      return { label: t('dashboards.import.originBuiltinVerified'), tone: 'ok' };
+    }
+    if (signatureStatus === 'invalid') {
+      return { label: t('dashboards.import.originBuiltinInvalid'), tone: 'crit' };
+    }
+    return { label: t('dashboards.import.originBuiltinUnsigned'), tone: 'warn' };
+  }
+  if (signatureStatus === 'verified') {
+    return { label: t('dashboards.import.originImportedVerified'), tone: 'ok' };
+  }
+  if (signatureStatus === 'invalid') {
+    return { label: t('dashboards.import.originImportedInvalid'), tone: 'crit' };
+  }
+  return { label: t('dashboards.import.originImportedUnsigned'), tone: 'warn' };
+}
+
+export function ImportZnvModal({
+  open,
+  onClose,
+  token,
+  onImported,
+}: ImportZnvModalProps) {
+  const { t } = useI18n();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [rawJson, setRawJson] = useState<string | null>(null);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [preview, setPreview] = useState<ZnvImportPreviewResponse | null>(null);
+  const [conflictMode, setConflictMode] = useState<ZnvConflictMode>('copy');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRawJson(null);
+      setSelectedFileName(null);
+      setDragActive(false);
+      setPreviewing(false);
+      setImporting(false);
+      setPreview(null);
+      setConflictMode('copy');
+      setError(null);
+    }
+  }, [open]);
+
+  const MAX_ZNV_FILE_BYTES = 1_048_576;
+  const isAllowedZnvFile = (file: File): boolean => {
+    const lower = file.name.toLowerCase();
+    return (
+      lower.endsWith('.znv') ||
+      lower.endsWith('.json') ||
+      file.type === 'application/json'
+    );
+  };
+
+  const handleReadFile = async (file: File) => {
+    setError(null);
+    setPreview(null);
+    setRawJson(null);
+    setSelectedFileName(file.name);
+    if (file.size > MAX_ZNV_FILE_BYTES) {
+      setError('File exceeds the 1 MiB maximum size limit.');
+      return;
+    }
+    setPreviewing(true);
+    try {
+      const text = await file.text();
+      setRawJson(text);
+      const res = await previewImportZnv(token, text);
+      setPreview(res);
+      setConflictMode((prev) =>
+        prev === 'replace' && (!res.conflict.exists || !res.conflict.can_replace) ? 'copy' : 'copy',
+      );
+    } catch (err) {
+      setRawJson(null);
+      setError(err instanceof Error ? err.message : 'Failed to preview .znv file.');
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragActive(false);
+    const file = event.dataTransfer.files?.[0];
+    if (!file) {
+      return;
+    }
+    if (!isAllowedZnvFile(file)) {
+      setRawJson(null);
+      setPreview(null);
+      setSelectedFileName(file.name);
+      setError('Only .znv or .json files are supported.');
+      return;
+    }
+    void handleReadFile(file);
+  };
+
+  const handleConfirmImport = async () => {
+    if (!rawJson || !preview) {
+      return;
+    }
+    if (conflictMode === 'cancel') {
+      onClose();
+      return;
+    }
+    setImporting(true);
+    setError(null);
+    try {
+      const result = await importDashboardZnv(token, rawJson, conflictMode);
+      onImported(result.dashboard);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import dashboard.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const originBadge = preview
+    ? formatZnvOriginSignatureBadge(preview.origin, preview.signature_status, t)
+    : null;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={t('dashboards.import.title')}
+      description={t('dashboards.import.description')}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={importing}>
+            Cancel
+          </Button>
+          {preview && (
+            <Button
+              type="button"
+              variant="primary"
+              disabled={importing}
+              data-testid="import-znv-confirm"
+              onClick={() => void handleConfirmImport()}
+            >
+              {importing ? t('dashboards.import.importing') : t('dashboards.import.confirmSave')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div {...stylex.props(modalStyles.form)}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragActive(true);
+          }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={handleDrop}
+          {...stylex.props(modalStyles.dropZone, dragActive && modalStyles.dropZoneActive)}
+        >
+          <p {...stylex.props(modalStyles.helperText)}>
+            {selectedFileName ?? t('dashboards.import.dropHint')}
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".znv,application/json"
+            data-testid="import-znv-file-input"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                void handleReadFile(file);
+              }
+            }}
+            {...stylex.props(modalStyles.hiddenInput)}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={previewing}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {previewing ? t('dashboards.import.previewing') : t('dashboards.import.chooseFile')}
+          </Button>
+        </div>
+
+        {preview && (
+          <div data-testid="import-znv-preview" {...stylex.props(modalStyles.previewBox)}>
+            <div {...stylex.props(modalStyles.versionHeader)}>
+              <strong>{preview.title}</strong>
+              {originBadge && (
+                <span data-testid="import-znv-origin-badge">
+                  <Badge tone={originBadge.tone}>{originBadge.label}</Badge>
+                </span>
+              )}
+            </div>
+            <div {...stylex.props(modalStyles.inlineRow)}>
+              <Badge tone="neutral">
+                {t('dashboards.import.widgetCount', { count: preview.widget_count })}
+              </Badge>
+              <Badge tone="neutral">
+                {t('dashboards.import.versionLabel', { version: preview.version })}
+              </Badge>
+            </div>
+            {preview.missing_metrics.length > 0 && (
+              <div data-testid="import-znv-missing-metrics" {...stylex.props(modalStyles.alertBanner)}>
+                <p {...stylex.props(modalStyles.alertTitle)}>
+                  {t('dashboards.import.missingMetricsTitle')}
+                </p>
+                <p {...stylex.props(modalStyles.helperText)}>
+                  {t('dashboards.import.missingMetricsHint')}
+                </p>
+                <div {...stylex.props(modalStyles.inlineRow)}>
+                  {preview.missing_metrics.map((metric) => (
+                    <Badge key={metric} tone="warn">
+                      {metric}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {preview.warnings.length > 0 && (
+              <div {...stylex.props(modalStyles.inlineRow)}>
+                {preview.warnings.map((warning, idx) => (
+                  <Badge key={idx} tone="warn">
+                    {warning}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            <div {...stylex.props(dashboardsStyles.formField)}>
+              <span {...stylex.props(dashboardsStyles.fieldLabel)}>
+                {t('dashboards.import.conflictLabel')}
+              </span>
+              {preview.conflict.exists && (
+                <p {...stylex.props(modalStyles.helperText)}>
+                  {t('dashboards.import.conflictDetected', {
+                    name: preview.conflict.name ?? preview.id,
+                  })}
+                </p>
+              )}
+              <Select
+                aria-label={t('dashboards.import.conflictLabel')}
+                value={conflictMode}
+                onValueChange={(v) => setConflictMode(v as ZnvConflictMode)}
+                options={[
+                  { value: 'copy', label: t('dashboards.import.conflictCopy') },
+                  ...(preview.conflict.exists && preview.conflict.can_replace
+                    ? [{ value: 'replace', label: t('dashboards.import.conflictReplace') }]
+                    : []),
+                  { value: 'cancel', label: t('dashboards.import.conflictCancel') },
+                ]}
+              />
+            </div>
+            <p {...stylex.props(modalStyles.helperText)}>
+              {t('dashboards.import.privateNote')}
+            </p>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" {...stylex.props(modalStyles.errorText)}>
+            {error}
+          </p>
+        )}
       </div>
     </Modal>
   );

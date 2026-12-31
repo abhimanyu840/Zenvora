@@ -35,6 +35,7 @@ import {
   fetchDashboardLiveData,
   fetchDashboardTeams,
   getDashboard,
+  instantiateTemplate,
   listDashboards,
   listDashboardVersions,
   listKioskTokens,
@@ -67,6 +68,8 @@ import {
 import { DashboardGridCanvas } from './DashboardGridCanvas';
 import {
   CreateDashboardModal,
+  ExportZnvModal,
+  ImportZnvModal,
   KioskTokensModal,
   ShareDashboardModal,
   VersionHistoryDrawer,
@@ -194,11 +197,13 @@ export function DashboardsView() {
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | DashboardVisibility>('all');
   const [partialNotice, setPartialNotice] = useState<string | null>(null);
 
-  // Create modal
+  // Create & import modals
   const [createOpen, setCreateOpen] = useState(false);
   const [createTemplateKey, setCreateTemplateKey] = useState<string | null>(null);
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [importZnvOpen, setImportZnvOpen] = useState(false);
+  const [exportZnvOpen, setExportZnvOpen] = useState(false);
 
   // Detail / editor state
   const [editMode, setEditMode] = useState(false);
@@ -488,7 +493,12 @@ export function DashboardsView() {
     return opts;
   }, [liveData.hosts]);
 
-  const visibleTemplates = templates.length > 0 ? templates : DEMO_TEMPLATES;
+  const visibleTemplates = (templates.length > 0 ? templates : DEMO_TEMPLATES).filter(
+    (tpl) =>
+      tpl.key !== 'telegraf-host-overview' &&
+      tpl.key !== 'zenvora.builtin.telegraf-host-overview' &&
+      !tpl.requires?.sources?.includes('influx-telegraf'),
+  );
 
   const filteredDashboards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -541,7 +551,9 @@ export function DashboardsView() {
         return;
       }
 
-      const created = await createDashboard(token, payload);
+      const created = payload.template_key
+        ? (await instantiateTemplate(token, payload.template_key)).dashboard
+        : await createDashboard(token, payload);
       dispatch(upsertDashboard(created));
       setCreateOpen(false);
       if (created.id) {
@@ -1087,6 +1099,17 @@ export function DashboardsView() {
                         role="menuitem"
                         onClick={() => {
                           setMoreMenuOpen(false);
+                          setExportZnvOpen(true);
+                        }}
+                        {...stylex.props(dashboardsStyles.menuItem)}
+                      >
+                        {t('dashboards.export.znv')}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
                           void openVersionsDrawer();
                         }}
                         {...stylex.props(dashboardsStyles.menuItem)}
@@ -1132,6 +1155,7 @@ export function DashboardsView() {
               liveData={liveData}
               variables={activeVariables}
               theme={resolvedTheme}
+              timeRange={activeTimeRange}
               editMode={editMode && canEditActive}
               kioskMode={false}
               demoData={dataMode === 'demo'}
@@ -1196,6 +1220,17 @@ export function DashboardsView() {
               onMintToken={handleMintKioskToken}
               onRevokeToken={handleRevokeKioskToken}
             />
+
+            <ExportZnvModal
+              open={exportZnvOpen}
+              onClose={() => setExportZnvOpen(false)}
+              dashboardId={activeDashboard.id}
+              dashboardName={activeDashboard.name}
+              token={token}
+              onExported={(filename) =>
+                setActionBanner(t('dashboards.export.znvExported', { filename }))
+              }
+            />
           </>
         ) : (
           <EmptyState
@@ -1226,9 +1261,19 @@ export function DashboardsView() {
         secondaryControls={<DashboardsReportsTabs active="dashboards" />}
         primaryAction={
           canWrite ? (
-            <Button type="button" variant="primary" onClick={() => openCreateModal(null)}>
-              New dashboard
-            </Button>
+            <div {...stylex.props(dashboardsStyles.toolbarActions)}>
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="import-znv-open-button"
+                onClick={() => setImportZnvOpen(true)}
+              >
+                {t('dashboards.import.button')}
+              </Button>
+              <Button type="button" variant="primary" onClick={() => openCreateModal(null)}>
+                New dashboard
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -1416,6 +1461,18 @@ export function DashboardsView() {
         submitting={createSubmitting}
         error={createError}
         onSubmit={handleCreateDashboard}
+      />
+
+      <ImportZnvModal
+        open={importZnvOpen}
+        onClose={() => setImportZnvOpen(false)}
+        token={token}
+        onImported={(dashboard) => {
+          dispatch(upsertDashboard(dashboard));
+          if (dashboard.id) {
+            navigate(`/dashboards/${encodeURIComponent(dashboard.id)}`);
+          }
+        }}
       />
     </div>
   );

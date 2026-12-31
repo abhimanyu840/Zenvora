@@ -271,6 +271,7 @@ export function KioskDashboardView() {
             liveData={liveData ?? emptyLiveData}
             variables={dashboard.variables}
             theme={resolvedTheme}
+            timeRange={dashboard.time_range}
             editMode={false}
             kioskMode={true}
             demoData={isDemoPreview}

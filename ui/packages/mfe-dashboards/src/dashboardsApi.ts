@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@zenvora/shell';
+import { ApiError, apiFetch, classifyHttpStatus, getApiTenantId } from '@zenvora/shell';
 
 export type WidgetType =
   | 'chart'
@@ -6,7 +6,51 @@ export type WidgetType =
   | 'number'
   | 'health_list'
   | 'problem_list'
-  | 'text';
+  | 'text'
+  | 'gauge'
+  | 'bar_gauge'
+  | 'alerts_list'
+  | 'logs_panel'
+  | 'slo_panel'
+  | 'heatmap'
+  | 'status_grid';
+
+export type CompareOffset = '1h' | '1d' | '7d';
+
+export type AnnotationSource = 'problems' | 'alerts' | 'changes';
+
+export type SeriesAxis = 'left' | 'right';
+
+export type SeriesOverrideStyle = ChartStyle | 'dashed';
+
+export type SeriesOverrideScale = 'linear' | 'log';
+
+export interface SeriesOverrideConfig {
+  seriesKey?: string;
+  queryId?: string;
+  query_id?: string;
+  axis?: SeriesAxis;
+  style?: SeriesOverrideStyle;
+  unit?: string;
+  label?: string;
+  color?: string;
+  scale?: SeriesOverrideScale;
+}
+
+export interface WidgetCompareConfig {
+  enabled: boolean;
+  offset: CompareOffset;
+}
+
+export interface WidgetAnnotationEvent {
+  id: string;
+  kind: AnnotationSource;
+  timestamp: string;
+  title: string;
+  detail?: string;
+  severity?: string;
+  href?: string;
+}
 
 export type DashboardTimeRange = '15m' | '1h' | '6h' | '24h' | '7d';
 
@@ -73,6 +117,19 @@ export interface DashboardWidgetConfig {
   splitBy?: 'host_id';
   topN?: WidgetTopNConfig;
   thresholds?: WidgetThresholdConfig[];
+  seriesOverrides?: SeriesOverrideConfig[];
+  compare?: WidgetCompareConfig;
+  compareOffset?: CompareOffset;
+  includeBand?: boolean;
+  annotations?: AnnotationSource[];
+  gaugeMin?: number;
+  gaugeMax?: number;
+  logSearch?: string;
+  logSeverity?: string;
+  serviceId?: string;
+  statusGridMetric?: 'cpu' | 'mem' | 'disk' | 'status';
+  heatmapMetric?: string;
+  formula?: string;
 }
 
 export interface DashboardWidget {
@@ -106,6 +163,55 @@ export interface DashboardRecord {
   updated_at: string;
 }
 
+export type ZnvOrigin = 'builtin' | 'imported';
+export type ZnvSignatureStatus = 'verified' | 'unsigned' | 'invalid';
+export type ZnvConflictMode = 'copy' | 'replace' | 'cancel';
+
+export interface ZnvPortableChange {
+  widget_id: string;
+  field: string;
+  from: string;
+  to: string;
+}
+
+export interface ZnvExportResult {
+  content: string;
+  filename: string;
+  portableChanges: ZnvPortableChange[];
+}
+
+export interface ZnvImportPreviewResponse {
+  valid: boolean;
+  id: string;
+  title: string;
+  version: string;
+  min_app_version: string;
+  origin: ZnvOrigin;
+  signature_status: ZnvSignatureStatus;
+  warnings: string[];
+  missing_metrics: string[];
+  widget_count: number;
+  conflict: {
+    exists: boolean;
+    dashboard_id: string | null;
+    name: string | null;
+    can_replace: boolean;
+  };
+}
+
+export interface ZnvImportResult {
+  dashboard: DashboardRecord;
+  origin: ZnvOrigin;
+  signature_status: ZnvSignatureStatus;
+  conflict_mode: ZnvConflictMode;
+}
+
+export interface ZnvInstantiateResult {
+  dashboard: DashboardRecord;
+  origin: ZnvOrigin;
+  signature_status: ZnvSignatureStatus;
+}
+
 export interface DashboardTemplate {
   key: string;
   name: string;
@@ -114,6 +220,12 @@ export interface DashboardTemplate {
   time_range: DashboardTimeRange;
   variables: DashboardVariables;
   widgets: DashboardWidget[];
+  origin?: ZnvOrigin;
+  signature_status?: ZnvSignatureStatus;
+  requires?: {
+    metrics: string[];
+    sources: string[];
+  };
 }
 
 export interface DashboardVersion {
@@ -193,6 +305,7 @@ export interface DashboardLiveData {
   partialErrors?: string[];
   widgetResults?: Record<string, DashboardWidgetQueryResult>;
   rateHint?: string | null;
+  annotations?: WidgetAnnotationEvent[];
 }
 
 export const MAX_WIDGETS_PER_DASHBOARD = 24;
@@ -225,6 +338,9 @@ export interface DashboardStructuredQuery {
   matchers?: DashboardQueryMatcher[];
   disabled?: boolean;
   raw_query?: string | null;
+  time_shift?: CompareOffset | null;
+  include_band?: boolean;
+  formula?: string | null;
 }
 
 export interface DashboardWidgetQuerySpec {
@@ -245,6 +361,8 @@ export interface DashboardSeriesResult {
   query_id: string;
   metric: Record<string, string>;
   values: Array<[number, string]>;
+  compare_offset?: CompareOffset | null;
+  band_role?: 'min' | 'max' | null;
 }
 
 export interface DashboardWidgetQueryResult {
@@ -342,6 +460,7 @@ export interface UpdateDashboardPayload {
   variables?: DashboardVariables;
   widgets?: DashboardWidget[];
   change_summary?: string;
+  template_version?: string | null;
 }
 
 export interface CreateScheduledReportPayload {
@@ -382,7 +501,137 @@ const VALID_WIDGET_TYPES: ReadonlySet<WidgetType> = new Set([
   'health_list',
   'problem_list',
   'text',
+  'gauge',
+  'bar_gauge',
+  'alerts_list',
+  'logs_panel',
+  'slo_panel',
+  'heatmap',
+  'status_grid',
 ]);
+
+const VALID_COMPARE_OFFSETS: ReadonlySet<CompareOffset> = new Set(['1h', '1d', '7d']);
+const VALID_ANNOTATION_SOURCES: ReadonlySet<AnnotationSource> = new Set([
+  'problems',
+  'alerts',
+  'changes',
+]);
+const VALID_SERIES_OVERRIDE_STYLES: ReadonlySet<SeriesOverrideStyle> = new Set([
+  'line',
+  'area',
+  'bar',
+  'stacked',
+  'top_n',
+  'dashed',
+]);
+
+export function normalizeSeriesOverride(raw: unknown): SeriesOverrideConfig | null {
+  const obj = asRecord(raw);
+  const seriesKey = asString(obj.seriesKey ?? obj.series_key, '').trim();
+  const queryId = asString(obj.queryId ?? obj.query_id, '').trim();
+  const axis = obj.axis === 'left' || obj.axis === 'right' ? obj.axis : undefined;
+  const rawStyle = obj.style;
+  const style =
+    typeof rawStyle === 'string' &&
+    VALID_SERIES_OVERRIDE_STYLES.has(rawStyle as SeriesOverrideStyle)
+      ? (rawStyle as SeriesOverrideStyle)
+      : undefined;
+  const unit = typeof obj.unit === 'string' ? obj.unit : undefined;
+  const label = typeof obj.label === 'string' ? obj.label : undefined;
+  const color = typeof obj.color === 'string' && obj.color.trim() ? obj.color.trim() : undefined;
+  const scale = obj.scale === 'linear' || obj.scale === 'log' ? obj.scale : undefined;
+  if (!seriesKey && !queryId && !axis && !style && !unit && !label && !color && !scale) {
+    return null;
+  }
+  return {
+    ...(seriesKey ? { seriesKey } : {}),
+    ...(queryId ? { queryId } : {}),
+    ...(axis ? { axis } : {}),
+    ...(style ? { style } : {}),
+    ...(unit !== undefined ? { unit } : {}),
+    ...(label !== undefined ? { label } : {}),
+    ...(color ? { color } : {}),
+    ...(scale ? { scale } : {}),
+  };
+}
+
+export function normalizeCompareOffset(raw: unknown): CompareOffset | undefined {
+  if (typeof raw === 'string' && VALID_COMPARE_OFFSETS.has(raw as CompareOffset)) {
+    return raw as CompareOffset;
+  }
+  return undefined;
+}
+
+export function normalizeAnnotations(raw: unknown): AnnotationSource[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const out: AnnotationSource[] = [];
+  for (const item of raw) {
+    if (
+      typeof item === 'string' &&
+      VALID_ANNOTATION_SOURCES.has(item as AnnotationSource) &&
+      !out.includes(item as AnnotationSource)
+    ) {
+      out.push(item as AnnotationSource);
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+export interface ApiSeriesOverride {
+  series_key?: string;
+  query_id?: string;
+  axis?: SeriesAxis;
+  style?: SeriesOverrideStyle;
+  unit?: string;
+  label?: string;
+  color?: string;
+  scale?: SeriesOverrideScale;
+}
+
+export interface ApiWidgetQueryOptions {
+  series_overrides?: ApiSeriesOverride[];
+  time_shift?: CompareOffset;
+  compare_offset?: CompareOffset;
+  include_band?: boolean;
+  annotations?: AnnotationSource[];
+}
+
+export function toApiSeriesOverride(override: SeriesOverrideConfig): ApiSeriesOverride {
+  const queryId = override.queryId ?? override.query_id;
+  return {
+    ...(override.seriesKey ? { series_key: override.seriesKey } : {}),
+    ...(queryId ? { query_id: queryId } : {}),
+    ...(override.axis ? { axis: override.axis } : {}),
+    ...(override.style ? { style: override.style } : {}),
+    ...(override.unit !== undefined ? { unit: override.unit } : {}),
+    ...(override.label !== undefined ? { label: override.label } : {}),
+    ...(override.color ? { color: override.color } : {}),
+    ...(override.scale ? { scale: override.scale } : {}),
+  };
+}
+
+export function toApiWidgetQueryOptions(config: DashboardWidgetConfig): ApiWidgetQueryOptions {
+  const effectiveOffset =
+    config.compare?.enabled === false
+      ? undefined
+      : config.compare?.enabled && config.compare.offset
+        ? config.compare.offset
+        : config.compareOffset;
+  const seriesOverrides =
+    config.seriesOverrides && config.seriesOverrides.length > 0
+      ? config.seriesOverrides.map(toApiSeriesOverride)
+      : undefined;
+  return {
+    ...(seriesOverrides ? { series_overrides: seriesOverrides } : {}),
+    ...(effectiveOffset ? { time_shift: effectiveOffset, compare_offset: effectiveOffset } : {}),
+    ...(typeof config.includeBand === 'boolean' ? { include_band: config.includeBand } : {}),
+    ...(config.annotations && config.annotations.length > 0
+      ? { annotations: [...config.annotations] }
+      : {}),
+  };
+}
 
 const VALID_TIME_RANGES: ReadonlySet<DashboardTimeRange> = new Set([
   '15m',
@@ -517,6 +766,48 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
       ? { n: Math.max(1, Math.min(MAX_SERIES_PER_CHART, Math.round(topNCount))), by: topNBy }
       : undefined;
   const thresholds = normalizeThresholds(cfg.thresholds);
+  const rawSeriesOverrides = Array.isArray(cfg.seriesOverrides ?? cfg.series_overrides)
+    ? ((cfg.seriesOverrides ?? cfg.series_overrides) as unknown[])
+    : undefined;
+  const seriesOverrides = rawSeriesOverrides
+    ? rawSeriesOverrides
+        .map(normalizeSeriesOverride)
+        .filter((item): item is SeriesOverrideConfig => item !== null)
+    : undefined;
+  const rawCompare = asRecord(cfg.compare);
+  const rawCompareOffset = normalizeCompareOffset(
+    rawCompare.enabled === false
+      ? undefined
+      : (cfg.compareOffset ?? cfg.compare_offset ?? cfg.time_shift ?? rawCompare.offset),
+  );
+  const compareEnabled =
+    typeof rawCompare.enabled === 'boolean'
+      ? rawCompare.enabled
+      : Boolean(rawCompareOffset);
+  const compareOffset = compareEnabled ? rawCompareOffset : undefined;
+  const compare: WidgetCompareConfig | undefined =
+    compareOffset && (typeof rawCompare.enabled === 'boolean' || compareEnabled)
+      ? { enabled: compareEnabled, offset: compareOffset }
+      : typeof rawCompare.enabled === 'boolean' && !rawCompare.enabled
+        ? { enabled: false, offset: normalizeCompareOffset(rawCompare.offset) ?? '1d' }
+        : undefined;
+  const includeBand =
+    typeof cfg.includeBand === 'boolean'
+      ? cfg.includeBand
+      : typeof cfg.include_band === 'boolean'
+        ? cfg.include_band
+        : undefined;
+  const annotations = normalizeAnnotations(cfg.annotations);
+  const gaugeMin = asFiniteNumber(cfg.gaugeMin ?? cfg.gauge_min) ?? undefined;
+  const gaugeMax = asFiniteNumber(cfg.gaugeMax ?? cfg.gauge_max) ?? undefined;
+  const rawStatusMetric = cfg.statusGridMetric ?? cfg.status_grid_metric;
+  const statusGridMetric =
+    rawStatusMetric === 'cpu' ||
+    rawStatusMetric === 'mem' ||
+    rawStatusMetric === 'disk' ||
+    rawStatusMetric === 'status'
+      ? rawStatusMetric
+      : undefined;
   const config: DashboardWidgetConfig = {
     metricName,
     aggregation:
@@ -556,6 +847,29 @@ function normalizeWidget(raw: unknown, index: number): DashboardWidget {
     ...(cfg.splitBy === 'host_id' ? { splitBy: 'host_id' as const } : {}),
     ...(topN ? { topN } : {}),
     ...(thresholds ? { thresholds } : {}),
+    ...(seriesOverrides && seriesOverrides.length > 0 ? { seriesOverrides } : {}),
+    ...(compare ? { compare } : {}),
+    ...(compareOffset ? { compareOffset } : {}),
+    ...(typeof includeBand === 'boolean' ? { includeBand } : {}),
+    ...(annotations ? { annotations } : {}),
+    ...(gaugeMin !== undefined ? { gaugeMin } : {}),
+    ...(gaugeMax !== undefined ? { gaugeMax } : {}),
+    ...(typeof (cfg.logSearch ?? cfg.log_search) === 'string'
+      ? { logSearch: String(cfg.logSearch ?? cfg.log_search) }
+      : {}),
+    ...(typeof (cfg.logSeverity ?? cfg.log_severity) === 'string'
+      ? { logSeverity: String(cfg.logSeverity ?? cfg.log_severity) }
+      : {}),
+    ...(typeof (cfg.serviceId ?? cfg.service_id) === 'string'
+      ? { serviceId: String(cfg.serviceId ?? cfg.service_id) }
+      : {}),
+    ...(statusGridMetric ? { statusGridMetric } : {}),
+    ...(typeof (cfg.heatmapMetric ?? cfg.heatmap_metric) === 'string'
+      ? { heatmapMetric: String(cfg.heatmapMetric ?? cfg.heatmap_metric) }
+      : {}),
+    ...(typeof cfg.formula === 'string' && cfg.formula.trim().length > 0
+      ? { formula: cfg.formula.trim() }
+      : {}),
   };
   const hasAnyMetric = Boolean(metricName || (queries && queries.length > 0));
   const isMetricWidget =
@@ -625,6 +939,15 @@ function normalizeTemplate(raw: unknown): DashboardTemplate {
   const rawRange = asString(obj.time_range, '1h') as DashboardTimeRange;
   const time_range: DashboardTimeRange = VALID_TIME_RANGES.has(rawRange) ? rawRange : '1h';
   const rawWidgets = Array.isArray(obj.widgets) ? obj.widgets : [];
+  const rawReq = asRecord(obj.requires);
+  const hasRequires = Array.isArray(rawReq.metrics) || Array.isArray(rawReq.sources);
+  const origin = obj.origin === 'builtin' || obj.origin === 'imported' ? obj.origin : undefined;
+  const signature_status =
+    obj.signature_status === 'verified' ||
+    obj.signature_status === 'unsigned' ||
+    obj.signature_status === 'invalid'
+      ? obj.signature_status
+      : undefined;
   return {
     key: asString(obj.key, ''),
     name: asString(obj.name, 'Template'),
@@ -633,6 +956,20 @@ function normalizeTemplate(raw: unknown): DashboardTemplate {
     time_range,
     variables: normalizeVariables(obj.variables),
     widgets: rawWidgets.map((w, idx) => normalizeWidget(w, idx)),
+    ...(origin ? { origin } : {}),
+    ...(signature_status ? { signature_status } : {}),
+    ...(hasRequires
+      ? {
+          requires: {
+            metrics: Array.isArray(rawReq.metrics)
+              ? rawReq.metrics.filter((m): m is string => typeof m === 'string')
+              : [],
+            sources: Array.isArray(rawReq.sources)
+              ? rawReq.sources.filter((s): s is string => typeof s === 'string')
+              : [],
+          },
+        }
+      : {}),
   };
 }
 
@@ -798,6 +1135,195 @@ function normalizeLiveData(raw: unknown): DashboardLiveData {
 export async function listTemplates(token: string): Promise<DashboardTemplate[]> {
   const res = await apiFetch<{ templates?: unknown[] }>('/api/v1/dashboards/templates', token);
   return Array.isArray(res?.templates) ? res.templates.map(normalizeTemplate) : [];
+}
+
+export function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) {
+    return null;
+  }
+  const extMatch = header.match(/filename\*\s*=\s*UTF-8''([^;\s]+)/i);
+  if (extMatch?.[1]) {
+    try {
+      return decodeURIComponent(extMatch[1]);
+    } catch {
+      return extMatch[1];
+    }
+  }
+  const quotedMatch = header.match(/filename\s*=\s*"([^"]+)"/i);
+  if (quotedMatch?.[1]) {
+    return quotedMatch[1];
+  }
+  const unquotedMatch = header.match(/filename\s*=\s*([^;\s]+)/i);
+  return unquotedMatch?.[1] ?? null;
+}
+
+export async function exportDashboardZnv(
+  token: string,
+  dashboardId: string,
+  portable = true,
+): Promise<ZnvExportResult> {
+  const headers = new Headers({
+    Accept: 'application/json',
+  });
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const tenantId = getApiTenantId();
+  if (tenantId) {
+    headers.set('X-Tenant-ID', tenantId);
+  }
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/v1/dashboards/${encodeURIComponent(dashboardId)}/export?portable=${portable ? 'true' : 'false'}`,
+      { method: 'GET', headers },
+    );
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError(0, 'Unable to reach the server', {
+      causeClass: 'network',
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    let requestId: string | undefined = response.headers.get('X-Request-ID') ?? undefined;
+    try {
+      const errBody = (await response.json()) as {
+        request_id?: string;
+        detail?: unknown;
+        message?: unknown;
+      };
+      if (!requestId && typeof errBody?.request_id === 'string' && errBody.request_id) {
+        requestId = errBody.request_id;
+      }
+      if (typeof errBody?.detail === 'string' && errBody.detail) {
+        detail = `${detail}: ${errBody.detail}`;
+      } else if (typeof errBody?.message === 'string' && errBody.message) {
+        detail = `${detail}: ${errBody.message}`;
+      }
+    } catch {
+      // ignore non-JSON error bodies
+    }
+    throw new ApiError(response.status, detail, {
+      requestId,
+      causeClass: classifyHttpStatus(response.status),
+      detail,
+    });
+  }
+  const content = await response.text();
+  const filename = parseContentDispositionFilename(response.headers.get('Content-Disposition')) ?? 'dashboard.znv';
+  let portableChanges: ZnvPortableChange[] = [];
+  const rawChanges = response.headers.get('X-Znv-Portable-Changes');
+  if (rawChanges) {
+    try {
+      const parsed = JSON.parse(rawChanges);
+      if (Array.isArray(parsed)) {
+        portableChanges = parsed as ZnvPortableChange[];
+      }
+    } catch {
+      portableChanges = [];
+    }
+  }
+  return { content, filename, portableChanges };
+}
+
+export async function previewImportZnv(
+  token: string,
+  rawJson: string,
+): Promise<ZnvImportPreviewResponse> {
+  const res = await apiFetch<Record<string, unknown>>(
+    '/api/v1/dashboards/import/preview',
+    token,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: rawJson,
+    },
+  );
+  const obj = asRecord(res);
+  const conflict = asRecord(obj.conflict);
+  return {
+    valid: Boolean(obj.valid),
+    id: asString(obj.id, ''),
+    title: asString(obj.title, 'Imported dashboard'),
+    version: asString(obj.version, '1.0.0'),
+    min_app_version: asString(obj.min_app_version, '0.1.0'),
+    origin: obj.origin === 'builtin' ? 'builtin' : 'imported',
+    signature_status:
+      obj.signature_status === 'verified'
+        ? 'verified'
+        : obj.signature_status === 'invalid'
+          ? 'invalid'
+          : 'unsigned',
+    warnings: Array.isArray(obj.warnings)
+      ? obj.warnings.filter((w): w is string => typeof w === 'string')
+      : [],
+    missing_metrics: Array.isArray(obj.missing_metrics)
+      ? obj.missing_metrics.filter((m): m is string => typeof m === 'string')
+      : [],
+    widget_count: asFiniteNumber(obj.widget_count) ?? 0,
+    conflict: {
+      exists: Boolean(conflict.exists),
+      dashboard_id: asNullableString(conflict.dashboard_id),
+      name: asNullableString(conflict.name),
+      can_replace: Boolean(conflict.can_replace),
+    },
+  };
+}
+
+export async function importDashboardZnv(
+  token: string,
+  rawJson: string,
+  conflictMode: ZnvConflictMode = 'copy',
+): Promise<ZnvImportResult> {
+  const res = await apiFetch<Record<string, unknown>>(
+    `/api/v1/dashboards/import?conflict_mode=${encodeURIComponent(conflictMode)}`,
+    token,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: rawJson,
+    },
+  );
+  const obj = asRecord(res);
+  return {
+    dashboard: normalizeDashboardRecord(obj.dashboard ?? obj),
+    origin: obj.origin === 'builtin' ? 'builtin' : 'imported',
+    signature_status:
+      obj.signature_status === 'verified'
+        ? 'verified'
+        : obj.signature_status === 'invalid'
+          ? 'invalid'
+          : 'unsigned',
+    conflict_mode: conflictMode,
+  };
+}
+
+export async function instantiateTemplate(
+  token: string,
+  templateId: string,
+): Promise<ZnvInstantiateResult> {
+  const res = await apiFetch<Record<string, unknown>>(
+    `/api/v1/dashboards/templates/${encodeURIComponent(templateId)}/instantiate`,
+    token,
+    {
+      method: 'POST',
+    },
+  );
+  const obj = asRecord(res);
+  return {
+    dashboard: normalizeDashboardRecord(obj.dashboard ?? obj),
+    origin: obj.origin === 'builtin' ? 'builtin' : 'imported',
+    signature_status:
+      obj.signature_status === 'verified'
+        ? 'verified'
+        : obj.signature_status === 'invalid'
+          ? 'invalid'
+          : 'unsigned',
+  };
 }
 
 export async function fetchDashboardTeams(token: string): Promise<DashboardTeamOption[]> {
@@ -1202,10 +1728,15 @@ export async function batchQueryDashboards(
       const vals = Array.isArray(sObj.values)
         ? (sObj.values.filter((p) => Array.isArray(p) && p.length >= 2) as Array<[number, string]>)
         : [];
+      const compareOffset = normalizeCompareOffset(sObj.compare_offset);
+      const bandRole =
+        sObj.band_role === 'min' || sObj.band_role === 'max' ? sObj.band_role : undefined;
       return {
         query_id: asString(sObj.query_id, 'A'),
         metric,
         values: vals,
+        ...(compareOffset ? { compare_offset: compareOffset } : {}),
+        ...(bandRole ? { band_role: bandRole } : {}),
       };
     });
     return {
@@ -1344,18 +1875,61 @@ export async function fetchDashboardLiveData(
       }
       const isMetricWidget =
         w.type === 'chart' ||
+        w.type === 'gauge' ||
+        w.type === 'bar_gauge' ||
+        w.type === 'heatmap' ||
         (w.type === 'number' && w.config.kpiKey === 'metric_latest') ||
         (w.type === 'table' && w.config.dataSource === 'metrics');
       if (!isMetricWidget) {
         continue;
       }
+      const widgetQueryOpts = toApiWidgetQueryOptions(w.config);
+      const includeBandOpt =
+        typeof widgetQueryOpts.include_band === 'boolean'
+          ? { include_band: widgetQueryOpts.include_band }
+          : {};
+      const formulaTrimmed = w.config.formula?.trim();
+      const compareTimeShift = widgetQueryOpts.time_shift;
       const widgetQueries = w.config.queries?.filter((q) => q.metricName.trim().length > 0) ?? [];
+
+      const finalizeQueries = (baseQueries: DashboardStructuredQuery[]): DashboardStructuredQuery[] => {
+        const out: DashboardStructuredQuery[] = [...baseQueries];
+        // UI-CRIT-2: Emit companion compare queries instead of shifting base queries.
+        if (compareTimeShift) {
+          for (const q of baseQueries) {
+            if (out.length >= MAX_QUERIES_PER_WIDGET) break;
+            if (q.disabled || q.formula) continue;
+            out.push({
+              ...q,
+              id: `${q.id}_cmp`,
+              time_shift: compareTimeShift,
+              include_band: false,
+            });
+          }
+        }
+        // UI-CRIT-1: Append a single derived formula query instead of spreading onto base queries.
+        if (
+          formulaTrimmed &&
+          !out.some((q) => Boolean(q.formula && q.formula.trim().length > 0)) &&
+          out.length < MAX_QUERIES_PER_WIDGET
+        ) {
+          const usedIds = new Set(out.map((q) => q.id));
+          const candidateIds = ['A', 'B', 'C', 'D', 'F', 'E'];
+          const nextId = candidateIds.find((cid) => !usedIds.has(cid)) ?? `F${out.length}`;
+          out.push({
+            id: nextId,
+            metric_name: '',
+            formula: formulaTrimmed,
+          });
+        }
+        return out.slice(0, MAX_QUERIES_PER_WIDGET);
+      };
+
       if (widgetQueries.length > 0) {
         metricByWidgetId.set(w.id, widgetQueries[0].metricName.trim());
-        batchWidgets.push({
-          widget_id: w.id,
-          top_n: w.config.topN?.n ?? null,
-          queries: widgetQueries.slice(0, MAX_QUERIES_PER_WIDGET).map((q, idx) => ({
+        const baseQueries: DashboardStructuredQuery[] = widgetQueries
+          .slice(0, MAX_QUERIES_PER_WIDGET)
+          .map((q, idx) => ({
             id: q.id || String.fromCharCode(65 + idx),
             metric_name: q.metricName.trim(),
             func: q.func ?? null,
@@ -1366,27 +1940,36 @@ export async function fetchDashboardLiveData(
               q.splitBy === 'host_id' || w.config.splitBy === 'host_id' ? ['host_id'] : [],
             matchers: varMatchers,
             disabled: q.disabled ?? false,
-          })),
+            ...includeBandOpt,
+          }));
+        batchWidgets.push({
+          widget_id: w.id,
+          top_n: w.config.topN?.n ?? null,
+          queries: finalizeQueries(baseQueries),
         });
         continue;
       }
-      const mName = w.config.metricName?.trim();
+      const mName =
+        w.config.metricName?.trim() ||
+        (w.type === 'heatmap' ? w.config.heatmapMetric?.trim() : undefined);
       if (!mName) {
         continue;
       }
       metricByWidgetId.set(w.id, mName);
+      const baseQueries: DashboardStructuredQuery[] = [
+        {
+          id: 'A',
+          metric_name: mName,
+          aggregation: w.config.aggregation,
+          by_labels: w.config.splitBy === 'host_id' ? ['host_id'] : [],
+          matchers: varMatchers,
+          ...includeBandOpt,
+        },
+      ];
       batchWidgets.push({
         widget_id: w.id,
         top_n: w.config.topN?.n ?? null,
-        queries: [
-          {
-            id: 'A',
-            metric_name: mName,
-            aggregation: w.config.aggregation,
-            by_labels: w.config.splitBy === 'host_id' ? ['host_id'] : [],
-            matchers: varMatchers,
-          },
-        ],
+        queries: finalizeQueries(baseQueries),
       });
     }
   } else {

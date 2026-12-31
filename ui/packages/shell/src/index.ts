@@ -1,6 +1,8 @@
 export {
   apiFetch,
   ApiError,
+  classifyHttpStatus,
+  getApiTenantId,
   serializeApiError,
   type ErrorCauseClass,
   type SerializedApiError,

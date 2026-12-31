@@ -10,6 +10,7 @@ import { EmptyState } from '@zenvora/design-system';
 import type { ResolvedTheme } from '@zenvora/shell';
 import type {
   DashboardLiveData,
+  DashboardTimeRange,
   DashboardVariables,
   DashboardWidget,
 } from './dashboardsApi';
@@ -30,6 +31,7 @@ export interface DashboardGridCanvasProps {
   liveData: DashboardLiveData;
   variables: DashboardVariables;
   theme: ResolvedTheme;
+  timeRange?: DashboardTimeRange;
   editMode?: boolean;
   kioskMode?: boolean;
   demoData?: boolean;
@@ -73,6 +75,7 @@ export function DashboardGridCanvas({
   liveData,
   variables,
   theme,
+  timeRange,
   editMode = false,
   kioskMode = false,
   demoData = false,
@@ -306,6 +309,7 @@ export function DashboardGridCanvas({
               liveData={liveData}
               variables={variables}
               theme={theme}
+              timeRange={timeRange}
               editMode={editMode}
               kioskMode={kioskMode}
               demoData={demoData}
