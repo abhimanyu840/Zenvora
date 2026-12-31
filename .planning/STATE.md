@@ -2,21 +2,25 @@
 gsd_state_version: "1.0"
 milestone: "v2.3 / v3.0 (parallel)"
 milestone_name: "Validation, Hardening & Gap Closure (v2.3) + Canonical Architecture & TCO (v3.0)"
-current_phase: "19a (v2.3) / 58 (v3.0)"
-current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 58 (Hosted Deployment & Pilot Readiness — executed, UAT verified_local_with_deferred_live_validation)"
-status: phase_58_uat_verified_local_with_deferred_live_validation
-stopped_at: "Phase 55 (576ba11), Phase 56 (e4cd2d8), Phase 57 (06ef7ba) committed on main; Phase 58 (58-01..58-05) executed uncommitted, EGM review/drift reconciled (docs/designs/2026-12-24_DRIFT_REPORT.md, goldfish_review_report.md), and 58-UAT.md completed (7/7 local pass, 2 exceptions [S6, S8], 4 deferred [OQ-1..OQ-4, Stage 1, Stage 2a/2b/2c, HUMAN REVIEW] -> DEFERRED_TO_REAL_SERVER_VALIDATION)"
-last_updated: "2026-12-24T00:45:00Z"
-last_activity: 2026-12-24
-last_activity_desc: "Phase 58 UAT (58-UAT.md) completed: 7/7 local checks passed post-EGM drift fixes; Stage 1/2, OQ-1..OQ-4, S6, S8, and [HUMAN REVIEW] remain DEFERRED_TO_REAL_SERVER_VALIDATION"
-state_head: 06ef7bab6c5b0ba1b784afdbec28da7e9c2578c0
+current_phase: "19a (v2.3) / 62 (v3.0)"
+current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 62 (Dashboards v2 Drift Closure — executed locally, uncommitted, 7/7 wiring drifts closed)"
+status: phase_62_verified_local_pending_live_stack
+stopped_at: "Phase 61 & Phase 62 executed locally (uncommitted); 62-VERIFICATION.md 5/5 automated pass (6/6 znv OK, 125/125 pytest, 36/36 Vitest, 0 MFE violations, tsc+i18n exit 0); HR-D1..HR-D9 NOT REVIEWED"
+last_updated: "2026-12-30T02:51:00Z"
+last_activity: 2026-12-30
+last_activity_desc: "Executed Phase 62 drift closure (3/3 plans, 2 waves): 7/7 live wiring drifts closed and verified"
+state_head: de4e111
 progress:
   v2_3_phase_19a: "7/7 plans executed, status: human_needed"
   v3_0_phase_54: "7/7 plans executed (54-01..54-07), committed (6178eef, f24793a, 4cbd153, 25d03bd)"
   v3_0_phase_55: "committed (576ba11); human/real-server reviews deferred (merged into register rows 10a..10f)"
   v3_0_phase_56: "committed (e4cd2d8); human/real-server reviews deferred"
   v3_0_phase_57: "committed (06ef7ba); UAT 6/6 pass (verified_with_deferred_reviews); Stage 1 S1/S6/S8 re-run under Phase 58 Gate 0"
-  v3_0_phase_58: "5/5 plans executed (58-01..58-05, uncommitted on 06ef7ba); EGM review/drift reconciled; 58-UAT.md completed (verified_local_with_deferred_live_validation; Stage 1/2 & OQ-1..OQ-4 DEFERRED_TO_REAL_SERVER_VALIDATION)"
+  v3_0_phase_58: "committed (5697e75); 5/5 plans + 58-UAT.md (7/7 local pass; Stage 1/2 VM & pilot DEFERRED_TO_REAL_SERVER_VALIDATION)"
+  v3_0_phase_59: "committed (7d5971b); 4 plans on disk (59-01..59-04, no SUMMARY.md); [HUMAN REVIEW] deferred"
+  v3_0_phase_60: "5/5 plans executed & committed (9586457..de4e111); 60-UAT.md automated 4/4 pass, live stack UAT pending; [HUMAN REVIEW] deferred on 4bcdecc & c9c7ac7"
+  v3_0_phase_61: "6/6 plans executed locally (uncommitted, 4 waves); 61-VERIFICATION.md & 61-UAT.md 5/5 automated pass, live stack UAT pending; HR-D1..HR-D9 NOT REVIEWED"
+  v3_0_phase_62: "3/3 plans executed locally (uncommitted, 2 waves); 7/7 wiring drifts closed; 62-VERIFICATION.md 5/5 automated pass"
 ---
 
 # Project State
@@ -32,14 +36,17 @@ See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 ## Current Position
 
-- **Baseline `HEAD`:** `06ef7ba` (`06ef7bab6c5b0ba1b784afdbec28da7e9c2578c0`) on `main`.
+- **Baseline `HEAD`:** `de4e111` (`docs(planning): register and commit Phase 60 plans and summaries`) on `main`.
 - **`v2.3` Track — Phase 19a (Scale & Gateway Design):** `7 of 7` plans executed (`19a-01..07`; `23/23` must-haves verified); `Status: human_needed` (see `19a-VERIFICATION.md`).
 - **`v3.0` Track — Phase 54 (Stabilization Closeout):** Committed (`6178eef`, `f24793a`, `4cbd153`, `25d03bd`).
 - **`v3_0` Track — Phase 55 (Site Collector & WAN Edge):** Committed (`576ba11`); 6 `[HUMAN REVIEW]` items (`T-55-01..10`) merged into `docs/validation/real-server-validation-register.md` rows `10a..10f` (`DEFERRED_TO_REAL_SERVER_VALIDATION`).
 - **`v3.0` Track — Phase 56 (Storage Reliability):** Committed (`e4cd2d8`); human/real-server reviews deferred.
 - **`v3.0` Track — Phase 57 (TCO Benchmarks, E2E & Release Gate):** Committed (`06ef7ba`); `57-UAT.md` `6/6` passed (`verified_with_deferred_reviews`).
-- **`v3.0` Track — Phase 58 (Hosted Deployment & Pilot Readiness):** `5 of 5` plans executed (`58-01..58-05`, uncommitted on `06ef7ba`); EGM drift review (`docs/designs/2026-12-24_DRIFT_REPORT.md`) and Goldfish fixes (`goldfish_review_report.md`) reconciled; `58-UAT.md` completed (`verified_local_with_deferred_live_validation`: `7` local checks `pass`, `2` exceptions [`S6` `EXCEPTION_PENDING_PACKAGE_APPROVAL`, `S8` `1/264` Newman latency flake `661ms` vs `<500ms`], `4` deferred [`OQ-1..OQ-4`, Stage 1 Linux VM, Stage 2a/2b/2c pilot, `[HUMAN REVIEW]`]). Stage 1 & Stage 2 verdicts remain `DEFERRED_TO_REAL_SERVER_VALIDATION` (`docs/validation/phase-58-pilot-report.md`).
-- **Last activity:** 2026-12-24 — Completed non-interactive Phase 58 UAT (`58-UAT.md`) after Plans `58-01..58-05` and EGM/Goldfish drift reconciliation; updated `.planning/STATE.md` (no git commit).
+- **`v3.0` Track — Phase 58 (Hosted Deployment & Pilot Readiness):** Committed (`5697e75`); `5 of 5` plans executed (`58-01..58-05`); `58-UAT.md` completed (`verified_local_with_deferred_live_validation`: `7` local checks `pass`, `2` exceptions [`S6`, `S8`], `4` deferred -> `DEFERRED_TO_REAL_SERVER_VALIDATION`).
+- **`v3.0` Track — Phase 59 (Agent Enrollment Bootstrap & Installer):** Committed (`7d5971b`); `4` plans on disk (`59-01..59-04`, no `SUMMARY.md` files); `[HUMAN REVIEW]` required for enrollment tokens & sub-CA CSR signing (`DEFERRED_TO_REAL_SERVER_VALIDATION`).
+- **UI Workspace Migration:** Committed (`99c81bd`) — migrated frontend to Turborepo + Bun workspaces with `@zenvora/styles` and Next.js web app.
+- **`v3.0` Track — Phase 60 (Dashboards v2 — Phase A):** `5 of 5` plans executed & committed (`9586457..de4e111`, `60-01..60-05-SUMMARY.md`); `[HUMAN REVIEW]` deferred on `4bcdecc` (kiosk `token_meta`/URL stripping) and `c9c7ac7` (batched query tenant cache keys). Live stack UAT tracked in `60-UAT.md`.
+- **Last activity:** 2026-12-30 — Synced `.planning/STATE.md` to `de4e111`, registered Phase 59 in `.planning/ROADMAP.md`, and started Phase 60 verification/UAT.
 
 ## Performance Metrics
 

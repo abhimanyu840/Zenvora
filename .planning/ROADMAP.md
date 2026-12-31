@@ -300,6 +300,20 @@
   - [ ] `58-04-PLAN.md` — `scripts/bootstrap-hosted-lite.sh` (`--entrypoint /usr/local/bin/pki`, dynamic `GATEWAY_UID`/`GATEWAY_GID` `10001:101`, `0750` `${PKI_DIR}`, `--user 0:0` `bootstrap-hosted`, internal `/readyz`), `docs/operations/hosted-lite-deployment-guide.md`, and local Compose/Valkey/SSE checks (Wave 3)
   - [ ] `58-05-PLAN.md` — Human-gated Stage 1 live Linux VM (`HOSTED_READY`), Stage 2 outbound pilot (`2a` Linux host, `2b` SNMP/Brocade two-tier, `2c` UI/SSE/alert), and honest `docs/validation/phase-58-pilot-report.md` (Wave 4)
 
+### Phase 59: Self-Service Agent Enrollment & Bootstrap
+**Goal:** Make the UI "Add a server" one-line Linux install command work end-to-end over standard HTTPS while keeping the native agent gRPC listener (`:9443`) strictly mTLS (`ClientAuth: tls.RequireAndVerifyClientCert`). Adds fail-closed sub-CA CSR signing in `api/`, `GET /api/v1/agent-dist/*` artifact serving, `deploy/agent/install.sh` (`systemd` default + `--no-systemd`), and aligned UI onboarding wizards (`AddServerWizard.tsx`, `AgentOnboardingTab.tsx`).
+**Depends on:** Phase 58 (`5697e75`)
+**Requirements:** P59-CFG, P59-SIGN, P59-ENROLL, P59-CMD, P59-SEC, P59-SUBCA, P59-DIST, P59-INSTALL, P59-UI, P59-E2E
+**Success Criteria** (what must be TRUE):
+  1. `POST /api/v1/agents/enroll` validates CSR signature/key strength, rejects client-supplied SAN/CA extensions, atomically consumes single-use tokens via `consume_enrollment_token()`, and fails closed (`503`) if enrollment CA cert/key are unconfigured (`[HUMAN REVIEW]`).
+  2. `GET /api/v1/agent-dist/*` serves only allowlisted artifacts (`install.sh`, `ca.crt`, `checksums.sha256`, `agent-core-linux-{amd64,arm64}`) with no path traversal, and `build_install_commands()` emits real SHA-256 CA pins (no placeholders).
+  3. `deploy/agent/install.sh` generates ECDSA P-256 key/CSR locally via `openssl`, verifies CA pin & checksums, installs `systemd` unit (`0600` `/etc/zenvora/agent.env`), and both UI wizards consume the aligned API.
+**Plans:** 4 plans (3 waves) — **Committed (`7d5971b`, `[HUMAN REVIEW]` deferred; no `SUMMARY.md` files on disk)**
+  - [x] `59-01-PLAN.md` — Enrollment config & sub-CA CSR signing service (`api/app/services/agent_enrollment.py`) `[HUMAN REVIEW]` (Wave 1)
+  - [x] `59-02-PLAN.md` — Extend enrollment endpoint, artifact serving & hardening (`api/app/routers/connections.py`) `[HUMAN REVIEW]` (Wave 2)
+  - [x] `59-03-PLAN.md` — Enrollment sub-CA, Caddy dist serving, `stage-agent-dist.sh` & Linux `install.sh` `[HUMAN REVIEW]` (Wave 2)
+  - [x] `59-04-PLAN.md` — Align `AddServerWizard.tsx` and `AgentOnboardingTab.tsx` UI flows & local E2E check (Wave 3)
+
 ### Phase 60: Dashboards v2 — Phase A (Bug Fixes, Batched Query, `@zenvora/metric-kit` & Demo Built-ins)
 **Goal:** Make Zenvora dashboards usable, accurate, and visually rich for a live demo by fixing existing root-cause bugs first, adding a bounded batched query endpoint (`POST /api/v1/dashboards/query`), extracting shared pickers/catalog into `@zenvora/metric-kit` with a cross-MFE boundary check, adding multi-series `by (host_id)` charts, Top N horizontal bars, a 4-query editor, and 3 built-in templates (`fleet_overview`, `server_detail`, `problems_alerts`) — with no Postgres migration (`00029_*`) and no `.znv` format infrastructure. (Note: Phase 59 exists separately on disk under `.planning/phases/59-agent-enrollment-bootstrap/`.)
 **Depends on:** Baseline `03ce3b3` (`[HUMAN REVIEW]` deferred on `4bcdecc` kiosk token fix and `c9c7ac7` batched query tenant cache keys)
@@ -314,3 +328,26 @@
   - [x] `60-04-PLAN.md` — `api/app/dashboard_query.py`, `POST /api/v1/dashboards/query` `[HUMAN REVIEW]`, visible-only loading & `AbortController` (`c9c7ac7`) (Wave 2)
   - [x] `60-03-PLAN.md` — Extract `@zenvora/metric-kit` and add dependency-free `ui/scripts/check-mfe-boundaries.mjs` (`32cc554`) (Wave 3)
   - [x] `60-05-PLAN.md` — Additive widget JSON, multi-series ECharts, Top N bars, 4-query editor, 3 built-ins & synthetic p95 benchmark (`0cedc7b`, U13 alignment `e65f286`) (Wave 4)
+
+### Phase 61: Dashboards v2 — Phase B (`.znv` Portability, Migration `00029`, Formulas, Rich Widgets & Full Built-ins)
+**Goal:** Complete Dashboards v2 per [60-dahboard-modifications.md](../docs/designs/60-dahboard-modifications.md) and [61-CONTEXT.md](phases/61-dashboards-v2-phase-b/61-CONTEXT.md): full `.znv` v1 JSON envelope + Draft 2020-12 schema + export/import preview + `scripts/znv` CLI, reversible Postgres migration `00029` (`schema_version`, `template_id`, `template_version`), bounded formula engine, dual y-axis, compare-to-previous-period, min/max bands, annotations, 6 new widget types (Gauge/Bar gauge, Alerts list, Logs panel, SLO/service health, Fleet Heatmap, Status Grid), and all 5 remaining built-in dashboards (with Telegraf hidden until Influx ingest exists).
+**Depends on:** Phase 60 (`de4e111`)
+**Requirements:** DB1-01, DB1-03, DB1-05, DB2-01, DB2-03, DB2-04, DB2-05, DB2-06, DB2-07, DB4-01..DB4-06, DB5-01..DB5-05
+**Status:** Executed locally (`6/6` plans in `4` waves; `61-VERIFICATION.md` / `61-UAT.md` `5/5` automated checks pass; live stack UAT pending; `HR-D1..HR-D9` `[HUMAN REVIEW]` **NOT REVIEWED**)
+**Plans:** 6 plans (4 waves) — **Executed locally (uncommitted)**
+  - [x] `61-01-PLAN.md` — Migration `00029`, `.znv` v1 Draft 2020-12 schema, strict validator, hostile fixtures & `scripts/znv` CLI `[HUMAN REVIEW]` (Wave 1)
+  - [x] `61-02-PLAN.md` — Bounded formula engine & `dashboard_query.py` extensions (compare `1h`/`1d`/`7d`, min/max bands) `[HUMAN REVIEW]` (Wave 1)
+  - [x] `61-03-PLAN.md` — `TemplateSource` loader, v1→v2 read upgrader & `.znv` export/import/instantiate API `[HUMAN REVIEW]` (Wave 2)
+  - [x] `61-04-PLAN.md` — Dual y-axis, compare overlay, bands, annotations & 6 new widgets (Gauge/Bar gauge, Alerts, Logs, SLO, Heatmap, Status Grid) `[HUMAN REVIEW]` (Wave 2)
+  - [x] `61-05-PLAN.md` — `.znv` Export/Import UI, formula editor & 5 remaining built-in `.znv` dashboards (hidden Telegraf) `[HUMAN REVIEW]` (Wave 3)
+  - [x] `61-06-PLAN.md` — CI `.znv` gate, full verification battery & `61-VERIFICATION.md` / `61-UAT.md` (Wave 4)
+
+### Phase 62: Dashboards v2 — Drift Closure & Live Wiring Fixes
+**Goal:** Close the 7 concrete live wiring drifts found by `/egm-drift-report` ([2026-12-30_DRIFT_REPORT.md](../docs/designs/2026-12-30_DRIFT_REPORT.md)): preserve non-`host`/`group` `.znv` variables, align `template_key` max length (`64→128`), preserve `visibility`/`team_id` on `conflict_mode="replace"`, promote widget-level `formula` into `queries[]`, fix `schema_compat.py` docstring, wire `toApiWidgetQueryOptions()` + `gauge`/`bar_gauge`/`heatmap` into `batchWidgets`, and reconcile `seriesOverrides` fields.
+**Depends on:** Phase 61 (uncommitted)
+**Requirements:** DRIFT-BE-01..DRIFT-BE-05, DRIFT-FE-01..DRIFT-FE-04, DRIFT-VERIFY-01
+**Status:** Executed locally (`3/3` plans in `2` waves; `62-VERIFICATION.md` `5/5` automated pass; `7/7` wiring drifts closed; `HR-D1..HR-D9` `[HUMAN REVIEW]` remain **NOT REVIEWED**)
+**Plans:** 3 plans (2 waves) — **Executed locally (uncommitted)**
+  - [x] `62-01-PLAN.md` — Backend drift closure (`_normalize_variables`, `template_key`, `replace`, widget `formula` promotion, docstring) (Wave 1)
+  - [x] `62-02-PLAN.md` — Frontend batch-query & `seriesOverrides` drift closure (Wave 1)
+  - [x] `62-03-PLAN.md` — Verification battery & drift report closure (Wave 2)
