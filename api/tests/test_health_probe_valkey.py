@@ -301,8 +301,8 @@ def test_readyz_endpoint_uses_valkey_auth(
         )
         with TestClient(app_bad) as client:
             r = client.get("/readyz")
-            assert r.status_code == 503
-            assert r.json() == {"status": "not_ready", "failing": ["valkey"]}
+            assert r.status_code == 200
+            assert r.json() == {"status": "ready", "valkey": "degraded"}
 
         app_noauth = create_app(
             Settings(
@@ -316,7 +316,7 @@ def test_readyz_endpoint_uses_valkey_auth(
         )
         with TestClient(app_noauth) as client:
             r = client.get("/readyz")
-            assert r.status_code == 503
-            assert r.json() == {"status": "not_ready", "failing": ["valkey"]}
+            assert r.status_code == 200
+            assert r.json() == {"status": "ready", "valkey": "degraded"}
     finally:
         auth_srv.stop()

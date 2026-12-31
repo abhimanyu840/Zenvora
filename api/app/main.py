@@ -199,14 +199,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asyncio.to_thread(_check_valkey),
             return_exceptions=True,
         )
+        pg_ok = not isinstance(results[0], Exception) and results[0] is True
+        ch_ok = not isinstance(results[1], Exception) and results[1] is True
+        valkey_ok = not isinstance(results[2], Exception) and results[2] is True
         failing = [
             name
-            for name, res in zip(("postgres", "clickhouse", "valkey"), results, strict=True)
-            if isinstance(res, Exception) or res is not True
+            for name, ok in (("postgres", pg_ok), ("clickhouse", ch_ok))
+            if not ok
         ]
         if failing:
+            payload: dict[str, object] = {"status": "not_ready", "failing": failing}
+            if not valkey_ok:
+                payload["valkey"] = "degraded"
+            return JSONResponse(payload, status_code=503)
+        if not valkey_ok:
             return JSONResponse(
-                {"status": "not_ready", "failing": failing}, status_code=503
+                {"status": "ready", "valkey": "degraded"}, status_code=200
             )
         return JSONResponse({"status": "ready"}, status_code=200)
 

@@ -31,6 +31,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/abhimanyu840/Zenvora/storage"
+	chmigrate "github.com/abhimanyu840/Zenvora/storage/clickhouse"
 )
 
 const (
@@ -48,7 +49,9 @@ const (
 	envAppDBPasswordFile   = "ZENVORA_APP_DB_PASSWORD_FILE"
 	envMigratorPassword    = "ZENVORA_MIGRATOR_DB_PASSWORD"
 	envMigratorPasswordDir = "ZENVORA_MIGRATOR_DB_PASSWORD_FILE"
+	envCHReplicated        = "ZENVORA_CH_REPLICATED"
 
+	defaultCHCluster          = "zenvora_ha"
 	defaultBootstrapTokenName = "hosted-pilot-admin"
 	bootstrapTokenPrefixBytes = 4
 	bootstrapTokenSecretBytes = 32
@@ -97,6 +100,8 @@ func run(ctx context.Context, args []string) error {
 
 	fsFlags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	target := fsFlags.String("target", "all", "migration target: all, clickhouse, or postgres")
+	chReplicated := fsFlags.Bool("ch-replicated", strings.EqualFold(strings.TrimSpace(os.Getenv(envCHReplicated)), "true"), "rewrite ClickHouse 00001..00004 migrations to Replicated*MergeTree + ON CLUSTER (opt-in HA)")
+	chCluster := fsFlags.String("ch-cluster", defaultCHCluster, "ClickHouse cluster name used when --ch-replicated is enabled")
 	allowDevSeed := fsFlags.Bool("allow-dev-seed", false, "explicitly allow inserting hardcoded dev seed credentials outside dev/local")
 	tenantName := fsFlags.String("tenant-name", "", "pilot tenant display name (required for bootstrap-hosted)")
 	tenantSlug := fsFlags.String("tenant-slug", "", "pilot tenant slug matching ^[a-z0-9][a-z0-9-]{0,62}$ (required for bootstrap-hosted)")
@@ -118,7 +123,15 @@ func run(ctx context.Context, args []string) error {
 	switch cmd {
 	case "up", "down", "status":
 		if *target == "all" || *target == "clickhouse" {
-			if err := runGoose(ctx, "clickhouse", chDSN, storage.ClickHouseMigrations, "clickhouse/migrations", cmd); err != nil {
+			var chFS fs.FS = storage.ClickHouseMigrations
+			if *chReplicated {
+				var err error
+				chFS, err = chmigrate.WrapReplicatedFS(storage.ClickHouseMigrations, "clickhouse/migrations", *chCluster)
+				if err != nil {
+					return fmt.Errorf("clickhouse replicated wrapper: %w", err)
+				}
+			}
+			if err := runGoose(ctx, "clickhouse", chDSN, chFS, "clickhouse/migrations", cmd); err != nil {
 				return fmt.Errorf("clickhouse %s: %w", cmd, err)
 			}
 		}

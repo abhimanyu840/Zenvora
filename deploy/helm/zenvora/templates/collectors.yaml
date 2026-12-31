@@ -8,6 +8,7 @@ metadata:
     {{- include "zenvora.labels" . | nindent 4 }}
     {{- include "zenvora.componentLabels" (dict "root" . "component" "collectors") | nindent 4 }}
 spec:
+  # Keep collectors at replicas: 1 (no HPA) until P55-06 lease sharding lands; SHARD_INDEX is hardcoded to "0".
   replicas: {{ .Values.collectors.replicas }}
   selector:
     matchLabels:
@@ -21,6 +22,10 @@ spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.collectors.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        {{- include "zenvora.topologySpread" (dict "root" . "component" "collectors" "maxSkew" .Values.collectors.topologySpreadConstraints.maxSkew "topologyKey" .Values.collectors.topologySpreadConstraints.topologyKey "whenUnsatisfiable" .Values.collectors.topologySpreadConstraints.whenUnsatisfiable) | nindent 8 }}
       {{- end }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
@@ -45,6 +50,12 @@ spec:
               value: {{ .Values.collectors.shardCount | quote }}
             - name: POLL_INTERVAL_SECONDS
               value: {{ .Values.collectors.pollIntervalSeconds | quote }}
+          {{- if .Values.collectors.preStop.enabled }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          {{- end }}
           resources:
             {{- toYaml .Values.collectors.resources | nindent 12 }}
           volumeMounts:
@@ -59,4 +70,8 @@ spec:
         - name: tls-certs
           secret:
             secretName: {{ include "zenvora.gatewayTlsSecretName" . }}
+{{- if .Values.collectors.pdb.enabled }}
+---
+{{- include "zenvora.pdb" (dict "root" . "component" "collectors" "minAvailable" .Values.collectors.pdb.minAvailable) }}
+{{- end }}
 {{- end }}

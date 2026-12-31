@@ -1,13 +1,22 @@
 {{- if and .Values.kafka.enabled (ne .Values.global.profile "lite") }}
+{{- $fullname := include "zenvora.fullname" . -}}
+{{- $clusterName := printf "%s-kafka" $fullname -}}
+{{- $poolName := printf "%s-kafka-pool" $fullname -}}
+{{- $replicas := int .Values.kafka.replicas -}}
+{{- $rf := min $replicas 3 -}}
+{{- $minIsr := 1 -}}
+{{- if gt $replicas 1 -}}
+{{- $minIsr = 2 -}}
+{{- end -}}
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaNodePool
 metadata:
-  name: {{ include "zenvora.fullname" . }}-kafka-pool
+  name: {{ $poolName }}
   labels:
     {{- include "zenvora.labels" . | nindent 4 }}
-    strimzi.io/cluster: {{ include "zenvora.fullname" . }}-kafka
+    strimzi.io/cluster: {{ $clusterName }}
 spec:
-  replicas: {{ .Values.kafka.replicas }}
+  replicas: {{ $replicas }}
   roles:
     - controller
     - broker
@@ -22,13 +31,35 @@ spec:
     {{- toYaml .Values.kafka.resources | nindent 4 }}
   template:
     pod:
+      metadata:
+        labels:
+          {{- include "zenvora.componentLabels" (dict "root" . "component" "kafka") | nindent 10 }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+      affinity:
+        podAntiAffinity:
+          {{- if (.Values.kafka.ha).strictAntiAffinity }}
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  strimzi.io/cluster: {{ $clusterName }}
+                  strimzi.io/pool-name: {{ $poolName }}
+              topologyKey: kubernetes.io/hostname
+          {{- else }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    strimzi.io/cluster: {{ $clusterName }}
+                    strimzi.io/pool-name: {{ $poolName }}
+                topologyKey: kubernetes.io/hostname
+          {{- end }}
 ---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: Kafka
 metadata:
-  name: {{ include "zenvora.fullname" . }}-kafka
+  name: {{ $clusterName }}
   labels:
     {{- include "zenvora.labels" . | nindent 4 }}
   annotations:
@@ -44,12 +75,43 @@ spec:
         type: internal
         tls: false
     config:
-      offsets.topic.replication.factor: {{ min (int .Values.kafka.replicas) 3 }}
-      transaction.state.log.replication.factor: {{ min (int .Values.kafka.replicas) 3 }}
-      transaction.state.log.min.isr: {{ if gt (int .Values.kafka.replicas) 1 }}2{{ else }}1{{ end }}
-      default.replication.factor: {{ min (int .Values.kafka.replicas) 3 }}
-      min.insync.replicas: {{ if gt (int .Values.kafka.replicas) 1 }}2{{ else }}1{{ end }}
+      offsets.topic.replication.factor: {{ $rf }}
+      transaction.state.log.replication.factor: {{ $rf }}
+      transaction.state.log.min.isr: {{ $minIsr }}
+      default.replication.factor: {{ $rf }}
+      min.insync.replicas: {{ $minIsr }}
+      unclean.leader.election.enable: false
   entityOperator:
     topicOperator: {}
     userOperator: {}
+{{- if and .Values.kafka.pdb .Values.kafka.pdb.enabled }}
+{{- $kafkaMinAvailable := 1 }}
+{{- if ge $replicas 3 }}
+{{- $kafkaMinAvailable = default 2 .Values.kafka.pdb.minAvailable }}
+{{- end }}
+---
+{{ include "zenvora.pdb" (dict "root" . "component" "kafka" "minAvailable" $kafkaMinAvailable) }}
+{{- end }}
+{{- $partitions := default 6 (.Values.kafka.topicDefaults).partitions }}
+{{- $retentionMs := default 604800000 (.Values.kafka.topicDefaults).retentionMs }}
+{{- range $rawTopic := splitList "," .Values.kafka.topics }}
+{{- $topic := trim $rawTopic }}
+{{- if $topic }}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: {{ printf "%s-%s" $fullname $topic | trunc 253 | trimSuffix "-" }}
+  labels:
+    {{- include "zenvora.labels" $ | nindent 4 }}
+    strimzi.io/cluster: {{ $clusterName }}
+spec:
+  topicName: {{ $topic | quote }}
+  partitions: {{ $partitions }}
+  replicas: {{ $rf }}
+  config:
+    retention.ms: {{ $retentionMs }}
+    min.insync.replicas: {{ $minIsr }}
+{{- end }}
+{{- end }}
 {{- end }}

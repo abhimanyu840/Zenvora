@@ -13,6 +13,12 @@ metadata:
     {{- include "zenvora.componentLabels" (dict "root" . "component" "storage-writer") | nindent 4 }}
 spec:
   replicas: {{ .Values.storageWriter.replicas }}
+  # Note: maxUnavailable: 0 is advisory until storage-writer defines a readinessProbe.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       {{- include "zenvora.componentLabels" (dict "root" . "component" "storage-writer") | nindent 6 }}
@@ -22,9 +28,14 @@ spec:
         {{- include "zenvora.labels" . | nindent 8 }}
         {{- include "zenvora.componentLabels" (dict "root" . "component" "storage-writer") | nindent 8 }}
     spec:
+      terminationGracePeriodSeconds: 30
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.storageWriter.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        {{- include "zenvora.topologySpread" (dict "root" . "component" "storage-writer" "maxSkew" .Values.storageWriter.topologySpreadConstraints.maxSkew "topologyKey" .Values.storageWriter.topologySpreadConstraints.topologyKey "whenUnsatisfiable" .Values.storageWriter.topologySpreadConstraints.whenUnsatisfiable) | nindent 8 }}
       {{- end }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
@@ -50,6 +61,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "zenvora.clickhouseSecretName" . }}
                   key: dsn
+          {{- if .Values.storageWriter.preStop.enabled }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          {{- end }}
           resources:
             {{- toYaml .Values.storageWriter.resources | nindent 12 }}
           volumeMounts:
@@ -58,4 +75,12 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+{{- if .Values.storageWriter.pdb.enabled }}
+---
+{{- include "zenvora.pdb" (dict "root" . "component" "storage-writer" "minAvailable" .Values.storageWriter.pdb.minAvailable) }}
+{{- end }}
+{{- if .Values.storageWriter.hpa.enabled }}
+---
+{{- include "zenvora.hpa" (dict "root" . "component" "storage-writer" "minReplicas" .Values.storageWriter.hpa.minReplicas "maxReplicas" .Values.storageWriter.hpa.maxReplicas "targetCPUUtilizationPercentage" .Values.storageWriter.hpa.targetCPUUtilizationPercentage) }}
+{{- end }}
 {{- end }}

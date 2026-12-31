@@ -9,6 +9,11 @@ metadata:
     {{- include "zenvora.componentLabels" (dict "root" . "component" "ui") | nindent 4 }}
 spec:
   replicas: {{ .Values.ui.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       {{- include "zenvora.componentLabels" (dict "root" . "component" "ui") | nindent 6 }}
@@ -18,9 +23,14 @@ spec:
         {{- include "zenvora.labels" . | nindent 8 }}
         {{- include "zenvora.componentLabels" (dict "root" . "component" "ui") | nindent 8 }}
     spec:
+      terminationGracePeriodSeconds: 30
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.ui.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        {{- include "zenvora.topologySpread" (dict "root" . "component" "ui" "maxSkew" .Values.ui.topologySpreadConstraints.maxSkew "topologyKey" .Values.ui.topologySpreadConstraints.topologyKey "whenUnsatisfiable" .Values.ui.topologySpreadConstraints.whenUnsatisfiable) | nindent 8 }}
       {{- end }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
@@ -37,6 +47,12 @@ spec:
           env:
             - name: ZENVORA_API_UPSTREAM
               value: {{ printf "http://%s-api:%d" $fullname (int .Values.api.service.port) | quote }}
+          {{- if .Values.ui.preStop.enabled }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /
@@ -103,5 +119,13 @@ spec:
   tls:
     termination: {{ .Values.ui.route.tlsTermination | default "edge" }}
     insecureEdgeTerminationPolicy: Redirect
+{{- end }}
+{{- if .Values.ui.pdb.enabled }}
+---
+{{- include "zenvora.pdb" (dict "root" . "component" "ui" "minAvailable" .Values.ui.pdb.minAvailable) }}
+{{- end }}
+{{- if .Values.ui.hpa.enabled }}
+---
+{{- include "zenvora.hpa" (dict "root" . "component" "ui" "minReplicas" .Values.ui.hpa.minReplicas "maxReplicas" .Values.ui.hpa.maxReplicas "targetCPUUtilizationPercentage" .Values.ui.hpa.targetCPUUtilizationPercentage) }}
 {{- end }}
 {{- end }}

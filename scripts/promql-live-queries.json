@@ -1,0 +1,86 @@
+[
+  {
+    "id": "instant-selector",
+    "query": "system_cpu_utilization",
+    "type": "instant",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "instant-label-matcher-eq",
+    "query": "system_cpu_utilization{env=\"prod\"}",
+    "type": "instant",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "instant-label-matcher-regex",
+    "query": "system_cpu_utilization{host_id=~\"web-.*\"}",
+    "type": "instant",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-avg-over-time-1m",
+    "query": "avg_over_time(system_cpu_utilization[5m])",
+    "type": "range",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-rate-counter-5m",
+    "query": "rate(http_requests_total[5m])",
+    "type": "range",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-sum-by-host",
+    "query": "sum by (host_id) (system_cpu_utilization)",
+    "type": "range",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-avg-by-host",
+    "query": "avg by (host_id) (system_cpu_utilization)",
+    "type": "range",
+    "step": "300s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-min-by-host",
+    "query": "min by (host_id) (system_cpu_utilization)",
+    "type": "range",
+    "step": "300s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-max-by-host",
+    "query": "max by (host_id) (system_cpu_utilization)",
+    "type": "range",
+    "step": "300s",
+    "match": "value_tol"
+  },
+  {
+    "id": "range-quantile-p95",
+    "query": "quantile by (host_id) (0.95, system_cpu_utilization)",
+    "type": "range",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "instant-sum-over-rate",
+    "query": "sum by (host_id) (rate(http_requests_total[5m]))",
+    "type": "instant",
+    "step": "60s",
+    "match": "value_tol"
+  },
+  {
+    "id": "instant-unsupported-without",
+    "query": "sum without (host_id) (system_cpu_utilization)",
+    "type": "instant",
+    "step": "60s",
+    "match": "error_400_bad_data"
+  }
+]

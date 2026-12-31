@@ -1,0 +1,77 @@
+# Opt-in High-Availability overlay for Zenvora Helm chart.
+# Enables ClickHouse Keeper (3-node Raft quorum), replicated ClickHouse (2 replicas),
+# Kafka KRaft strict anti-affinity + PDB, CloudNativePG 3-instance Postgres HA, and Valkey PDB.
+# Usage: helm upgrade --install zenvora deploy/helm/zenvora -f deploy/helm/zenvora/values-ha.yaml
+
+kafka:
+  ha:
+    strictAntiAffinity: true
+  pdb:
+    enabled: true
+    minAvailable: 2
+
+clickhouse:
+  replicas: 2
+  ha:
+    enabled: true
+    keeperReplicas: 3
+    clusterName: "zenvora_ha"
+
+postgres:
+  ha:
+    mode: "cnpg"
+    instances: 3
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+valkey:
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+api:
+  replicas: 2
+  topologySpreadConstraints:
+    enabled: true
+  pdb:
+    enabled: true
+    minAvailable: 1
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+ui:
+  replicas: 2
+  topologySpreadConstraints:
+    enabled: true
+  pdb:
+    enabled: true
+    minAvailable: 1
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+storageWriter:
+  replicas: 2
+  topologySpreadConstraints:
+    enabled: true
+  pdb:
+    enabled: true
+    minAvailable: 1
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+# collectors stays at replicas: 1 (no HPA) until P55-06 lease sharding lands (SHARD_INDEX is hardcoded to "0").
+collectors:
+  replicas: 1
+  pdb:
+    enabled: false
+    minAvailable: 1

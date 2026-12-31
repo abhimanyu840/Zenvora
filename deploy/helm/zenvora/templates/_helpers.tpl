@@ -121,3 +121,76 @@ lite
 {{ default "kafka" .Values.gateway.queueBackend }}
 {{- end -}}
 {{- end }}
+
+{{/*
+Reusable PodDisruptionBudget helper.
+Usage: {{ include "zenvora.pdb" (dict "root" . "component" "clickhouse-keeper" "minAvailable" 2) }}
+Optional keys: name, maxUnavailable.
+*/}}
+{{- define "zenvora.pdb" -}}
+{{- $fullname := include "zenvora.fullname" .root -}}
+{{- $name := default (printf "%s-%s" $fullname .component) .name -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zenvora.labels" .root | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" .root "component" .component) | nindent 4 }}
+spec:
+  {{- if hasKey . "maxUnavailable" }}
+  maxUnavailable: {{ .maxUnavailable }}
+  {{- else }}
+  minAvailable: {{ default 1 .minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" .root "component" .component) | nindent 6 }}
+{{- end }}
+
+{{/*
+Reusable HorizontalPodAutoscaler helper.
+Usage: {{ include "zenvora.hpa" (dict "root" . "component" "api" "minReplicas" 2 "maxReplicas" 10 "targetCPUUtilizationPercentage" 70) }}
+Optional keys: name, targetName, targetKind.
+*/}}
+{{- define "zenvora.hpa" -}}
+{{- $fullname := include "zenvora.fullname" .root -}}
+{{- $name := default (printf "%s-%s" $fullname .component) .name -}}
+{{- $targetName := default (printf "%s-%s" $fullname .component) .targetName -}}
+{{- $targetKind := default "Deployment" .targetKind -}}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zenvora.labels" .root | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" .root "component" .component) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: {{ $targetKind }}
+    name: {{ $targetName }}
+  minReplicas: {{ default 2 .minReplicas }}
+  maxReplicas: {{ default 10 .maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ default 70 .targetCPUUtilizationPercentage }}
+{{- end }}
+
+{{/*
+Reusable topologySpreadConstraints helper.
+Usage: {{ include "zenvora.topologySpread" (dict "root" . "component" "gateway") | nindent 8 }}
+Optional keys: maxSkew, topologyKey, whenUnsatisfiable.
+*/}}
+{{- define "zenvora.topologySpread" -}}
+- maxSkew: {{ default 1 .maxSkew }}
+  topologyKey: {{ default "kubernetes.io/hostname" .topologyKey }}
+  whenUnsatisfiable: {{ default "ScheduleAnyway" .whenUnsatisfiable }}
+  labelSelector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" .root "component" .component) | nindent 6 }}
+{{- end }}

@@ -1,4 +1,4 @@
-{{- if .Values.postgres.enabled }}
+{{- if and .Values.postgres.enabled (eq ((.Values.postgres.ha).mode | default "standalone") "standalone") }}
 {{- $fullname := include "zenvora.fullname" . -}}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -25,6 +25,10 @@ spec:
       {{- end }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+      {{- if and .Values.postgres.topologySpreadConstraints .Values.postgres.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        {{- include "zenvora.topologySpread" (dict "root" . "component" "postgres" "maxSkew" .Values.postgres.topologySpreadConstraints.maxSkew "topologyKey" .Values.postgres.topologySpreadConstraints.topologyKey "whenUnsatisfiable" .Values.postgres.topologySpreadConstraints.whenUnsatisfiable) | nindent 8 }}
+      {{- end }}
       containers:
         - name: postgres
           image: {{ include "zenvora.image" (dict "root" . "image" .Values.postgres.image) }}
@@ -103,4 +107,8 @@ spec:
       port: {{ .Values.postgres.service.port }}
       targetPort: postgres
       protocol: TCP
+{{- if and .Values.postgres.pdb .Values.postgres.pdb.enabled }}
+---
+{{ include "zenvora.pdb" (dict "root" . "component" "postgres" "minAvailable" .Values.postgres.pdb.minAvailable) }}
+{{- end }}
 {{- end }}

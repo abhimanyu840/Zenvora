@@ -1,6 +1,6 @@
-# HA & Air-Gap Deployment Validation Runbook (`HA-01`, `HA-09`)
+# HA & Air-Gap Deployment Validation Runbook (`HA-01`–`HA-09`)
 
-This document describes how to validate Zenvora's Kubernetes/Helm deployments (`standard`, `lite`, `openshift`) and disconnected `< 30 min` air-gap installation.
+This document describes how to validate Zenvora's Kubernetes/Helm deployments (`standard`, `lite`, `openshift`, and `values-ha.yaml`), HA/DR/upgrade drills, and disconnected `< 30 min` air-gap installation.
 
 ## Evidence Boundary (Honest Reporting)
 
@@ -89,3 +89,92 @@ bash scripts/verify-airgap-timed.sh \
 ```
 
 `verify-airgap-timed.sh` wraps `install-airgap.sh` (SHA-256 verification, OCI image load, Helm install), waits for pod readiness, runs `/healthz`, `/readyz`, and `/metrics` probes, writes a timestamped log to `ai-workspace/scratch/airgap-install-timed.log`, and fails if total elapsed time is `>= 1800s` (30 minutes).
+
+---
+
+## 4. High-Availability Matrix & Drill Runbooks (`HA-02`–`HA-08`)
+
+### Evidence Classification
+
+| Requirement | Component / Drill | Evidence Boundary | Notes |
+|---|---|---|---|
+| `HA-02` | ClickHouse HA (3-node Keeper + 2 replicated ClickHouse) | **Real Cluster Required** (`values-ha.yaml` rendering is `Local/CI Automated`) | Enabled via `clickhouse.ha.enabled: true`, `clickhouse.replicas: 2`, `clickhouse.ha.keeperReplicas: 3`. |
+| `HA-03` | Kafka KRaft 3-broker topics & PDB | **Real Cluster Required** (manifest/PDB rendering is `Local/CI Automated`) | Enabled via `kafka.ha.strictAntiAffinity: true`, `kafka.pdb.enabled: true`, `minAvailable: 2`. |
+| `HA-04` | Postgres CNPG 3-instance HA & failover | **Real Cluster Required** (manifest/PDB rendering is `Local/CI Automated`) | Enabled via `postgres.ha.mode: "cnpg"`, `postgres.ha.instances: 3`, `postgres.pdb.enabled: true`. |
+| `HA-05` | Stateless rolling upgrades, `/readyz`, PDB, HPA, topology spread | **Local/CI Automated** (unit + template checks); live drain is **Real Cluster Required** | `api`, `ui`, and `storage-writer` use `RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`), `terminationGracePeriodSeconds: 30`, PDB, HPA, and spread helpers from `_helpers.tpl`. **`collectors` stays at `replicas: 1` (no HPA)** until `P55-06` lease sharding lands (`SHARD_INDEX` is hardcoded to `"0"`). |
+| `HA-06` | Controlled kill & recovery chaos drill | **Local/CI Automated** (`--mode dry-run` + `bash -n`); live kill/recovery is **Real Cluster Required** | `scripts/chaos-drill.sh` |
+| `HA-07` | Backup/restore DR drill (RTO/RPO + parity) | **Local/CI Automated** (`--mode dry-run` + `bash -n`); live backup/restore is **Real Cluster Required** | `scripts/dr-backup-restore-drill.sh` (ClickHouse `BACKUP DATABASE` / `RESTORE DATABASE` — no `FREEZE`). |
+| `HA-08` | N → N+1 rolling upgrade & rollback drill | **Local/CI Automated** (`--mode dry-run` + `bash -n`); live upgrade/rollback is **Real Cluster Required** | `scripts/upgrade-drill.sh` (cross-reference `docs/implementation/phase-49/upgrade-and-rollback-guide.md`). |
+
+### `HA-02`: ClickHouse HA (`Real Cluster Required`)
+
+Deploy with `deploy/helm/zenvora/values-ha.yaml` and verify Keeper quorum and replica health:
+
+```bash
+helm upgrade --install zenvora deploy/helm/zenvora -n zenvora -f deploy/helm/zenvora/values-ha.yaml
+kubectl -n zenvora exec zenvora-clickhouse-0 -- clickhouse-client --query "SELECT * FROM system.clusters WHERE cluster = 'zenvora_ha'"
+kubectl -n zenvora exec zenvora-clickhouse-0 -- clickhouse-client --query "SELECT table, is_readonly, active_parts FROM system.replicas"
+```
+
+### `HA-03`: Kafka KRaft 3-Broker Topics (`Real Cluster Required`)
+
+Verify all 3 Strimzi KRaft brokers are `Ready` and PDB permits safe drains:
+
+```bash
+kubectl -n zenvora get kafka zenvora-kafka -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+kubectl -n zenvora get pdb zenvora-kafka-kafka
+```
+
+### `HA-04`: PostgreSQL CNPG HA (`Real Cluster Required`)
+
+Verify CNPG cluster readiness and automatic failover status:
+
+```bash
+kubectl -n zenvora get cluster.postgresql.cnpg.io zenvora-postgres
+kubectl -n zenvora get pods -l cnpg.io/cluster=zenvora-postgres -L role
+```
+
+### `HA-05`: Stateless Rolling Upgrades, `/readyz`, PDB & HPA (`Local/CI Automated` + `Real Cluster Required`)
+
+- `api.yaml` injects `ZENVORA_VALKEY_HOST` and `ZENVORA_VALKEY_PORT` (when `valkey.enabled: true`) and probes `/readyz` for readiness while keeping `/healthz` for liveness.
+- `api/app/main.py` `/readyz` returns HTTP `503` when Postgres or ClickHouse fails, and HTTP `200` with `{"status": "ready", "valkey": "degraded"}` when Valkey is unreachable so a single-node Valkey restart does not evict all API pods.
+- **Pre-existing port mismatch note:** `deploy/containers/Containerfile.api:22-23` runs `uvicorn` with `--port 8000` while `deploy/helm/zenvora/values.yaml` sets `api.service.port: 8080`. Align them before running live cluster readiness probes.
+- `storage-writer` and `collectors` default `preStop.enabled: false`; `maxUnavailable: 0` on `storage-writer` is advisory until a `readinessProbe` is added.
+- **`collectors` remains at `replicas: 1` (no HPA)** until `P55-06` lease sharding replaces the hardcoded `SHARD_INDEX: "0"`.
+
+### `HA-06`: Chaos Drill (`scripts/chaos-drill.sh`)
+
+```bash
+# Local / CI dry-run (emits DRY_RUN labels, never PASS):
+bash scripts/chaos-drill.sh --mode dry-run
+
+# Real Kubernetes cluster:
+bash scripts/chaos-drill.sh --mode k8s --namespace zenvora --release zenvora --timeout 120 --log-file ai-workspace/scratch/chaos-drill.log
+```
+
+### `HA-07`: DR Backup & Restore Drill (`scripts/dr-backup-restore-drill.sh`)
+
+Uses `pg_dump`/`pg_restore` for PostgreSQL, **`BACKUP DATABASE` / `RESTORE DATABASE`** (not `FREEZE`) for ClickHouse, and SeaweedFS volume verification. In `compose` mode, it wraps `scripts/backup-hosted-lite.sh` and `scripts/restore-hosted-lite.sh` with `COMPOSE_FILE=deploy/compose/compose.hosted-lite.yml`, `ENV_FILE=/etc/zenvora/.env.hosted`, and `CLICKHOUSE_USER=zenvora`.
+
+```bash
+# Local / CI dry-run:
+bash scripts/dr-backup-restore-drill.sh --mode dry-run --rto-max-seconds 900 --rpo-max-seconds 300
+
+# Real Kubernetes cluster:
+bash scripts/dr-backup-restore-drill.sh --mode k8s --namespace zenvora --release zenvora --rto-max-seconds 900 --rpo-max-seconds 300 --log-file ai-workspace/scratch/dr-drill.log
+
+# Hosted Lite Compose wrapper:
+bash scripts/dr-backup-restore-drill.sh --mode compose --rto-max-seconds 900 --rpo-max-seconds 300 --log-file ai-workspace/scratch/dr-drill-compose.log
+```
+
+### `HA-08`: N → N+1 Rolling Upgrade & Rollback Drill (`scripts/upgrade-drill.sh`)
+
+Follows the N-2 expand-and-contract migration and rollback rules documented in [upgrade-and-rollback-guide.md](../implementation/phase-49/upgrade-and-rollback-guide.md).
+
+```bash
+# Local / CI dry-run:
+bash scripts/upgrade-drill.sh --mode dry-run --max-5xx 0
+
+# Real Kubernetes cluster (with rollback verification):
+bash scripts/upgrade-drill.sh --mode k8s --namespace zenvora --release zenvora --max-5xx 0 --verify-rollback --log-file ai-workspace/scratch/upgrade-drill.log
+```

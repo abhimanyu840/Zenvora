@@ -25,6 +25,10 @@ spec:
       {{- end }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+      {{- if and .Values.valkey.topologySpreadConstraints .Values.valkey.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        {{- include "zenvora.topologySpread" (dict "root" . "component" "valkey" "maxSkew" .Values.valkey.topologySpreadConstraints.maxSkew "topologyKey" .Values.valkey.topologySpreadConstraints.topologyKey "whenUnsatisfiable" .Values.valkey.topologySpreadConstraints.whenUnsatisfiable) | nindent 8 }}
+      {{- end }}
       containers:
         - name: valkey
           image: {{ include "zenvora.image" (dict "root" . "image" .Values.valkey.image) }}
@@ -86,4 +90,8 @@ spec:
       port: {{ .Values.valkey.service.port }}
       targetPort: valkey
       protocol: TCP
+{{- if and .Values.valkey.pdb .Values.valkey.pdb.enabled }}
+---
+{{ include "zenvora.pdb" (dict "root" . "component" "valkey" "minAvailable" .Values.valkey.pdb.minAvailable) }}
+{{- end }}
 {{- end }}

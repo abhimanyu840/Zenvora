@@ -1,5 +1,82 @@
 {{- if .Values.clickhouse.enabled }}
 {{- $fullname := include "zenvora.fullname" . -}}
+{{- $haEnabled := .Values.clickhouse.ha.enabled -}}
+{{- $chReplicas := int .Values.clickhouse.replicas -}}
+{{- $keeperName := printf "%s-clickhouse-keeper" $fullname -}}
+{{- $keeperReplicas := int .Values.clickhouse.ha.keeperReplicas -}}
+{{- $headlessName := printf "%s-clickhouse-headless" $fullname -}}
+{{- if $haEnabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-clickhouse-ha
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse") | nindent 4 }}
+data:
+  ha.xml: |
+    <clickhouse>
+      <remote_servers>
+        <{{ .Values.clickhouse.ha.clusterName }}>
+          <shard>
+            <internal_replication>true</internal_replication>
+            {{- range $i := until $chReplicas }}
+            <replica>
+              <host>{{ $fullname }}-clickhouse-{{ $i }}.{{ $headlessName }}.{{ $.Release.Namespace }}.svc.cluster.local</host>
+              <port>{{ $.Values.clickhouse.service.nativePort }}</port>
+            </replica>
+            {{- end }}
+          </shard>
+        </{{ .Values.clickhouse.ha.clusterName }}>
+      </remote_servers>
+      <zookeeper>
+        {{- range $i := until $keeperReplicas }}
+        <node>
+          <host>{{ $keeperName }}-{{ $i }}.{{ $keeperName }}.{{ $.Release.Namespace }}.svc.cluster.local</host>
+          <port>9181</port>
+        </node>
+        {{- end }}
+      </zookeeper>
+      <macros>
+        <cluster>{{ .Values.clickhouse.ha.clusterName }}</cluster>
+        <shard>01</shard>
+        <replica from_env="POD_NAME"/>
+      </macros>
+    </clickhouse>
+  {{- if gt (int .Values.clickhouse.ha.insertQuorum) 0 }}
+  ha-quorum.xml: |
+    <clickhouse>
+      <profiles>
+        <default>
+          <insert_quorum>{{ int .Values.clickhouse.ha.insertQuorum }}</insert_quorum>
+        </default>
+      </profiles>
+    </clickhouse>
+  {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $headlessName }}
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse") | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.clickhouse.service.httpPort }}
+      targetPort: http
+      protocol: TCP
+    - name: native
+      port: {{ .Values.clickhouse.service.nativePort }}
+      targetPort: native
+      protocol: TCP
+---
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -8,7 +85,7 @@ metadata:
     {{- include "zenvora.labels" . | nindent 4 }}
     {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse") | nindent 4 }}
 spec:
-  serviceName: {{ $fullname }}-clickhouse
+  serviceName: {{ if $haEnabled }}{{ $headlessName }}{{ else }}{{ $fullname }}-clickhouse{{ end }}
   replicas: {{ .Values.clickhouse.replicas }}
   selector:
     matchLabels:
@@ -22,6 +99,18 @@ spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $haEnabled }}
+      terminationGracePeriodSeconds: 30
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse") | nindent 20 }}
       {{- end }}
       securityContext:
         {{- include "zenvora.podSecurityContext" . | nindent 8 }}
@@ -39,6 +128,12 @@ spec:
               containerPort: {{ .Values.clickhouse.service.nativePort }}
               protocol: TCP
           env:
+            {{- if $haEnabled }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- end }}
             - name: CLICKHOUSE_DB
               value: {{ .Values.clickhouse.database | quote }}
             - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
@@ -53,6 +148,15 @@ spec:
                 secretKeyRef:
                   name: {{ include "zenvora.clickhouseSecretName" . }}
                   key: password
+          {{- if $haEnabled }}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - sleep 10
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /ping
@@ -76,6 +180,18 @@ spec:
               mountPath: /var/log/clickhouse-server
             - name: run
               mountPath: /var/run/clickhouse-server
+            {{- if $haEnabled }}
+            - name: ha-config
+              mountPath: /etc/clickhouse-server/config.d/ha.xml
+              subPath: ha.xml
+              readOnly: true
+            {{- if gt (int .Values.clickhouse.ha.insertQuorum) 0 }}
+            - name: ha-config
+              mountPath: /etc/clickhouse-server/users.d/ha-quorum.xml
+              subPath: ha-quorum.xml
+              readOnly: true
+            {{- end }}
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
@@ -83,6 +199,11 @@ spec:
           emptyDir: {}
         - name: run
           emptyDir: {}
+        {{- if $haEnabled }}
+        - name: ha-config
+          configMap:
+            name: {{ $fullname }}-clickhouse-ha
+        {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -116,4 +237,8 @@ spec:
       port: {{ .Values.clickhouse.service.nativePort }}
       targetPort: native
       protocol: TCP
+{{- if $haEnabled }}
+---
+{{ include "zenvora.pdb" (dict "root" . "component" "clickhouse" "minAvailable" .Values.clickhouse.ha.pdb.minAvailable) }}
+{{- end }}
 {{- end }}

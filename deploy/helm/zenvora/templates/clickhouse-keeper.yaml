@@ -1,0 +1,171 @@
+{{- if and .Values.clickhouse.enabled .Values.clickhouse.ha.enabled }}
+{{- $fullname := include "zenvora.fullname" . -}}
+{{- $keeperName := printf "%s-clickhouse-keeper" $fullname -}}
+{{- $keeperReplicas := int .Values.clickhouse.ha.keeperReplicas -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $keeperName }}-config
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 4 }}
+data:
+  keeper_config.xml.tmpl: |
+    <clickhouse>
+      <logger>
+        <level>information</level>
+        <log>/var/log/clickhouse-keeper/clickhouse-keeper.log</log>
+        <errorlog>/var/log/clickhouse-keeper/clickhouse-keeper.err.log</errorlog>
+        <size>100M</size>
+        <count>3</count>
+      </logger>
+      <listen_host>0.0.0.0</listen_host>
+      <keeper_server>
+        <tcp_port>9181</tcp_port>
+        <server_id>__SERVER_ID__</server_id>
+        <log_storage_path>/var/lib/clickhouse-keeper/coordination/log</log_storage_path>
+        <snapshot_storage_path>/var/lib/clickhouse-keeper/coordination/snapshots</snapshot_storage_path>
+        <coordination_settings>
+          <operation_timeout_ms>10000</operation_timeout_ms>
+          <session_timeout_ms>30000</session_timeout_ms>
+          <raft_logs_level>information</raft_logs_level>
+        </coordination_settings>
+        <raft_configuration>
+          {{- range $i := until $keeperReplicas }}
+          <server>
+            <id>{{ add $i 1 }}</id>
+            <hostname>{{ $keeperName }}-{{ $i }}.{{ $keeperName }}.{{ $.Release.Namespace }}.svc.cluster.local</hostname>
+            <port>9234</port>
+          </server>
+          {{- end }}
+        </raft_configuration>
+      </keeper_server>
+    </clickhouse>
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $keeperName }}
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 4 }}
+  ports:
+    - name: client
+      port: 9181
+      targetPort: client
+      protocol: TCP
+    - name: raft
+      port: 9234
+      targetPort: raft
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $keeperName }}
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 4 }}
+spec:
+  serviceName: {{ $keeperName }}
+  replicas: {{ $keeperReplicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zenvora.labels" . | nindent 8 }}
+        {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "zenvora.podSecurityContext" . | nindent 8 }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "zenvora.componentLabels" (dict "root" . "component" "clickhouse-keeper") | nindent 20 }}
+      containers:
+        - name: clickhouse-keeper
+          image: {{ include "zenvora.image" (dict "root" . "image" .Values.clickhouse.image) }}
+          imagePullPolicy: {{ .Values.clickhouse.image.pullPolicy }}
+          securityContext:
+            {{- include "zenvora.containerSecurityContext" . | nindent 12 }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              ORDINAL="${HOSTNAME##*-}"
+              SERVER_ID="$((ORDINAL + 1))"
+              sed "s/__SERVER_ID__/${SERVER_ID}/g" /etc/clickhouse-keeper-tmpl/keeper_config.xml.tmpl > /etc/clickhouse-keeper-runtime/keeper_config.xml
+              exec /usr/bin/clickhouse-keeper --config-file=/etc/clickhouse-keeper-runtime/keeper_config.xml
+          ports:
+            - name: client
+              containerPort: 9181
+              protocol: TCP
+            - name: raft
+              containerPort: 9234
+              protocol: TCP
+          livenessProbe:
+            tcpSocket:
+              port: 9181
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: 9181
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.clickhouse.ha.keeperResources | nindent 12 }}
+          volumeMounts:
+            - name: config-tmpl
+              mountPath: /etc/clickhouse-keeper-tmpl
+              readOnly: true
+            - name: config-runtime
+              mountPath: /etc/clickhouse-keeper-runtime
+            - name: data
+              mountPath: /var/lib/clickhouse-keeper
+            - name: logs
+              mountPath: /var/log/clickhouse-keeper
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config-tmpl
+          configMap:
+            name: {{ $keeperName }}-config
+        - name: config-runtime
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- if .Values.clickhouse.storageClass }}
+        storageClassName: {{ .Values.clickhouse.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.clickhouse.ha.keeperStorageSize }}
+---
+{{ include "zenvora.pdb" (dict "root" . "component" "clickhouse-keeper" "minAvailable" .Values.clickhouse.ha.keeperPdb.minAvailable) }}
+{{- end }}

@@ -41,7 +41,15 @@ kafka:
   storageSize: "20Gi"
   storageClass: ""
   topicName: "zenvora.metrics.v1"
-  topics: "zenvora.metrics.v1,zenvora.logs.v1,zenvora.events.v1,zenvora.traces.v1"
+  topics: "zenvora.metrics.v1,zenvora.logs.v1,zenvora.events.v1,zenvora.traces.v1,zenvora.flows.v1"
+  topicDefaults:
+    partitions: 6
+    retentionMs: 604800000
+  ha:
+    strictAntiAffinity: false
+  pdb:
+    enabled: false
+    minAvailable: 2
   consumerGroup: "zenvora-writer-v1"
   resources:
     requests:
@@ -72,6 +80,23 @@ clickhouse:
     limits:
       cpu: "4"
       memory: "4Gi"
+  ha:
+    enabled: false
+    keeperReplicas: 3
+    clusterName: "zenvora_ha"
+    insertQuorum: 0
+    keeperStorageSize: "10Gi"
+    keeperResources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    pdb:
+      minAvailable: 1
+    keeperPdb:
+      minAvailable: 2
 
 postgres:
   enabled: true
@@ -93,6 +118,24 @@ postgres:
     limits:
       cpu: "2"
       memory: "2Gi"
+  ha:
+    mode: "standalone"
+    instances: 3
+    migratorSecretName: ""
+    appRoleSecretName: ""
+    backup:
+      enabled: false
+      destinationPath: ""
+      endpointURL: ""
+      s3CredentialsSecretName: ""
+  pdb:
+    enabled: false
+    minAvailable: 1
+  topologySpreadConstraints:
+    enabled: false
+    maxSkew: 1
+    topologyKey: "kubernetes.io/hostname"
+    whenUnsatisfiable: "ScheduleAnyway"
 
 valkey:
   enabled: true
@@ -112,6 +155,14 @@ valkey:
     limits:
       cpu: "500m"
       memory: "512Mi"
+  pdb:
+    enabled: false
+    minAvailable: 1
+  topologySpreadConstraints:
+    enabled: false
+    maxSkew: 1
+    topologyKey: "kubernetes.io/hostname"
+    whenUnsatisfiable: "ScheduleAnyway"
 
 seaweedfs:
   enabled: true
@@ -255,6 +306,21 @@ storageWriter:
     pullPolicy: IfNotPresent
   replicas: 2
   queueBackend: kafka
+  preStop:
+    enabled: false
+  topologySpreadConstraints:
+    enabled: false
+    maxSkew: 1
+    topologyKey: "kubernetes.io/hostname"
+    whenUnsatisfiable: "ScheduleAnyway"
+  pdb:
+    enabled: false
+    minAvailable: 1
+  hpa:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
   resources:
     requests:
       cpu: "250m"
@@ -269,9 +335,20 @@ collectors:
     repository: zenvora/collectors
     tag: "0.1.0"
     pullPolicy: IfNotPresent
+  # Keep at 1 (no HPA) until P55-06 lease sharding lands; SHARD_INDEX is hardcoded to "0".
   replicas: 1
   pollIntervalSeconds: 30
   shardCount: 1
+  preStop:
+    enabled: false
+  topologySpreadConstraints:
+    enabled: false
+    maxSkew: 1
+    topologyKey: "kubernetes.io/hostname"
+    whenUnsatisfiable: "ScheduleAnyway"
+  pdb:
+    enabled: false
+    minAvailable: 1
   flows:
     enabled: false
     ports:
@@ -297,6 +374,21 @@ api:
   aiProvider: "disabled"
   aiBaseUrl: ""
   aiModel: ""
+  preStop:
+    enabled: true
+  topologySpreadConstraints:
+    enabled: false
+    maxSkew: 1
+    topologyKey: "kubernetes.io/hostname"
+    whenUnsatisfiable: "ScheduleAnyway"
+  pdb:
+    enabled: false
+    minAvailable: 1
+  hpa:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
   service:
     type: ClusterIP
     port: 8080
@@ -319,6 +411,21 @@ ui:
     tag: "0.1.0"
     pullPolicy: IfNotPresent
   replicas: 2
+  preStop:
+    enabled: true
+  topologySpreadConstraints:
+    enabled: false
+    maxSkew: 1
+    topologyKey: "kubernetes.io/hostname"
+    whenUnsatisfiable: "ScheduleAnyway"
+  pdb:
+    enabled: false
+    minAvailable: 1
+  hpa:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
   service:
     type: ClusterIP
     port: 8080

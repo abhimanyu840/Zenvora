@@ -1,0 +1,84 @@
+{{- if and .Values.postgres.enabled (eq ((.Values.postgres.ha).mode | default "standalone") "cnpg") }}
+{{- $fullname := include "zenvora.fullname" . -}}
+{{- $migratorSecret := default (printf "%s-postgres-migrator" $fullname) .Values.postgres.ha.migratorSecretName -}}
+{{- $appRoleSecret := default (printf "%s-postgres-app" $fullname) .Values.postgres.ha.appRoleSecretName -}}
+{{/*
+[HUMAN REVIEW] CloudNativePG HA Cluster & Dual-Role RLS Contract (HA-04)
+
+Security human-review gate (deferred to real-server validation per AGENTS.md):
+1. Dual-role Row-Level Security (RLS) bootstrap:
+   - `zenvora_migrator` owns the database schema and runs DDL migrations only.
+   - `zenvora_app` is configured with `LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE`
+     (matching `storage/cmd/migrate/main.go:455`) so PostgreSQL FORCE ROW LEVEL SECURITY
+     is strictly enforced on every tenant-scoped table.
+2. Existing `zenvora.postgresSecretName` Secret contract (NO `zenvora.postgresHost` helper):
+   - `api.yaml` and `gateway.yaml` consume opaque `ZENVORA_PG_APP_DSN` via
+     `secretKeyRef: { name: <zenvora.postgresSecretName>, key: dsn }`.
+   - Operators MUST configure the `dsn` key in `secrets.postgresSecretName` to point at
+     the CNPG primary read-write Service `<fullname>-postgres-rw` using the `zenvora_app` role,
+     and provide `ZENVORA_PG_MIGRATE_DSN` using `zenvora_migrator` when running migrations.
+3. Native PodDisruptionBudget:
+   - Uses CNPG's built-in `enablePDB: true`; do NOT emit a duplicate hand-rolled
+     `PodDisruptionBudget` manifest for the CNPG cluster.
+4. Secret types required before install:
+   - `{{ $migratorSecret }}`: `kubernetes.io/basic-auth` with keys `username` (`zenvora_migrator`) and `password`.
+   - `{{ $appRoleSecret }}`: `kubernetes.io/basic-auth` with keys `username` (`zenvora_app`) and `password`.
+   - When `postgres.ha.backup.enabled` is true, `postgres.ha.backup.s3CredentialsSecretName`
+     must contain keys `accessKeyId` and `secretAccessKey`.
+*/}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $fullname }}-postgres
+  labels:
+    {{- include "zenvora.labels" . | nindent 4 }}
+    {{- include "zenvora.componentLabels" (dict "root" . "component" "postgres") | nindent 4 }}
+spec:
+  instances: {{ .Values.postgres.ha.instances | default 3 }}
+  imageName: {{ include "zenvora.image" (dict "root" . "image" .Values.postgres.image) }}
+  enableSuperuserAccess: false
+  enablePDB: true
+  storage:
+    size: {{ .Values.postgres.storageSize }}
+    {{- if .Values.postgres.storageClass }}
+    storageClass: {{ .Values.postgres.storageClass | quote }}
+    {{- end }}
+  affinity:
+    enablePodAntiAffinity: true
+  bootstrap:
+    initdb:
+      database: {{ .Values.postgres.database | quote }}
+      owner: zenvora_migrator
+      secret:
+        # kubernetes.io/basic-auth Secret with keys: username, password
+        name: {{ $migratorSecret }}
+  managed:
+    roles:
+      - name: zenvora_app
+        ensure: present
+        login: true
+        bypassrls: false
+        superuser: false
+        createdb: false
+        createrole: false
+        passwordSecret:
+          # kubernetes.io/basic-auth Secret with keys: username, password
+          name: {{ $appRoleSecret }}
+  {{- if and .Values.postgres.ha.backup .Values.postgres.ha.backup.enabled }}
+  backup:
+    barmanObjectStore:
+      destinationPath: {{ .Values.postgres.ha.backup.destinationPath | quote }}
+      {{- if .Values.postgres.ha.backup.endpointURL }}
+      endpointURL: {{ .Values.postgres.ha.backup.endpointURL | quote }}
+      {{- end }}
+      s3Credentials:
+        accessKeyId:
+          name: {{ .Values.postgres.ha.backup.s3CredentialsSecretName }}
+          key: accessKeyId
+        secretAccessKey:
+          name: {{ .Values.postgres.ha.backup.s3CredentialsSecretName }}
+          key: secretAccessKey
+  {{- end }}
+  resources:
+    {{- toYaml .Values.postgres.resources | nindent 4 }}
+{{- end }}
