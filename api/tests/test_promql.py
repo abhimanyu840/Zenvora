@@ -432,3 +432,134 @@ def test_query_range_endpoint_quantile_passes_q_param() -> None:
     assert "quantile(%(q_param)s)" in sql
     assert params["q_param"] == 0.95
     assert params["tenant_id"] == str(TENANT_A)
+
+
+def test_grafana_form_urlencoded_query_range_and_series() -> None:
+    # POST /api/v1/query with form-urlencoded body (Grafana default POST mode)
+    client_q, fake_ch_q = _make_client(
+        rows=[("system.cpu.utilization", "web-01", {}, 1764928800, 51.25)]
+    )
+    resp_q = client_q.post(
+        "/api/v1/query",
+        content="query=system.cpu.utilization%7Bhost_id%3D%22web-01%22%7D&time=1764928800",
+        headers={
+            **_auth_headers(),
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    assert resp_q.status_code == 200
+    body_q = resp_q.json()
+    assert body_q["status"] == "success"
+    assert body_q["data"]["resultType"] == "vector"
+    assert body_q["data"]["result"] == [
+        {
+            "metric": {"__name__": "system.cpu.utilization", "host_id": "web-01"},
+            "value": [1764928800.0, "51.25"],
+        }
+    ]
+    assert fake_ch_q.calls[0][1]["tenant_id"] == str(TENANT_A)
+
+    # POST /api/v1/query_range with form-urlencoded body
+    client_r, fake_ch_r = _make_client(
+        rows=[
+            ("system.cpu.utilization", "web-01", {"env": "prod"}, 1764928800, 40.0),
+            ("system.cpu.utilization", "web-01", {"env": "prod"}, 1764928860, 45.5),
+        ]
+    )
+    resp_r = client_r.post(
+        "/api/v1/query_range",
+        content="query=avg_over_time(system.cpu.utilization%5B5m%5D)&start=1764928800&end=1764929100&step=60",
+        headers={
+            **_auth_headers(),
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    assert resp_r.status_code == 200
+    body_r = resp_r.json()
+    assert body_r["status"] == "success"
+    assert body_r["data"]["resultType"] == "matrix"
+    assert len(body_r["data"]["result"]) == 1
+    assert body_r["data"]["result"][0]["values"] == [[1764928800.0, "40.0"], [1764928860.0, "45.5"]]
+    assert fake_ch_r.calls[0][1]["tenant_id"] == str(TENANT_A)
+
+    # POST /api/v1/series with repeated match[] form fields
+    client_s, fake_ch_s = _make_client(
+        rows=[("system.cpu.utilization", "web-01", {"env": "prod"})]
+    )
+    resp_s = client_s.post(
+        "/api/v1/series",
+        content="match%5B%5D=system.cpu.utilization%7Benv%3D%22prod%22%7D",
+        headers={
+            **_auth_headers(),
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    assert resp_s.status_code == 200
+    assert resp_s.json() == {
+        "status": "success",
+        "data": [{"__name__": "system.cpu.utilization", "host_id": "web-01", "env": "prod"}],
+    }
+    assert fake_ch_s.calls[0][1]["tenant_id"] == str(TENANT_A)
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/query", "query=system.cpu.utilization"),
+        (
+            "/api/v1/query_range",
+            "query=system.cpu.utilization&start=1764928800&end=1764929100&step=60",
+        ),
+        ("/api/v1/series", "match%5B%5D=system.cpu.utilization"),
+    ],
+)
+def test_grafana_form_urlencoded_auth_and_bad_data(path: str, body: str) -> None:
+    client, _ = _make_client()
+    form_headers = {"Content-Type": "application/x-www-form-urlencoded"}
+
+    # Missing Bearer token -> 401
+    missing_auth = client.post(path, content=body, headers=form_headers)
+    assert missing_auth.status_code in (401, 403)
+
+    # Invalid Bearer token -> 401
+    invalid_auth = client.post(
+        path,
+        content=body,
+        headers={**form_headers, "Authorization": "Bearer hb_invalid_token"},
+    )
+    assert invalid_auth.status_code in (401, 403)
+
+
+def test_grafana_form_urlencoded_bad_data_envelopes() -> None:
+    client, _ = _make_client()
+    headers = {
+        **_auth_headers(),
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
+
+    # Missing query on POST /api/v1/query
+    r_q = client.post("/api/v1/query", content="time=1764928800", headers=headers)
+    assert r_q.status_code == 400
+    assert r_q.json()["status"] == "error"
+    assert r_q.json()["errorType"] == "bad_data"
+
+    # Missing step on POST /api/v1/query_range
+    r_r = client.post(
+        "/api/v1/query_range",
+        content="query=system.cpu.utilization&start=1764928800&end=1764929100",
+        headers=headers,
+    )
+    assert r_r.status_code == 400
+    assert r_r.json()["status"] == "error"
+    assert r_r.json()["errorType"] == "bad_data"
+
+    # Invalid selector on POST /api/v1/series
+    r_s = client.post(
+        "/api/v1/series",
+        content="match%5B%5D=metric%7Btenant_id%3D%22other%22%7D",
+        headers=headers,
+    )
+    assert r_s.status_code == 400
+    assert r_s.json()["status"] == "error"
+    assert r_s.json()["errorType"] == "bad_data"
+

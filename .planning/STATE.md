@@ -3,15 +3,17 @@ gsd_state_version: "1.0"
 milestone: "v2.3 / v3.0 (parallel)"
 milestone_name: "Validation, Hardening & Gap Closure (v2.3) + Canonical Architecture & TCO (v3.0)"
 current_phase: "19a (v2.3) / 62 (v3.0)"
-current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 62 (Dashboards v2 Drift Closure — executed locally, uncommitted, 7/7 wiring drifts closed)"
-status: phase_62_verified_local_pending_live_stack
-stopped_at: "Phase 61 & Phase 62 executed locally (uncommitted); 62-VERIFICATION.md 5/5 automated pass (6/6 znv OK, 125/125 pytest, 36/36 Vitest, 0 MFE violations, tsc+i18n exit 0); HR-D1..HR-D9 NOT REVIEWED"
-last_updated: "2026-12-30T02:51:00Z"
-last_activity: 2026-12-30
-last_activity_desc: "Executed Phase 62 drift closure (3/3 plans, 2 waves): 7/7 live wiring drifts closed and verified"
-state_head: de4e111
+current_phase_name: "Phase 19a (Scale & Gateway Design — human_needed) | Phase 62 (Dashboards v2 Drift Closure & Review Fixes — committed & pushed at aae43f4, 7/7 wiring drifts + 31/31 review findings closed)"
+status: phase_62_pushed_pending_live_stack_uat
+stopped_at: "Phases 61 & 62 + 31/31 code-review fixes committed & pushed (159786f, 5c9e1a2, aae43f4); verified 6/6 znv OK, 136/136 pytest, 46/46 Vitest, 0 MFE violations, tsc+i18n exit 0; live stack UAT pending; HR-D1..HR-D9 NOT REVIEWED"
+last_updated: "2026-12-31T09:20:00Z"
+last_activity: 2026-12-31
+last_activity_desc: "Fixed 31/31 Critical+Warning code-review findings (61-REVIEW.md), committed & pushed Phases 61-62 (159786f..aae43f4), synced STATE.md & ROADMAP.md"
+state_head: aae43f4
 progress:
   v2_3_phase_19a: "7/7 plans executed, status: human_needed"
+  v2_3_phase_19b: "5/5 plans executed, status: human_needed (uncommitted; CI matrix & live cluster drills deferred)"
+  v2_3_phase_19c: "5/5 plans executed, status: human_needed (uncommitted; EGM-reviewed & resolved; CI/human/external gates & PLAT-14 wiring / PLAT-15..16 deferred)"
   v3_0_phase_54: "7/7 plans executed (54-01..54-07), committed (6178eef, f24793a, 4cbd153, 25d03bd)"
   v3_0_phase_55: "committed (576ba11); human/real-server reviews deferred (merged into register rows 10a..10f)"
   v3_0_phase_56: "committed (e4cd2d8); human/real-server reviews deferred"
@@ -19,8 +21,8 @@ progress:
   v3_0_phase_58: "committed (5697e75); 5/5 plans + 58-UAT.md (7/7 local pass; Stage 1/2 VM & pilot DEFERRED_TO_REAL_SERVER_VALIDATION)"
   v3_0_phase_59: "committed (7d5971b); 4 plans on disk (59-01..59-04, no SUMMARY.md); [HUMAN REVIEW] deferred"
   v3_0_phase_60: "5/5 plans executed & committed (9586457..de4e111); 60-UAT.md automated 4/4 pass, live stack UAT pending; [HUMAN REVIEW] deferred on 4bcdecc & c9c7ac7"
-  v3_0_phase_61: "6/6 plans executed locally (uncommitted, 4 waves); 61-VERIFICATION.md & 61-UAT.md 5/5 automated pass, live stack UAT pending; HR-D1..HR-D9 NOT REVIEWED"
-  v3_0_phase_62: "3/3 plans executed locally (uncommitted, 2 waves); 7/7 wiring drifts closed; 62-VERIFICATION.md 5/5 automated pass"
+  v3_0_phase_61: "6/6 plans + 61-REVIEW.md fixes committed & pushed (159786f, 5c9e1a2, aae43f4); 61-VERIFICATION.md & 61-UAT.md automated pass, live stack UAT pending; HR-D1..HR-D9 NOT REVIEWED"
+  v3_0_phase_62: "3/3 plans + 31/31 review fixes committed & pushed (159786f, 5c9e1a2, aae43f4); 7/7 wiring drifts closed; 136/136 pytest, 46/46 Vitest, 6/6 znv OK"
 ---
 
 # Project State
@@ -36,7 +38,7 @@ See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 ## Current Position
 
-- **Baseline `HEAD`:** `de4e111` (`docs(planning): register and commit Phase 60 plans and summaries`) on `main`.
+- **Baseline `HEAD`:** `aae43f4` (`docs(planning): record Phases 61-62 plans, EGM review, drift closure, and code review`) on `main` (in sync with `origin/main`).
 - **`v2.3` Track — Phase 19a (Scale & Gateway Design):** `7 of 7` plans executed (`19a-01..07`; `23/23` must-haves verified); `Status: human_needed` (see `19a-VERIFICATION.md`).
 - **`v3.0` Track — Phase 54 (Stabilization Closeout):** Committed (`6178eef`, `f24793a`, `4cbd153`, `25d03bd`).
 - **`v3_0` Track — Phase 55 (Site Collector & WAN Edge):** Committed (`576ba11`); 6 `[HUMAN REVIEW]` items (`T-55-01..10`) merged into `docs/validation/real-server-validation-register.md` rows `10a..10f` (`DEFERRED_TO_REAL_SERVER_VALIDATION`).
@@ -46,7 +48,9 @@ See: `.planning/PROJECT.md` (updated 2026-12-05)
 - **`v3.0` Track — Phase 59 (Agent Enrollment Bootstrap & Installer):** Committed (`7d5971b`); `4` plans on disk (`59-01..59-04`, no `SUMMARY.md` files); `[HUMAN REVIEW]` required for enrollment tokens & sub-CA CSR signing (`DEFERRED_TO_REAL_SERVER_VALIDATION`).
 - **UI Workspace Migration:** Committed (`99c81bd`) — migrated frontend to Turborepo + Bun workspaces with `@zenvora/styles` and Next.js web app.
 - **`v3.0` Track — Phase 60 (Dashboards v2 — Phase A):** `5 of 5` plans executed & committed (`9586457..de4e111`, `60-01..60-05-SUMMARY.md`); `[HUMAN REVIEW]` deferred on `4bcdecc` (kiosk `token_meta`/URL stripping) and `c9c7ac7` (batched query tenant cache keys). Live stack UAT tracked in `60-UAT.md`.
-- **Last activity:** 2026-12-30 — Synced `.planning/STATE.md` to `de4e111`, registered Phase 59 in `.planning/ROADMAP.md`, and started Phase 60 verification/UAT.
+- **`v3.0` Track — Phase 61 (Dashboards v2 — Phase B):** `6 of 6` plans + `61-REVIEW.md` fixes committed & pushed (`159786f`, `5c9e1a2`, `aae43f4`); `6/6` `.znv` OK, `136/136` pytest, `46/46` Vitest, `0` MFE violations, `tsc` + `i18n` exit `0`. Live stack UAT pending (`61-UAT.md`); `HR-D1..HR-D9` `[HUMAN REVIEW]` **NOT REVIEWED**.
+- **`v3.0` Track — Phase 62 (Dashboards v2 — Drift Closure & Review Fixes):** `3 of 3` plans + `31/31` Critical+Warning findings (`61-REVIEW.md`) committed & pushed (`159786f`, `5c9e1a2`, `aae43f4`); `7/7` live wiring drifts closed (`12` `Info` items deferred).
+- **Last activity:** 2026-12-31 — Fixed `31/31` Critical+Warning findings from `61-REVIEW.md`, committed & pushed Phases 61–62 (`159786f`, `5c9e1a2`, `aae43f4`), and synced `.planning/STATE.md` & `.planning/ROADMAP.md`.
 
 ## Performance Metrics
 

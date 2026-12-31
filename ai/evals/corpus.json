@@ -1,0 +1,300 @@
+{
+  "dataset_label": "SYNTHETIC_UNIT_CORPUS",
+  "scenarios": [
+    {
+      "id": "sc-01-multi-hop-db-cascade",
+      "category": "multi_hop_cascade",
+      "nodes": [
+        {"id": "web-1", "name": "web-1", "entity_type": "service", "host_id": "h-web-1"},
+        {"id": "api-1", "name": "api-1", "entity_type": "service", "host_id": "h-api-1"},
+        {"id": "db-1", "name": "db-1", "entity_type": "database", "host_id": "h-db-1"}
+      ],
+      "edges": [
+        {"source_entity_id": "web-1", "target_entity_id": "api-1", "relationship_type": "depends_on"},
+        {"source_entity_id": "api-1", "target_entity_id": "db-1", "relationship_type": "depends_on"}
+      ],
+      "alerts": [
+        {"id": "a-01-1", "entity_id": "web-1", "host_id": "h-web-1", "metric_name": "http_5xx_rate", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-01-2", "entity_id": "api-1", "host_id": "h-api-1", "metric_name": "latency_p99_ms", "severity": "major", "offset_seconds": 30},
+        {"id": "a-01-3", "entity_id": "db-1", "host_id": "h-db-1", "metric_name": "disk_iops", "severity": "critical", "offset_seconds": 45}
+      ],
+      "metrics": {
+        "h-db-1": {"disk_iops": {"baseline": [100, 102, 98, 101, 99, 100], "recent": [450, 480, 510]}},
+        "h-api-1": {"latency_p99_ms": {"baseline": [50, 52, 48, 51, 49, 50], "recent": [120, 140, 150]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-01-1", "a-01-2", "a-01-3"]],
+      "root_causes": ["db-1"]
+    },
+    {
+      "id": "sc-02-fan-in-upstream-auth",
+      "category": "multi_hop_cascade",
+      "nodes": [
+        {"id": "portal", "name": "portal", "entity_type": "service", "host_id": "h-portal"},
+        {"id": "mobile-api", "name": "mobile-api", "entity_type": "service", "host_id": "h-mobile"},
+        {"id": "auth-svc", "name": "auth-svc", "entity_type": "service", "host_id": "h-auth"}
+      ],
+      "edges": [
+        {"source_entity_id": "portal", "target_entity_id": "auth-svc", "relationship_type": "depends_on"},
+        {"source_entity_id": "mobile-api", "target_entity_id": "auth-svc", "relationship_type": "depends_on"}
+      ],
+      "alerts": [
+        {"id": "a-02-1", "entity_id": "portal", "host_id": "h-portal", "metric_name": "login_errors", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-02-2", "entity_id": "mobile-api", "host_id": "h-mobile", "metric_name": "auth_timeouts", "severity": "major", "offset_seconds": 20}
+      ],
+      "metrics": {
+        "h-auth": {"cpu_percent": {"baseline": [20, 21, 19, 20, 22, 18], "recent": [95, 96, 98]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-02-1", "a-02-2"]],
+      "root_causes": ["auth-svc"]
+    },
+    {
+      "id": "sc-03-three-hop-storage-node",
+      "category": "multi_hop_cascade",
+      "nodes": [
+        {"id": "checkout", "name": "checkout", "entity_type": "service", "host_id": "h-checkout"},
+        {"id": "orders", "name": "orders", "entity_type": "service", "host_id": "h-orders"},
+        {"id": "pg-primary", "name": "pg-primary", "entity_type": "database", "host_id": "h-pg"},
+        {"id": "san-array-1", "name": "san-array-1", "entity_type": "storage", "host_id": "h-san"}
+      ],
+      "edges": [
+        {"source_entity_id": "checkout", "target_entity_id": "orders", "relationship_type": "depends_on"},
+        {"source_entity_id": "orders", "target_entity_id": "pg-primary", "relationship_type": "depends_on"},
+        {"source_entity_id": "pg-primary", "target_entity_id": "san-array-1", "relationship_type": "runs_on"}
+      ],
+      "alerts": [
+        {"id": "a-03-1", "entity_id": "checkout", "host_id": "h-checkout", "metric_name": "http_5xx_rate", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-03-2", "entity_id": "orders", "host_id": "h-orders", "metric_name": "queue_depth", "severity": "major", "offset_seconds": 15},
+        {"id": "a-03-3", "entity_id": "pg-primary", "host_id": "h-pg", "metric_name": "wal_flush_ms", "severity": "critical", "offset_seconds": 30}
+      ],
+      "metrics": {
+        "h-san": {"read_latency_ms": {"baseline": [2, 2.1, 1.9, 2.0, 2.2, 1.8], "recent": [45, 52, 60]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-03-1", "a-03-2", "a-03-3"]],
+      "root_causes": ["san-array-1"]
+    },
+    {
+      "id": "sc-04-change-deployment-regression",
+      "category": "change_induced",
+      "nodes": [
+        {"id": "gateway-1", "name": "gateway-1", "entity_type": "service", "host_id": "h-gw-1"},
+        {"id": "billing-svc", "name": "billing-svc", "entity_type": "service", "host_id": "h-billing"}
+      ],
+      "edges": [
+        {"source_entity_id": "gateway-1", "target_entity_id": "billing-svc", "relationship_type": "depends_on"}
+      ],
+      "alerts": [
+        {"id": "a-04-1", "entity_id": "gateway-1", "host_id": "h-gw-1", "metric_name": "http_5xx_rate", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-04-2", "entity_id": "billing-svc", "host_id": "h-billing", "metric_name": "error_ratio", "severity": "critical", "offset_seconds": 25}
+      ],
+      "metrics": {
+        "h-billing": {"error_ratio": {"baseline": [0.1, 0.2, 0.1, 0.15, 0.1, 0.2], "recent": [12.0, 15.0, 18.0]}}
+      },
+      "changes": [
+        {"event_id": "chg-04-1", "host_id": "h-billing", "event_type": "deployment", "severity": "info", "summary": "Deployed billing-svc v2.4.1", "offset_seconds": -300}
+      ],
+      "expected_incidents": [["a-04-1", "a-04-2"]],
+      "root_causes": ["billing-svc"]
+    },
+    {
+      "id": "sc-05-change-config-bad-pool",
+      "category": "change_induced",
+      "nodes": [
+        {"id": "frontend-1", "name": "frontend-1", "entity_type": "service", "host_id": "h-fe-1"},
+        {"id": "search-api", "name": "search-api", "entity_type": "service", "host_id": "h-search"}
+      ],
+      "edges": [
+        {"source_entity_id": "frontend-1", "target_entity_id": "search-api", "relationship_type": "depends_on"}
+      ],
+      "alerts": [
+        {"id": "a-05-1", "entity_id": "frontend-1", "host_id": "h-fe-1", "metric_name": "search_timeout_pct", "severity": "major", "offset_seconds": 0}
+      ],
+      "metrics": {
+        "h-search": {"conn_pool_wait_ms": {"baseline": [5, 6, 4, 5, 5, 6], "recent": [240, 290, 310]}}
+      },
+      "changes": [
+        {"event_id": "chg-05-1", "host_id": "h-search", "event_type": "config_change", "severity": "warning", "summary": "Reduced max_pool_size from 64 to 8", "offset_seconds": -420}
+      ],
+      "expected_incidents": [["a-05-1"]],
+      "root_causes": ["search-api"]
+    },
+    {
+      "id": "sc-06-change-restart-redis",
+      "category": "change_induced",
+      "nodes": [
+        {"id": "session-api", "name": "session-api", "entity_type": "service", "host_id": "h-sess"},
+        {"id": "cache-1", "name": "cache-1", "entity_type": "cache", "host_id": "h-cache-1"}
+      ],
+      "edges": [
+        {"source_entity_id": "session-api", "target_entity_id": "cache-1", "relationship_type": "connects_to"}
+      ],
+      "alerts": [
+        {"id": "a-06-1", "entity_id": "session-api", "host_id": "h-sess", "metric_name": "cache_miss_ratio", "severity": "major", "offset_seconds": 0},
+        {"id": "a-06-2", "entity_id": "cache-1", "host_id": "h-cache-1", "metric_name": "uptime_seconds", "severity": "warning", "offset_seconds": 10}
+      ],
+      "metrics": {
+        "h-cache-1": {"connected_clients": {"baseline": [200, 205, 195, 200, 198, 202], "recent": [5, 12, 20]}}
+      },
+      "changes": [
+        {"event_id": "chg-06-1", "host_id": "h-cache-1", "event_type": "restart", "severity": "warning", "summary": "Unexpected Valkey process restart", "offset_seconds": -120}
+      ],
+      "expected_incidents": [["a-06-1", "a-06-2"]],
+      "root_causes": ["cache-1"]
+    },
+    {
+      "id": "sc-07-alert-storm-core-switch",
+      "category": "alert_storm",
+      "nodes": [
+        {"id": "core-sw-1", "name": "core-sw-1", "entity_type": "network", "host_id": "h-sw-1"},
+        {"id": "srv-1", "name": "srv-1", "entity_type": "host", "host_id": "h-srv-1"},
+        {"id": "srv-2", "name": "srv-2", "entity_type": "host", "host_id": "h-srv-2"},
+        {"id": "srv-3", "name": "srv-3", "entity_type": "host", "host_id": "h-srv-3"},
+        {"id": "srv-4", "name": "srv-4", "entity_type": "host", "host_id": "h-srv-4"},
+        {"id": "srv-5", "name": "srv-5", "entity_type": "host", "host_id": "h-srv-5"}
+      ],
+      "edges": [
+        {"source_entity_id": "srv-1", "target_entity_id": "core-sw-1", "relationship_type": "connects_to"},
+        {"source_entity_id": "srv-2", "target_entity_id": "core-sw-1", "relationship_type": "connects_to"},
+        {"source_entity_id": "srv-3", "target_entity_id": "core-sw-1", "relationship_type": "connects_to"},
+        {"source_entity_id": "srv-4", "target_entity_id": "core-sw-1", "relationship_type": "connects_to"},
+        {"source_entity_id": "srv-5", "target_entity_id": "core-sw-1", "relationship_type": "connects_to"}
+      ],
+      "alerts": [
+        {"id": "a-07-1", "entity_id": "srv-1", "host_id": "h-srv-1", "metric_name": "packet_loss", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-07-2", "entity_id": "srv-2", "host_id": "h-srv-2", "metric_name": "packet_loss", "severity": "critical", "offset_seconds": 5},
+        {"id": "a-07-3", "entity_id": "srv-3", "host_id": "h-srv-3", "metric_name": "packet_loss", "severity": "critical", "offset_seconds": 10},
+        {"id": "a-07-4", "entity_id": "srv-4", "host_id": "h-srv-4", "metric_name": "packet_loss", "severity": "critical", "offset_seconds": 15},
+        {"id": "a-07-5", "entity_id": "srv-5", "host_id": "h-srv-5", "metric_name": "packet_loss", "severity": "critical", "offset_seconds": 20}
+      ],
+      "metrics": {
+        "h-sw-1": {"if_errors": {"baseline": [0, 1, 0, 0, 1, 0], "recent": [900, 1200, 1500]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-07-1", "a-07-2", "a-07-3", "a-07-4", "a-07-5"]],
+      "root_causes": ["core-sw-1"]
+    },
+    {
+      "id": "sc-08-alert-storm-k8s-node",
+      "category": "alert_storm",
+      "nodes": [
+        {"id": "k8s-node-9", "name": "k8s-node-9", "entity_type": "host", "host_id": "h-node-9"},
+        {"id": "pod-a", "name": "pod-a", "entity_type": "container", "host_id": "h-pod-a"},
+        {"id": "pod-b", "name": "pod-b", "entity_type": "container", "host_id": "h-pod-b"},
+        {"id": "pod-c", "name": "pod-c", "entity_type": "container", "host_id": "h-pod-c"},
+        {"id": "pod-d", "name": "pod-d", "entity_type": "container", "host_id": "h-pod-d"}
+      ],
+      "edges": [
+        {"source_entity_id": "pod-a", "target_entity_id": "k8s-node-9", "relationship_type": "hosted_by"},
+        {"source_entity_id": "pod-b", "target_entity_id": "k8s-node-9", "relationship_type": "hosted_by"},
+        {"source_entity_id": "pod-c", "target_entity_id": "k8s-node-9", "relationship_type": "hosted_by"},
+        {"source_entity_id": "pod-d", "target_entity_id": "k8s-node-9", "relationship_type": "hosted_by"}
+      ],
+      "alerts": [
+        {"id": "a-08-1", "entity_id": "pod-a", "host_id": "h-pod-a", "metric_name": "oom_kills", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-08-2", "entity_id": "pod-b", "host_id": "h-pod-b", "metric_name": "readiness_fail", "severity": "major", "offset_seconds": 5},
+        {"id": "a-08-3", "entity_id": "pod-c", "host_id": "h-pod-c", "metric_name": "cpu_throttle", "severity": "major", "offset_seconds": 12},
+        {"id": "a-08-4", "entity_id": "pod-d", "host_id": "h-pod-d", "metric_name": "evicted", "severity": "critical", "offset_seconds": 18}
+      ],
+      "metrics": {
+        "h-node-9": {"memory_used_pct": {"baseline": [55, 56, 54, 55, 57, 53], "recent": [99, 99.5, 99.8]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-08-1", "a-08-2", "a-08-3", "a-08-4"]],
+      "root_causes": ["k8s-node-9"]
+    },
+    {
+      "id": "sc-09-benign-noise-isolated",
+      "category": "benign_noise",
+      "nodes": [
+        {"id": "batch-1", "name": "batch-1", "entity_type": "host", "host_id": "h-batch-1"},
+        {"id": "printer-2", "name": "printer-2", "entity_type": "device", "host_id": "h-prt-2"},
+        {"id": "staging-db", "name": "staging-db", "entity_type": "database", "host_id": "h-stg-db"}
+      ],
+      "edges": [],
+      "alerts": [
+        {"id": "a-09-1", "entity_id": "batch-1", "host_id": "h-batch-1", "metric_name": "disk_used_pct", "severity": "warning", "offset_seconds": 0},
+        {"id": "a-09-2", "entity_id": "printer-2", "host_id": "h-prt-2", "metric_name": "toner_low", "severity": "info", "offset_seconds": 60},
+        {"id": "a-09-3", "entity_id": "staging-db", "host_id": "h-stg-db", "metric_name": "cpu_percent", "severity": "warning", "offset_seconds": 120}
+      ],
+      "metrics": {
+        "h-batch-1": {"disk_used_pct": {"baseline": [70, 71, 69, 70, 70, 71], "recent": [74, 75, 75]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-09-1"], ["a-09-2"], ["a-09-3"]],
+      "root_causes": ["batch-1", "printer-2", "staging-db"]
+    },
+    {
+      "id": "sc-10-benign-noise-same-window-no-edge",
+      "category": "benign_noise",
+      "nodes": [
+        {"id": "alpha-host", "name": "alpha-host", "entity_type": "host", "host_id": "h-alpha"},
+        {"id": "beta-host", "name": "beta-host", "entity_type": "host", "host_id": "h-beta"}
+      ],
+      "edges": [],
+      "alerts": [
+        {"id": "a-10-1", "entity_id": "alpha-host", "host_id": "h-alpha", "metric_name": "load_1m", "severity": "warning", "offset_seconds": 0},
+        {"id": "a-10-2", "entity_id": "beta-host", "host_id": "h-beta", "metric_name": "load_1m", "severity": "warning", "offset_seconds": 15}
+      ],
+      "metrics": {
+        "h-alpha": {"load_1m": {"baseline": [1.0, 1.1, 0.9, 1.0, 1.0, 1.2], "recent": [4.5, 4.8, 5.0]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-10-1"], ["a-10-2"]],
+      "root_causes": ["alpha-host", "beta-host"]
+    },
+    {
+      "id": "sc-11-dual-root-independent-chains",
+      "category": "dual_root",
+      "nodes": [
+        {"id": "edge-eu", "name": "edge-eu", "entity_type": "service", "host_id": "h-edge-eu"},
+        {"id": "db-eu", "name": "db-eu", "entity_type": "database", "host_id": "h-db-eu"},
+        {"id": "edge-us", "name": "edge-us", "entity_type": "service", "host_id": "h-edge-us"},
+        {"id": "db-us", "name": "db-us", "entity_type": "database", "host_id": "h-db-us"}
+      ],
+      "edges": [
+        {"source_entity_id": "edge-eu", "target_entity_id": "db-eu", "relationship_type": "depends_on"},
+        {"source_entity_id": "edge-us", "target_entity_id": "db-us", "relationship_type": "depends_on"}
+      ],
+      "alerts": [
+        {"id": "a-11-1", "entity_id": "edge-eu", "host_id": "h-edge-eu", "metric_name": "http_5xx_rate", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-11-2", "entity_id": "db-eu", "host_id": "h-db-eu", "metric_name": "deadlocks", "severity": "critical", "offset_seconds": 10},
+        {"id": "a-11-3", "entity_id": "edge-us", "host_id": "h-edge-us", "metric_name": "http_5xx_rate", "severity": "critical", "offset_seconds": 20},
+        {"id": "a-11-4", "entity_id": "db-us", "host_id": "h-db-us", "metric_name": "replication_lag", "severity": "major", "offset_seconds": 25}
+      ],
+      "metrics": {
+        "h-db-eu": {"deadlocks": {"baseline": [0, 0, 1, 0, 0, 0], "recent": [40, 55, 60]}},
+        "h-db-us": {"replication_lag": {"baseline": [1, 1.2, 0.9, 1.1, 1.0, 1.0], "recent": [90, 110, 120]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-11-1", "a-11-2"], ["a-11-3", "a-11-4"]],
+      "root_causes": ["db-eu", "db-us"]
+    },
+    {
+      "id": "sc-12-dual-root-shared-symptom",
+      "category": "dual_root",
+      "nodes": [
+        {"id": "api-core", "name": "api-core", "entity_type": "service", "host_id": "h-api-core"},
+        {"id": "mq-1", "name": "mq-1", "entity_type": "broker", "host_id": "h-mq-1"},
+        {"id": "vault-1", "name": "vault-1", "entity_type": "service", "host_id": "h-vault-1"}
+      ],
+      "edges": [
+        {"source_entity_id": "api-core", "target_entity_id": "mq-1", "relationship_type": "depends_on"},
+        {"source_entity_id": "api-core", "target_entity_id": "vault-1", "relationship_type": "depends_on"}
+      ],
+      "alerts": [
+        {"id": "a-12-1", "entity_id": "api-core", "host_id": "h-api-core", "metric_name": "http_5xx_rate", "severity": "critical", "offset_seconds": 0},
+        {"id": "a-12-2", "entity_id": "mq-1", "host_id": "h-mq-1", "metric_name": "queue_full", "severity": "critical", "offset_seconds": 15},
+        {"id": "a-12-3", "entity_id": "vault-1", "host_id": "h-vault-1", "metric_name": "seal_status", "severity": "critical", "offset_seconds": 25}
+      ],
+      "metrics": {
+        "h-mq-1": {"queue_depth": {"baseline": [10, 12, 9, 11, 10, 10], "recent": [5000, 5200, 5500]}},
+        "h-vault-1": {"token_errors": {"baseline": [0, 1, 0, 0, 1, 0], "recent": [120, 140, 160]}}
+      },
+      "changes": [],
+      "expected_incidents": [["a-12-1", "a-12-2", "a-12-3"]],
+      "root_causes": ["mq-1", "vault-1"]
+    }
+  ]
+}

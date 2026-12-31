@@ -211,6 +211,39 @@
 - [x] `19a-06-PLAN.md` — `[HUMAN REVIEW]` FastAPI `/api/v1/traces` (`traces:read`, `mask_pii`, cross-tenant `404`) & read-only `@zenvora/mfe-traces` viewer (`GW-04`) (Wave 5)
 - [x] `19a-07-PLAN.md` — Gap closure: keep `Traces` visible to `viewer`, raise 3 primary-nav contract assertions `<= 10` → `<= 11` & lock `Traces` link (`GW-04`) (Wave 6)
 
+### Phase 19b: HA, DR, Version Matrix & PromQL
+**Goal:** Add opt-in high-availability Helm overlays (`values-ha.yaml`) for ClickHouse Keeper + replicated ClickHouse (`HA-02`), 3-broker Kafka KRaft dynamic `KafkaTopic` CRs/strict anti-affinity/PDB (`HA-03`), CloudNativePG 3-instance Postgres (`HA-04`, `[HUMAN REVIEW]`), and stateless `RollingUpdate`/PDB/HPA configuration (`HA-05`), plus runnable chaos/DR/upgrade drill scripts (`HA-06..08`), a parameterized N/N-1/N-2 Postgres & ClickHouse CI version matrix (`HA-10`), and a Prometheus-aligned PromQL conformance suite (`PLAT-11`).
+**Depends on:** Phase 19a
+**Requirements:** HA-02, HA-03, HA-04, HA-05, HA-06, HA-07, HA-08, HA-10, PLAT-11
+**Success Criteria** (what must be TRUE):
+  1. `values-ha.yaml` enables 3-node ClickHouse Keeper (reusing `clickhouse/clickhouse-server:26.8.55-alpine`) + 2-replica ClickHouse, and `--ch-replicated` rewrites `00001..00004` DDL with `ON CLUSTER` (tables and MVs) at migrate time without modifying applied SQL files (`HA-02`, `[HUMAN REVIEW]`).
+  2. `kafka-kraft.yaml` generates Strimzi `KafkaTopic` CRs from `.Values.kafka.topics` with strict anti-affinity/PDB (`HA-03`), and `postgres.ha.mode: "cnpg"` renders a 3-instance CloudNativePG `Cluster` with native `enablePDB: true` and documented `<fullname>-postgres-rw` `dsn` Secret contract (`HA-04`, `[HUMAN REVIEW]`) while keeping `values-lite.yaml` CRD-free.
+  3. `api.yaml` injects Valkey env vars and probes `/readyz` (Valkey failure returns degraded `200`), `api`/`ui`/`storage-writer` reuse `_helpers.tpl` PDB/HPA/spread helpers while `collectors` stays at `replicas: 1` (`HA-05`), and `chaos-drill.sh` / `dr-backup-restore-drill.sh` / `upgrade-drill.sh` exit `0` under `bash -n` and `--mode dry-run` (`HA-06..08`).
+  4. Parameterized `storage-integration` CI matrix tests pinned `pg19`/`pg18`/`pg17` + ClickHouse `26.8`/`25.8`/`24.8` tags (`HA-10`, `PENDING_CI_RUN`), `api/tests/test_promql_conformance.py` + `docs/promql-support.md` document Prometheus-aligned compliance and semantic deltas (`PLAT-11`), and live multi-node cluster drills are tracked in `docs/validation/real-server-validation-register.md`.
+**Plans:** 5 plans (4 waves) — all 5 executed (`19b-01..05`), `status: human_needed` (`19b-VERIFICATION.md`: `[HUMAN REVIEW]` + CI matrix + live cluster drills deferred)
+- [x] `19b-01-PLAN.md` — ClickHouse Keeper HA, replicated Helm profile, `_helpers.tpl` HA blocks & opt-in `--ch-replicated` `ON CLUSTER` rewriter (`HA-02`, `[HUMAN REVIEW]`) (Wave 1)
+- [x] `19b-03-PLAN.md` — Prometheus-aligned PromQL conformance suite, differential runner & expanded `docs/promql-support.md` (`PLAT-11`) (Wave 1)
+- [x] `19b-02-PLAN.md` — Kafka KRaft dynamic `KafkaTopic` CRs/PDB (`HA-03`) & opt-in CloudNativePG HA (`HA-04`, `[HUMAN REVIEW]`) (Wave 2, depends on `19b-01`)
+- [x] `19b-04-PLAN.md` — API `/readyz` Valkey degraded mode, stateless `RollingUpdate`/PDB/HPA (`HA-05`, `collectors` `replicas: 1`) & chaos/DR/upgrade drill scripts (`HA-06..08`) (Wave 3, depends on `19b-01`, `19b-02`)
+- [x] `19b-05-PLAN.md` — Parameterized N/N-1/N-2 `storage-integration` CI matrix (`HA-10`), HA Helm CI gate & validation register updates (Wave 4, depends on `19b-01..04`)
+
+### Phase 19c: Assurance, Pen Test & Enterprise Completeness
+**Goal:** Deliver deterministic offline AI & entity-resolution eval harnesses (`AI-10..15`, `PLAT-19`, `CONN-16`), bounded per-tenant active-series cardinality protection (`PLAT-14`, `[HUMAN REVIEW]`), Grafana datasource compatibility (`PLAT-12`), alert flap/escalation metadata + `syslog` channel formatters (`PLAT-15`, `PLAT-16`, `[HUMAN REVIEW]`), `.gitleaks.toml` + STRIDE threat model + pen-test scope + canonical `docs/README.md` (`SEC-18..23`, `PLAT-17`, `DOC-01..02`), CI `gitleaks`/evals/coverage + tagged `release.yml` (`PLAT-18`, `SEC-20`, `[HUMAN REVIEW]`) + API/UI load script (`TEST-01..03`), and release-gate audit of already-shipped `LIC-01`/`SUP-01`/`ADM-01`/`PLAT-13` (`VER-01`).
+**Depends on:** Phase 19b
+**Requirements:** AI-10, AI-11, AI-12, AI-13, AI-14, AI-15, CONN-16, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-23, PLAT-12, PLAT-13, PLAT-14, PLAT-15, PLAT-16, PLAT-17, PLAT-18, PLAT-19, LIC-01, SUP-01, DOC-01, DOC-02, ADM-01, TEST-01, TEST-02, TEST-03, VER-01
+**Success Criteria** (what must be TRUE):
+  1. Offline `ai/evals/` (`>= 12` scenarios) and `connectors/evals/` (`>= 30` pairs) pass pytest floors, and `docs/ai-model-ops.md` documents pinned air-gapped models, GPU/RAM sizing, and zero-unmeasured-claims policy (`AI-10..15`, `PLAT-19`, `CONN-16`).
+  2. `gateway/internal/budget/cardinality.go` enforces bounded per-tenant series caps with zero `tenant_id` labels (`PLAT-14`, `[HUMAN REVIEW]`), Grafana compatibility tests pass (`PLAT-12`), and `alerts.py` supports flap/escalation metadata + `syslog` SSRF validation + 5 payload formatters (`PLAT-15`, `PLAT-16`, `[HUMAN REVIEW]`).
+  3. `.gitleaks.toml`, `docs/security/threat-model.md`, `docs/security/pen-test-scope.md`, and `docs/README.md` pass TOML/grep/link checks (`SEC-18..23`, `PLAT-17`, `DOC-01..02`).
+  4. `ci.yml` (`gitleaks`, evals, coverage), tagged `release.yml` (SBOM, `SHA256SUMS`, optional `cosign`, `[HUMAN REVIEW]`), and `scripts/verify-api-ui-load.sh` (`--mode dry-run`) validate cleanly (`PLAT-18`, `SEC-20`, `TEST-01..03`).
+  5. `docs/validation/phase-19c-release-gate.md` audits shipped `LIC-01`/`SUP-01`/`ADM-01`/`PLAT-13` routes, and `real-server-validation-register.md` tracks `12a..12c` as `DEFERRED_TO_REAL_SERVER_VALIDATION` (`VER-01`).
+**Plans:** 5 plans (3 waves) — all 5 executed (`19c-01..05`), `status: human_needed` (`19c-VERIFICATION.md`: `[HUMAN REVIEW]`, `PENDING_CI_RUN`, `DEFERRED_TO_REAL_SERVER_VALIDATION` rows `12a..12c`, and deferred `PLAT-14` wiring / `PLAT-15..16` follow-ups open)
+- [x] `19c-01-PLAN.md` — Offline AI fault-injection/RCA/correlation/LLM evals, `zv_`/`hvs.` PII redaction, `docs/ai-model-ops.md` & entity-resolution eval (`AI-10..15`, `PLAT-19`, `CONN-16`) (Wave 1)
+- [x] `19c-02-PLAN.md` — Bounded single-node cardinality guard primitive & Grafana form-urlencoded compat tests in `test_promql.py` (`PLAT-12`, `PLAT-14`, `[HUMAN REVIEW]`; `PLAT-15..16` deferred follow-up) (Wave 1)
+- [x] `19c-03-PLAN.md` — `.gitleaks.toml`, STRIDE threat model, pen-test scope & canonical `docs/README.md` (`SEC-18..23`, `PLAT-17`, `DOC-01..02`) (Wave 1)
+- [x] `19c-04-PLAN.md` — CI `gitleaks`/evals/Go coverage, tagged `release.yml` reusing `export-release.sh` (`[HUMAN REVIEW]`) & API/UI load script (`SEC-19..20`, `PLAT-18`, `TEST-01..03`) (Wave 2, depends on `19c-01..03`)
+- [x] `19c-05-PLAN.md` — Release-gate audit of shipped/partial `LIC-01`/`SUP-01`/`ADM-01`/`PLAT-13` & register rows `12a..12c` (`VER-01`, `SEC-22`) (Wave 3, depends on `19c-01..04`)
+
 ### Phase 41: SaaS-Grade Completeness
 **Goal:** Deliver SaaS-grade completeness across backend RLS/API (`41-01`), shell UX (`41-02`), cross-MFE governance (`41-03`), admin/stakeholder tooling (`41-04`), and gap closure (`41-05`) for requirements `U20-01` through `U20-10`.
 **Depends on:** Phase 40
@@ -333,8 +366,8 @@
 **Goal:** Complete Dashboards v2 per [60-dahboard-modifications.md](../docs/designs/60-dahboard-modifications.md) and [61-CONTEXT.md](phases/61-dashboards-v2-phase-b/61-CONTEXT.md): full `.znv` v1 JSON envelope + Draft 2020-12 schema + export/import preview + `scripts/znv` CLI, reversible Postgres migration `00029` (`schema_version`, `template_id`, `template_version`), bounded formula engine, dual y-axis, compare-to-previous-period, min/max bands, annotations, 6 new widget types (Gauge/Bar gauge, Alerts list, Logs panel, SLO/service health, Fleet Heatmap, Status Grid), and all 5 remaining built-in dashboards (with Telegraf hidden until Influx ingest exists).
 **Depends on:** Phase 60 (`de4e111`)
 **Requirements:** DB1-01, DB1-03, DB1-05, DB2-01, DB2-03, DB2-04, DB2-05, DB2-06, DB2-07, DB4-01..DB4-06, DB5-01..DB5-05
-**Status:** Executed locally (`6/6` plans in `4` waves; `61-VERIFICATION.md` / `61-UAT.md` `5/5` automated checks pass; live stack UAT pending; `HR-D1..HR-D9` `[HUMAN REVIEW]` **NOT REVIEWED**)
-**Plans:** 6 plans (4 waves) — **Executed locally (uncommitted)**
+**Status:** Committed & pushed (`159786f`, `5c9e1a2`, `aae43f4`; `6/6` plans in `4` waves + `61-REVIEW.md` `31/31` Critical+Warning fixes, `12` Info deferred; `6/6` `.znv` OK, `136/136` pytest, `46/46` Vitest, `0` MFE violations, `tsc` + `i18n` exit `0`; live stack UAT pending; `HR-D1..HR-D9` `[HUMAN REVIEW]` **NOT REVIEWED**)
+**Plans:** 6 plans (4 waves) — **Committed & pushed (`159786f`, `5c9e1a2`, `aae43f4`)**
   - [x] `61-01-PLAN.md` — Migration `00029`, `.znv` v1 Draft 2020-12 schema, strict validator, hostile fixtures & `scripts/znv` CLI `[HUMAN REVIEW]` (Wave 1)
   - [x] `61-02-PLAN.md` — Bounded formula engine & `dashboard_query.py` extensions (compare `1h`/`1d`/`7d`, min/max bands) `[HUMAN REVIEW]` (Wave 1)
   - [x] `61-03-PLAN.md` — `TemplateSource` loader, v1→v2 read upgrader & `.znv` export/import/instantiate API `[HUMAN REVIEW]` (Wave 2)
@@ -344,10 +377,10 @@
 
 ### Phase 62: Dashboards v2 — Drift Closure & Live Wiring Fixes
 **Goal:** Close the 7 concrete live wiring drifts found by `/egm-drift-report` ([2026-12-30_DRIFT_REPORT.md](../docs/designs/2026-12-30_DRIFT_REPORT.md)): preserve non-`host`/`group` `.znv` variables, align `template_key` max length (`64→128`), preserve `visibility`/`team_id` on `conflict_mode="replace"`, promote widget-level `formula` into `queries[]`, fix `schema_compat.py` docstring, wire `toApiWidgetQueryOptions()` + `gauge`/`bar_gauge`/`heatmap` into `batchWidgets`, and reconcile `seriesOverrides` fields.
-**Depends on:** Phase 61 (uncommitted)
+**Depends on:** Phase 61 (`159786f`, `5c9e1a2`)
 **Requirements:** DRIFT-BE-01..DRIFT-BE-05, DRIFT-FE-01..DRIFT-FE-04, DRIFT-VERIFY-01
-**Status:** Executed locally (`3/3` plans in `2` waves; `62-VERIFICATION.md` `5/5` automated pass; `7/7` wiring drifts closed; `HR-D1..HR-D9` `[HUMAN REVIEW]` remain **NOT REVIEWED**)
-**Plans:** 3 plans (2 waves) — **Executed locally (uncommitted)**
+**Status:** Committed & pushed (`159786f`, `5c9e1a2`, `aae43f4`; `3/3` plans in `2` waves; `7/7` wiring drifts + `31/31` `61-REVIEW.md` Critical+Warning findings closed; `HR-D1..HR-D9` `[HUMAN REVIEW]` remain **NOT REVIEWED**)
+**Plans:** 3 plans (2 waves) — **Committed & pushed (`159786f`, `5c9e1a2`, `aae43f4`)**
   - [x] `62-01-PLAN.md` — Backend drift closure (`_normalize_variables`, `template_key`, `replace`, widget `formula` promotion, docstring) (Wave 1)
   - [x] `62-02-PLAN.md` — Frontend batch-query & `seriesOverrides` drift closure (Wave 1)
   - [x] `62-03-PLAN.md` — Verification battery & drift report closure (Wave 2)

@@ -1,0 +1,55 @@
+# Zenvora secret-scanning ruleset (SEC-19)
+# Used by gitleaks in CI to detect accidentally committed tokens, private keys,
+# Vault credentials, and embedded-password URIs.
+#
+# Never blanket-ignore api/, gateway/, agent/, collectors/, or deploy/.
+
+title = "Zenvora Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "zenvora-api-token"
+description = "Zenvora API token (zv_ prefix)"
+regex = '''\bzv_[a-zA-Z0-9_-]{24,}'''
+keywords = ["zv_"]
+tags = ["key", "zenvora", "token"]
+
+[[rules]]
+id = "zenvora-ed25519-pem-private-key"
+description = "Ed25519 or PEM-encoded private key block"
+regex = '''-----BEGIN (?:OPENSSH |EC |RSA |DSA |ENCRYPTED )?PRIVATE KEY-----'''
+keywords = ["PRIVATE KEY-----"]
+tags = ["key", "private-key", "ed25519", "pem"]
+
+[[rules]]
+id = "zenvora-vault-token"
+description = "HashiCorp Vault service token (hvs. prefix)"
+regex = '''\bhvs\.[a-zA-Z0-9_-]{20,}'''
+keywords = ["hvs."]
+tags = ["key", "vault", "token"]
+
+[[rules]]
+id = "zenvora-embedded-credential-uri"
+description = "URI containing embedded username:password credentials"
+regex = '''\b(?:postgres|postgresql|clickhouse|redis|rediss|valkey|http|https)://[^:/@\s]+:[^@\s]+@'''
+keywords = ["://"]
+tags = ["credential", "uri", "dsn"]
+
+[allowlist]
+description = "Narrow allowlist for synthetic test fixtures and documentation placeholders only"
+paths = [
+  '''^\.gitleaks\.toml$''',
+  '''^docs/''',
+  '''^api/tests/''',
+  '''^ai/tests/''',
+  '''_test\.go$''',
+  '''\.test\.tsx?$''',
+  '''^deploy/compose/\.env\.example$''',
+]
+regexes = [
+  '''\bzv_(?:test|example|placeholder|dummy|fake|redacted)[a-zA-Z0-9_-]*''',
+  '''\bhvs\.(?:test|example|placeholder|dummy|fake|redacted)[a-zA-Z0-9_-]*''',
+  '''(?:postgres|postgresql|clickhouse|redis|rediss|valkey|http|https)://(?:user|username|admin|test|zenvora|example):(?:pass|password|changeme|placeholder|example|secret|redacted|\$\{[A-Z0-9_]+\}|<[a-zA-Z0-9_-]+>)@''',
+]

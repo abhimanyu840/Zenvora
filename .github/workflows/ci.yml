@@ -63,44 +63,63 @@ jobs:
         working-directory: proto/gen/go
         run: |
           go vet ./...
-          go test -race -v ./...
+          go test -race -v -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
 
       - name: Vet and test mapper
         working-directory: mapper
         run: |
           go vet ./...
-          go test -race -v ./...
+          go test -race -v -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
 
       - name: Vet and short-test storage
         working-directory: storage
         run: |
           go vet ./...
-          go test -short -race -v ./...
+          go test -short -race -v -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
 
       - name: Vet and test gateway
         working-directory: gateway
         run: |
           go vet ./...
-          go test -race -v ./...
+          go test -race -v -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
 
       - name: Vet and test collectors
         working-directory: collectors
         run: |
           go vet ./...
-          go test -race -v ./...
+          go test -race -v -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
 
       - name: Vet and short-test tests
         working-directory: tests
         run: |
           go vet ./...
-          go test -short -race -v ./...
+          go test -short -race -v -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
 
   storage-integration:
-    name: Storage Integration (ClickHouse + PostgreSQL RLS)
+    name: Storage Integration (${{ matrix.label }} — ${{ matrix.postgres_image }} + ${{ matrix.clickhouse_image }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: N
+            postgres_image: pgvector/pgvector:0.8.7-pg19-trixie
+            clickhouse_image: clickhouse/clickhouse-server:26.8.55-alpine
+          - label: N-1
+            postgres_image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+            clickhouse_image: clickhouse/clickhouse-server:25.8.33-alpine@sha256:87e0a5b72f5465b18eacca7c76850e7ff551c9795c50e451f5646299e5e24146
+          - label: N-2
+            postgres_image: pgvector/pgvector:0.8.7-pg17-trixie@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7
+            clickhouse_image: clickhouse/clickhouse-server:24.8.14-alpine@sha256:b002e56ed5c16e224c312527f6fcba7e77216fec5d7a88a7828f59efc614feb5
     services:
       postgres:
-        image: pgvector/pgvector:0.8.7-pg19-trixie
+        image: ${{ matrix.postgres_image }}
         env:
           POSTGRES_USER: zenvora_migrator
           POSTGRES_PASSWORD: dev_migrator_pw
@@ -113,7 +132,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       clickhouse:
-        image: clickhouse/clickhouse-server:26.8.55-alpine
+        image: ${{ matrix.clickhouse_image }}
         env:
           CLICKHOUSE_DB: zenvora
           CLICKHOUSE_USER: default
@@ -302,7 +321,9 @@ jobs:
           pip install ruff pytest jsonschema referencing PyYAML
           if [ -f api/requirements.txt ]; then pip install -r api/requirements.txt; fi
           ruff check api connectors ai
-          PYTHONPATH=.:api pytest api/tests connectors/tests ai/tests
+          # Includes ai/tests/test_ai_evals.py and connectors/tests/test_resolution_eval.py directly on runner Python.
+          # Python pytest-cov coverage reporting (TEST-01) is deferred pending dependency-pin approval.
+          PYTHONPATH=.:api pytest api/tests connectors/tests ai/tests --ignore=api/tests/test_promql_conformance.py
           PYTHONPATH=.:api pytest tests/api/pytest/test_rbac_matrix_api.py -k test_no_endpoint_missing_auth_dependency
           PYTHONPATH=.:api pytest tests/contracts/test_phase48_conformance.py
           python3 scripts/sanitize_fixture.py --check tests/contracts/fixtures/v1/vendors
@@ -310,6 +331,9 @@ jobs:
           PYTHONPATH=.:api python3 scripts/znv validate tests/contracts/fixtures/v1/znv/valid_minimal.znv
           PYTHONPATH=.:api python3 scripts/znv validate --allow-builtin-id dashboards/builtin/*.znv
           PYTHONPATH=.:api pytest api/tests/test_znv_format.py api/tests/test_dashboards_migration_00029.py api/tests/test_dashboard_formula.py api/tests/test_dashboard_query_phase61.py api/tests/test_dashboards_znv_api.py -q
+
+      - name: PromQL conformance tests
+        run: PYTHONPATH=.:api pytest api/tests/test_promql_conformance.py -q
 
   ui:
     name: Frontend UI (bun install, turbo lint/test/build)
@@ -353,14 +377,16 @@ jobs:
       - name: Setup Helm
         uses: azure/setup-helm@v4
 
-      - name: Helm lint and template (standard, lite, openshift)
+      - name: Helm lint and template (standard, lite, openshift, ha)
         run: |
           helm lint deploy/helm/zenvora
           helm lint deploy/helm/zenvora -f deploy/helm/zenvora/values-lite.yaml
           helm lint deploy/helm/zenvora -f deploy/helm/zenvora/values-openshift.yaml
+          helm lint deploy/helm/zenvora -f deploy/helm/zenvora/values-ha.yaml
           helm template zenvora deploy/helm/zenvora >/dev/null
           helm template zenvora deploy/helm/zenvora -f deploy/helm/zenvora/values-lite.yaml >/dev/null
           helm template zenvora deploy/helm/zenvora -f deploy/helm/zenvora/values-openshift.yaml >/dev/null
+          helm template zenvora deploy/helm/zenvora -f deploy/helm/zenvora/values-ha.yaml >/dev/null
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -369,7 +395,7 @@ jobs:
 
       - name: Air-gap SBOM, script syntax, 10-image manifest parity, and bundle dry-run
         run: |
-          bash -n scripts/verify-helm-smoke.sh scripts/verify-airgap-timed.sh deploy/airgap/build-bundle.sh deploy/airgap/install-airgap.sh
+          bash -n scripts/verify-helm-smoke.sh scripts/verify-airgap-timed.sh scripts/chaos-drill.sh scripts/dr-backup-restore-drill.sh scripts/upgrade-drill.sh scripts/verify-promql-compliance.sh deploy/airgap/build-bundle.sh deploy/airgap/install-airgap.sh
           for tar in kafka-4.3.2.tar clickhouse-server-26.8.55-alpine.tar pgvector-0.8.7-pg19-trixie.tar valkey-9.2.1-alpine.tar seaweedfs-4.56.tar zenvora-gateway-0.1.0.tar zenvora-storage-writer-0.1.0.tar zenvora-collectors-0.1.0.tar zenvora-api-0.1.0.tar zenvora-ui-0.1.0.tar; do
             grep -q "images/${tar}" deploy/airgap/manifest.yaml
           done
@@ -412,4 +438,23 @@ jobs:
         with:
           bun-version: '1.5.0'
       - working-directory: ui
-        run: bun install --frozen-lockfile && (bun audit --audit-level=high || echo "note: bun audit unsupported")
+        run: |
+          bun install --frozen-lockfile && (bun audit --audit-level=high || echo "note: bun audit unsupported")
+
+  secret-scan:
+    name: Secret Scan (gitleaks, SEC-19)
+    runs-on: ubuntu-latest
+    # Note: Run a one-time baseline history scan with `.gitleaks.toml` and triage any
+    # historical findings before marking `secret-scan` as a required blocking check.
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks with repository ruleset (.gitleaks.toml)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_SUMMARY: true

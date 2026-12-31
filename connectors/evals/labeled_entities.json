@@ -1,0 +1,229 @@
+{
+  "dataset_label": "SYNTHETIC_UNIT_CORPUS",
+  "pairs": [
+    {
+      "id": "er-01",
+      "category": "serial_match",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "cmdb-host-01", "attributes": {"serial_number": "SN-AX-1001", "ip_address": "10.10.1.10"}},
+      "right": {"source_system": "agent", "name": "srv-prod-01", "attributes": {"host.serial": "sn-ax-1001", "net.host.ip": "10.10.1.10"}}
+    },
+    {
+      "id": "er-02",
+      "category": "serial_match",
+      "expected_match": true,
+      "left": {"source_system": "dynatrace", "name": "HOST-DT-02", "attributes": {"serial_number": "SN-BX-2002", "ip": "10.10.1.11"}},
+      "right": {"source_system": "manageengine", "name": "me-server-02", "attributes": {"serial_number": "SN-BX-2002", "ip_address": "10.10.1.12"}}
+    },
+    {
+      "id": "er-03",
+      "category": "serial_match",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "db-primary-01", "attributes": {"serial_number": "VMWARE-4210-AA11"}},
+      "right": {"source_system": "dynatrace", "name": "db-pri-01", "attributes": {"host.serial": "vmware-4210-aa11"}}
+    },
+    {
+      "id": "er-04",
+      "category": "serial_match",
+      "expected_match": true,
+      "left": {"source_system": "manageengine", "name": "win-ad-01", "attributes": {"serial_number": "DELL-998877"}},
+      "right": {"source_system": "agent", "name": "ad01.corp.local", "attributes": {"serial_number": "dell-998877"}}
+    },
+    {
+      "id": "er-05",
+      "category": "cloud_id_match",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "ec2-app-01", "attributes": {"cloud_id": "i-0abc123def4567890"}},
+      "right": {"source_system": "dynatrace", "name": "ip-10-20-1-5", "attributes": {"cloud.instance.id": "i-0abc123def4567890"}}
+    },
+    {
+      "id": "er-06",
+      "category": "cloud_id_match",
+      "expected_match": true,
+      "left": {"source_system": "dynatrace", "name": "az-vm-web-2", "attributes": {"cloud.instance.id": "vm-eastus-002"}},
+      "right": {"source_system": "agent", "name": "web-2", "attributes": {"cloud_id": "VM-EASTUS-002"}}
+    },
+    {
+      "id": "er-07",
+      "category": "cloud_id_match",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "gce-worker-3", "attributes": {"cloud_id": "gce-8877665544"}},
+      "right": {"source_system": "agent", "name": "worker-3", "attributes": {"cloud.instance.id": "gce-8877665544"}}
+    },
+    {
+      "id": "er-08",
+      "category": "cloud_id_match",
+      "expected_match": true,
+      "left": {"source_system": "manageengine", "name": "me-cloud-4", "attributes": {"cloud_id": "i-09998887776665554"}},
+      "right": {"source_system": "dynatrace", "name": "dt-cloud-4", "attributes": {"cloud.instance.id": "i-09998887776665554"}}
+    },
+    {
+      "id": "er-09",
+      "category": "fqdn_match",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "API01.PROD.INTERNAL.", "attributes": {"fqdn": "API01.PROD.INTERNAL."}},
+      "right": {"source_system": "agent", "name": "api01.prod.internal", "attributes": {"host.name": "api01.prod.internal"}}
+    },
+    {
+      "id": "er-10",
+      "category": "fqdn_match",
+      "expected_match": true,
+      "left": {"source_system": "dynatrace", "name": "payments-02.eu.corp.local", "attributes": {"fqdn": "payments-02.eu.corp.local"}},
+      "right": {"source_system": "manageengine", "name": "PAYMENTS-02.EU.CORP.LOCAL", "attributes": {"fqdn": "PAYMENTS-02.EU.CORP.LOCAL"}}
+    },
+    {
+      "id": "er-11",
+      "category": "fqdn_match",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "cache-01.us.internal", "attributes": {}},
+      "right": {"source_system": "dynatrace", "name": "cache-01.us.internal", "attributes": {"host.name": "cache-01.us.internal"}}
+    },
+    {
+      "id": "er-12",
+      "category": "fqdn_match",
+      "expected_match": true,
+      "left": {"source_system": "manageengine", "name": "db-03.finance.local", "attributes": {"fqdn": "db-03.finance.local"}},
+      "right": {"source_system": "agent", "name": "db-03.finance.local", "attributes": {"fqdn": "db-03.finance.local"}}
+    },
+    {
+      "id": "er-13",
+      "category": "ip_and_short_hostname",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "worker05", "attributes": {"ip_address": "10.30.4.5"}},
+      "right": {"source_system": "agent", "name": "worker05.prod.internal", "attributes": {"net.host.ip": "10.30.4.5"}}
+    },
+    {
+      "id": "er-14",
+      "category": "ip_and_short_hostname",
+      "expected_match": true,
+      "left": {"source_system": "dynatrace", "name": "search02", "attributes": {"ip_addresses": ["10.30.4.12", "10.30.4.13"]}},
+      "right": {"source_system": "manageengine", "name": "search02.corp.local", "attributes": {"ip": "10.30.4.13"}}
+    },
+    {
+      "id": "er-15",
+      "category": "ip_and_short_hostname",
+      "expected_match": true,
+      "left": {"source_system": "servicenow", "name": "mq01", "attributes": {"ip": "172.16.8.20"}},
+      "right": {"source_system": "dynatrace", "name": "MQ01.DC1.LOCAL", "attributes": {"net.host.ip": "172.16.8.20"}}
+    },
+    {
+      "id": "er-16",
+      "category": "ip_and_short_hostname",
+      "expected_match": true,
+      "left": {"source_system": "manageengine", "name": "proxy04", "attributes": {"ip_address": "192.168.50.4"}},
+      "right": {"source_system": "agent", "name": "proxy04.edge.local", "attributes": {"ip_address": "192.168.50.4"}}
+    },
+    {
+      "id": "er-17",
+      "category": "hard_negative_shared_nat_ip",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "billing-01.prod.local", "attributes": {"ip_address": "10.99.0.1", "serial_number": "SN-NAT-1"}},
+      "right": {"source_system": "agent", "name": "reports-02.prod.local", "attributes": {"net.host.ip": "10.99.0.1", "serial_number": "SN-NAT-2"}}
+    },
+    {
+      "id": "er-18",
+      "category": "hard_negative_shared_nat_ip",
+      "expected_match": false,
+      "left": {"source_system": "dynatrace", "name": "ingress-east.corp.local", "attributes": {"ip": "172.20.1.5"}},
+      "right": {"source_system": "manageengine", "name": "ingress-west.corp.local", "attributes": {"ip_address": "172.20.1.5"}}
+    },
+    {
+      "id": "er-19",
+      "category": "hard_negative_shared_nat_ip",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "k8s-pod-a", "attributes": {"ip": "10.244.0.10"}},
+      "right": {"source_system": "dynatrace", "name": "k8s-pod-b", "attributes": {"ip": "10.244.0.10"}}
+    },
+    {
+      "id": "er-20",
+      "category": "hard_negative_short_hostname_collision",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "app01.prod.internal", "attributes": {"fqdn": "app01.prod.internal", "ip_address": "10.10.2.1"}},
+      "right": {"source_system": "agent", "name": "app01.staging.internal", "attributes": {"fqdn": "app01.staging.internal", "net.host.ip": "10.20.2.1"}}
+    },
+    {
+      "id": "er-21",
+      "category": "hard_negative_short_hostname_collision",
+      "expected_match": false,
+      "left": {"source_system": "dynatrace", "name": "db01.eu.corp.local", "attributes": {"fqdn": "db01.eu.corp.local", "ip": "10.50.1.5"}},
+      "right": {"source_system": "manageengine", "name": "db01.us.corp.local", "attributes": {"fqdn": "db01.us.corp.local", "ip": "10.60.1.5"}}
+    },
+    {
+      "id": "er-22",
+      "category": "hard_negative_short_hostname_collision",
+      "expected_match": false,
+      "left": {"source_system": "manageengine", "name": "web01.dmz.local", "attributes": {"ip": "192.168.1.10"}},
+      "right": {"source_system": "agent", "name": "web01.corp.local", "attributes": {"ip": "192.168.2.10"}}
+    },
+    {
+      "id": "er-23",
+      "category": "hard_negative_stale_serial_diff_host",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "legacy-srv-1.local", "attributes": {"serial_number": "OLD-SN-001", "ip": "10.1.1.100"}},
+      "right": {"source_system": "manageengine", "name": "new-srv-2.local", "attributes": {"serial_number": "NEW-SN-002", "ip": "10.1.1.100"}}
+    },
+    {
+      "id": "er-24",
+      "category": "hard_negative_stale_serial_diff_host",
+      "expected_match": false,
+      "left": {"source_system": "dynatrace", "name": "node-a.dc1.local", "attributes": {"serial_number": "HP-1111"}},
+      "right": {"source_system": "agent", "name": "node-b.dc1.local", "attributes": {"serial_number": "HP-2222"}}
+    },
+    {
+      "id": "er-25",
+      "category": "hard_negative_loopback_ip",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "local-a.corp.local", "attributes": {"ip": "127.0.0.1"}},
+      "right": {"source_system": "agent", "name": "local-b.corp.local", "attributes": {"ip": "127.0.0.1"}}
+    },
+    {
+      "id": "er-26",
+      "category": "hard_negative_diff_cloud_id",
+      "expected_match": false,
+      "left": {"source_system": "dynatrace", "name": "ec2-east-1", "attributes": {"cloud.instance.id": "i-000111222333aaa", "ip": "10.40.1.5"}},
+      "right": {"source_system": "agent", "name": "ec2-west-2", "attributes": {"cloud.instance.id": "i-999888777666bbb", "ip": "10.40.1.5"}}
+    },
+    {
+      "id": "er-27",
+      "category": "non_match_disjoint",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "hr-payroll-01.corp.local", "attributes": {"ip": "10.11.1.20", "serial_number": "SN-HR-01"}},
+      "right": {"source_system": "dynatrace", "name": "telemetry-ingestor-09.corp.local", "attributes": {"ip": "10.11.9.90", "serial_number": "SN-TEL-09"}}
+    },
+    {
+      "id": "er-28",
+      "category": "non_match_disjoint",
+      "expected_match": false,
+      "left": {"source_system": "manageengine", "name": "core-fw-01.net.local", "attributes": {"ip": "10.0.0.1"}},
+      "right": {"source_system": "agent", "name": "analytics-gpu-03.ml.local", "attributes": {"ip": "10.88.4.3"}}
+    },
+    {
+      "id": "er-29",
+      "category": "non_match_disjoint",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "sap-erp-01.corp.local", "attributes": {"ip": "10.15.1.1"}},
+      "right": {"source_system": "agent", "name": "jira-02.corp.local", "attributes": {"ip": "10.15.2.2"}}
+    },
+    {
+      "id": "er-30",
+      "category": "non_match_disjoint",
+      "expected_match": false,
+      "left": {"source_system": "dynatrace", "name": "edge-cdn-01.ext.local", "attributes": {"cloud.instance.id": "i-edge001"}},
+      "right": {"source_system": "manageengine", "name": "backup-nas-01.dc2.local", "attributes": {"serial_number": "NAS-5544"}}
+    },
+    {
+      "id": "er-31",
+      "category": "non_match_diff_domain_same_short_no_ip",
+      "expected_match": false,
+      "left": {"source_system": "servicenow", "name": "cache01.dev.internal", "attributes": {"fqdn": "cache01.dev.internal"}},
+      "right": {"source_system": "dynatrace", "name": "cache01.prod.internal", "attributes": {"fqdn": "cache01.prod.internal"}}
+    },
+    {
+      "id": "er-32",
+      "category": "hard_negative_stale_serial_same_short_diff_ip",
+      "expected_match": false,
+      "left": {"source_system": "manageengine", "name": "auth01.eu.local", "attributes": {"serial_number": "STALE-900", "ip": "10.70.1.10"}},
+      "right": {"source_system": "agent", "name": "auth01.us.local", "attributes": {"serial_number": "FRESH-901", "ip": "10.80.1.10"}}
+    }
+  ]
+}

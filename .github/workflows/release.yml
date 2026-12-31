@@ -1,0 +1,203 @@
+# [HUMAN REVIEW REQUIRED] — autonomous: false (SEC-20, PLAT-18)
+# Release signing permissions (`id-token: write`, `contents: write`), artifact provenance,
+# and `cosign` key/OIDC handling require explicit human security review before enabling on
+# production GA tags. Leave human review status open until signed off.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version string for unsigned dry-run dispatch (e.g. 0.2.0-rc1)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build Release Bundle, CycloneDX 1.5 SBOM & Checksums
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      release_name: ${{ steps.meta.outputs.release_name }}
+      is_ga_tag: ${{ steps.meta.outputs.is_ga_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26'
+          cache-dependency-path: |
+            proto/gen/go/go.sum
+            mapper/go.sum
+            storage/go.sum
+            gateway/go.sum
+            collectors/go.sum
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Install UI dependencies
+        working-directory: ui
+        run: bun install --frozen-lockfile
+
+      - name: Determine release version and tag classification
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            RAW_TAG="${GITHUB_REF_NAME}"
+            VERSION="${RAW_TAG#v}"
+          else
+            VERSION="${INPUT_VERSION:-0.0.0-dispatch}"
+            RAW_TAG="v${VERSION}"
+          fi
+          IS_GA="false"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${RAW_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            IS_GA="true"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "release_name=zenvora-${VERSION}-linux-amd64" >> "${GITHUB_OUTPUT}"
+          echo "is_ga_tag=${IS_GA}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved version=${VERSION}, raw_tag=${RAW_TAG}, is_ga_tag=${IS_GA}"
+
+      - name: Build release bundle, SBOM, manifest, and SHA-256 checksums
+        # Note: scripts/export-release.sh invokes deploy/airgap/generate-sbom.py, which is
+        # source-lockfile-based (no binary or container-image scanning) and currently omits
+        # storage/go.mod (it parses gateway/go.mod, collectors/go.mod, and mapper/go.mod only).
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: bash scripts/export-release.sh --version "${VERSION}"
+
+      - name: Upload built release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zenvora-release-artifacts
+          path: |
+            dist/${{ steps.meta.outputs.release_name }}.tar.gz
+            dist/${{ steps.meta.outputs.release_name }}.tar.gz.sha256
+            dist/${{ steps.meta.outputs.release_name }}/sbom.cdx.json
+            dist/${{ steps.meta.outputs.release_name }}/RELEASE_MANIFEST.json
+            dist/${{ steps.meta.outputs.release_name }}/checksums.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  sign-and-publish:
+    name: Sign Artifacts (cosign) & Create Draft Release
+    needs: build-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      RELEASE_NAME: ${{ needs.build-release.outputs.release_name }}
+      IS_GA_TAG: ${{ needs.build-release.outputs.is_ga_tag }}
+      ENABLE_COSIGN_OIDC: ${{ vars.ENABLE_COSIGN }}
+    steps:
+      - name: Download built release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: zenvora-release-artifacts
+          path: release-assets
+
+      - name: Evaluate cosign signing mode (fail closed on GA tags)
+        id: sign-mode
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+        run: |
+          if [[ "${ENABLE_COSIGN_OIDC}" == "true" ]]; then
+            echo "mode=oidc" >> "${GITHUB_OUTPUT}"
+            echo "Signing mode: keyless OIDC (cosign)"
+          elif [[ -n "${COSIGN_PRIVATE_KEY}" ]]; then
+            echo "mode=key" >> "${GITHUB_OUTPUT}"
+            echo "Signing mode: private key (COSIGN_PRIVATE_KEY)"
+          elif [[ "${IS_GA_TAG}" == "true" ]]; then
+            echo "ERROR: Final GA tag (${GITHUB_REF_NAME}) requires cosign signing. Configure vars.ENABLE_COSIGN=true (OIDC) or secrets.COSIGN_PRIVATE_KEY." >&2
+            exit 1
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" || "${GITHUB_REF_NAME}" == v*-rc* ]]; then
+            echo "mode=unsigned" >> "${GITHUB_OUTPUT}"
+            echo "STATUS=UNSIGNED_DRY_RUN (permitted only on workflow_dispatch or v*-rc* tags)"
+          else
+            echo "ERROR: Unsigned release build rejected for tag ${GITHUB_REF_NAME}. Configure cosign signing or use a v*-rc* pre-release tag." >&2
+            exit 1
+          fi
+
+      - name: Install cosign
+        if: steps.sign-mode.outputs.mode == 'oidc' || steps.sign-mode.outputs.mode == 'key'
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      - name: Sign release archive and checksums with keyless OIDC (cosign)
+        if: steps.sign-mode.outputs.mode == 'oidc'
+        env:
+          COSIGN_YES: "true"
+        run: |
+          ARCHIVE="release-assets/${RELEASE_NAME}.tar.gz"
+          CHECKSUMS="${ARCHIVE}.sha256"
+          SBOM="release-assets/${RELEASE_NAME}/sbom.cdx.json"
+          cosign sign-blob --output-signature "${ARCHIVE}.sig" --output-certificate "${ARCHIVE}.pem" "${ARCHIVE}"
+          cosign sign-blob --output-signature "${CHECKSUMS}.sig" --output-certificate "${CHECKSUMS}.pem" "${CHECKSUMS}"
+          cosign sign-blob --output-signature "${SBOM}.sig" --output-certificate "${SBOM}.pem" "${SBOM}"
+
+      - name: Sign release archive and checksums with COSIGN_PRIVATE_KEY
+        if: steps.sign-mode.outputs.mode == 'key'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          KEY_PATH="$(mktemp)"
+          trap 'rm -f "${KEY_PATH}"' EXIT
+          printf '%s' "${COSIGN_PRIVATE_KEY}" > "${KEY_PATH}"
+          ARCHIVE="release-assets/${RELEASE_NAME}.tar.gz"
+          CHECKSUMS="${ARCHIVE}.sha256"
+          SBOM="release-assets/${RELEASE_NAME}/sbom.cdx.json"
+          cosign sign-blob --key "${KEY_PATH}" --output-signature "${ARCHIVE}.sig" "${ARCHIVE}"
+          cosign sign-blob --key "${KEY_PATH}" --output-signature "${CHECKSUMS}.sig" "${CHECKSUMS}"
+          cosign sign-blob --key "${KEY_PATH}" --output-signature "${SBOM}.sig" "${SBOM}"
+
+      - name: Upload signed release assets artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zenvora-release-signed
+          path: release-assets/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach artifacts to draft GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-rc') }}
+          generate_release_notes: true
+          files: |
+            release-assets/${{ needs.build-release.outputs.release_name }}.tar.gz
+            release-assets/${{ needs.build-release.outputs.release_name }}.tar.gz.sha256
+            release-assets/${{ needs.build-release.outputs.release_name }}.tar.gz.sig
+            release-assets/${{ needs.build-release.outputs.release_name }}.tar.gz.pem
+            release-assets/${{ needs.build-release.outputs.release_name }}.tar.gz.sha256.sig
+            release-assets/${{ needs.build-release.outputs.release_name }}.tar.gz.sha256.pem
+            release-assets/${{ needs.build-release.outputs.release_name }}/sbom.cdx.json
+            release-assets/${{ needs.build-release.outputs.release_name }}/sbom.cdx.json.sig
+            release-assets/${{ needs.build-release.outputs.release_name }}/sbom.cdx.json.pem
+            release-assets/${{ needs.build-release.outputs.release_name }}/RELEASE_MANIFEST.json
+            release-assets/${{ needs.build-release.outputs.release_name }}/checksums.sha256
+          fail_on_unmatched_files: false

@@ -10,7 +10,10 @@ _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
 )
 _BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9\-._~+/]+=*")
-_API_TOKEN_RE = re.compile(r"\b(?:hb_[A-Za-z0-9_\-]{6,}|dt0c01\.[A-Za-z0-9_\-.]+)\b")
+_API_TOKEN_RE = re.compile(
+    r"\b(?:hb_[A-Za-z0-9_\-]{6,}|dt0c01\.[A-Za-z0-9_\-.]+"
+    r"|zv_[A-Za-z0-9_\-]{24,}|hvs\.[A-Za-z0-9_\-]{20,})\b"
+)
 _SECRET_KV_RE = re.compile(
     r'(?i)\b(password|passwd|secret|api[_-]?key|apikey|token|access_key|auth_token)\b'
     r'(\s*[:=]\s*)(?:"[^"]*"|\'[^\']*\'|\S+)'
