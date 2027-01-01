@@ -19,6 +19,8 @@ from app.audit import AuditLogger, PostgresAuditLogger, get_audit_logger
 from app.auth import AuthContext
 from app.config import Settings, get_settings
 from app.rbac import require_permission
+from app.secrets import resolve_secret_value, validate_secret_ref
+from app.service_health_math import correlate_incidents_with_changes
 from app.ssrf import SSRFValidationError, validate_webhook_url
 
 router = APIRouter(prefix="/api/v1", tags=["incidents-u9"])
@@ -53,7 +55,7 @@ class TicketCreateRequest(BaseModel):
     provider: Literal["servicenow", "jira", "servicedesk_plus"]
     title: str = Field(min_length=1, max_length=256)
     description: str = Field(default="", max_length=4000)
-    requires_approval: bool = False
+    requires_approval: bool = True
 
 
 class RcaFeedbackRequest(BaseModel):
@@ -262,6 +264,23 @@ class ProblemDetailStore(Protocol):
 
     async def get_provider_channel(
         self, tenant_id: UUID, provider: str
+    ) -> dict[str, Any] | None: ...
+
+    async def get_jira_connector_config(
+        self, tenant_id: UUID
+    ) -> dict[str, Any] | None: ...
+
+    async def list_changes(
+        self, tenant_id: UUID, *, limit: int = 200
+    ) -> list[dict[str, Any]]: ...
+
+    async def claim_ticket_for_dispatch(
+        self,
+        tenant_id: UUID,
+        incident_id: UUID,
+        ticket_id: UUID,
+        approved_by: UUID | None,
+        idempotency_key: str,
     ) -> dict[str, Any] | None: ...
 
     async def create_ticket(
@@ -1024,6 +1043,132 @@ class PostgresProblemDetailStore:
 
         return await asyncio.to_thread(self._run_sync, tenant_id, _q)
 
+    async def get_jira_connector_config(
+        self, tenant_id: UUID
+    ) -> dict[str, Any] | None:
+        def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any] | None:
+            cur.execute(
+                """
+                SELECT id, name, base_url, secret_ref, allow_private, config
+                FROM connector_configs
+                WHERE kind = 'jira' AND enabled = true
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """
+            )
+            r = cur.fetchone()
+            if r is None:
+                return None
+            return {
+                "id": str(r[0]),
+                "name": str(r[1]),
+                "base_url": str(r[2]),
+                "secret_ref": str(r[3] or ""),
+                "allow_private": bool(r[4]),
+                "config": _parse_json(r[5], {}),
+            }
+
+        return await asyncio.to_thread(self._run_sync, tenant_id, _q)
+
+    async def list_changes(
+        self, tenant_id: UUID, *, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        capped = max(1, min(int(limit), 500))
+
+        def _q(cur: psycopg.Cursor[Any]) -> list[dict[str, Any]]:
+            cur.execute(
+                """
+                SELECT c.id, c.tenant_id, c.service_id,
+                       COALESCE(sd.name, ''), c.host_id, c.event_type,
+                       c.title, c.version, c.source, c.actor, c.environment,
+                       c.occurred_at, c.metadata, c.created_by, c.created_at
+                FROM change_events c
+                LEFT JOIN service_definitions sd ON sd.id = c.service_id
+                ORDER BY c.occurred_at DESC, c.created_at DESC
+                LIMIT %s
+                """,
+                (capped,),
+            )
+            rows: list[dict[str, Any]] = []
+            for r in cur.fetchall():
+                rows.append(
+                    {
+                        "id": str(r[0]),
+                        "tenant_id": str(r[1]),
+                        "service_id": str(r[2]) if r[2] else None,
+                        "service_name": str(r[3] or ""),
+                        "host_id": str(r[4]) if r[4] else None,
+                        "event_type": str(r[5]),
+                        "title": str(r[6]),
+                        "version": str(r[7] or ""),
+                        "source": str(r[8] or ""),
+                        "actor": str(r[9] or ""),
+                        "environment": str(r[10] or ""),
+                        "occurred_at": _iso(r[11]),
+                        "metadata": _parse_json(r[12], {}),
+                        "created_by": str(r[13]) if r[13] else None,
+                        "created_at": _iso(r[14]),
+                    }
+                )
+            return rows
+
+        return await asyncio.to_thread(self._run_sync, tenant_id, _q)
+
+    async def claim_ticket_for_dispatch(
+        self,
+        tenant_id: UUID,
+        incident_id: UUID,
+        ticket_id: UUID,
+        approved_by: UUID | None,
+        idempotency_key: str,
+    ) -> dict[str, Any] | None:
+        # [HUMAN REVIEW] Atomic pending_approval -> dispatching claim prevents replay dispatch.
+        # Requires schema support on incident_tickets (status 'dispatching' & idempotency_key).
+        def _q(cur: psycopg.Cursor[Any]) -> dict[str, Any] | None:
+            cur.execute(
+                """
+                UPDATE incident_tickets
+                SET status = 'dispatching',
+                    idempotency_key = %s,
+                    approved_by = %s,
+                    approved_at = now()
+                WHERE tenant_id = %s
+                  AND id = %s
+                  AND incident_id = %s
+                  AND status = 'pending_approval'
+                RETURNING id, incident_id, provider, external_key, external_url,
+                          title, description, status, requires_approval,
+                          requested_by, approved_by, approved_at, created_at
+                """,
+                (
+                    idempotency_key,
+                    str(approved_by) if approved_by else None,
+                    str(tenant_id),
+                    str(ticket_id),
+                    str(incident_id),
+                ),
+            )
+            r = cur.fetchone()
+            if r is None:
+                return None
+            return {
+                "id": str(r[0]),
+                "incident_id": str(r[1]),
+                "provider": r[2],
+                "external_key": r[3],
+                "external_url": r[4],
+                "title": r[5],
+                "description": r[6],
+                "status": r[7],
+                "requires_approval": bool(r[8]),
+                "requested_by": str(r[9]) if r[9] else None,
+                "approved_by": str(r[10]) if r[10] else None,
+                "approved_at": _iso(r[11]),
+                "created_at": _iso(r[12]),
+            }
+
+        return await asyncio.to_thread(self._run_sync, tenant_id, _q)
+
     async def approve_ticket(
         self,
         tenant_id: UUID,
@@ -1042,7 +1187,9 @@ class PostgresProblemDetailStore:
                     approved_at = now(),
                     external_key = CASE WHEN %s <> '' THEN %s ELSE external_key END,
                     external_url = CASE WHEN %s <> '' THEN %s ELSE external_url END
-                WHERE id = %s AND incident_id = %s
+                WHERE id = %s
+                  AND incident_id = %s
+                  AND status IN ('pending_approval', 'dispatching')
                 RETURNING id, incident_id, provider, external_key, external_url,
                           title, description, status, requires_approval,
                           requested_by, approved_by, approved_at, created_at
@@ -1157,6 +1304,28 @@ async def _safe_audit_log(
     )
 
 
+def _resolve_jira_secret(raw_ref: str) -> str:
+    try:
+        validated = validate_secret_ref(raw_ref)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid Jira secret_ref: {exc}",
+        ) from exc
+    if not validated:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Jira connector is missing secret_ref",
+        )
+    try:
+        return resolve_secret_value(validated)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
 async def _dispatch_ticket_to_channel(
     store: ProblemDetailStore,
     tenant_id: UUID,
@@ -1165,9 +1334,58 @@ async def _dispatch_ticket_to_channel(
     title: str,
     description: str,
 ) -> tuple[str, str]:
+    if provider == "jira":
+        jira_cfg = await store.get_jira_connector_config(tenant_id)
+        if jira_cfg and jira_cfg.get("base_url"):
+            from connectors.jira import JiraClient, JiraClientError, JiraConfig
+
+            allow_private = bool(jira_cfg.get("allow_private", False))
+            try:
+                safe_url = validate_webhook_url(
+                    str(jira_cfg["base_url"]), allow_private=allow_private
+                )
+            except SSRFValidationError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Jira connector URL blocked by SSRF policy: {exc}",
+                ) from exc
+
+            secret = await asyncio.to_thread(
+                _resolve_jira_secret, str(jira_cfg.get("secret_ref") or "")
+            )
+            extra = jira_cfg.get("config") if isinstance(jira_cfg.get("config"), dict) else {}
+            deployment_mode = str(extra.get("deployment_mode") or "cloud").strip().lower()
+            if deployment_mode not in ("cloud", "datacenter"):
+                deployment_mode = "cloud"
+            project_key = str(extra.get("project_key") or "OPS").strip()
+            issue_type = str(extra.get("issue_type") or "Task").strip()
+            email = str(extra.get("email") or "").strip() or None
+
+            config = JiraConfig(
+                base_url=safe_url,
+                project_key=project_key,
+                issue_type=issue_type,
+                deployment_mode=deployment_mode,  # type: ignore[arg-type]
+                email=email if deployment_mode == "cloud" else None,
+                api_token=secret if deployment_mode == "cloud" else None,
+                bearer_token=secret if deployment_mode == "datacenter" else None,
+                allow_private=allow_private,
+            )
+            try:
+                async with JiraClient(config) as client:
+                    created = await client.create_issue(
+                        title,
+                        description,
+                        external_ref=str(incident_id),
+                    )
+            except JiraClientError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Jira issue creation failed: {exc}",
+                ) from exc
+            return str(created["key"]), str(created["url"])
+
     channel = await store.get_provider_channel(tenant_id, provider)
-    prefix = _PROVIDER_PREFIX[provider]
-    local_key = f"{prefix}-{str(uuid4())[:8].upper()}"
     if channel and channel.get("url"):
         try:
             safe_url = validate_webhook_url(str(channel["url"]), allow_private=False)
@@ -1176,6 +1394,8 @@ async def _dispatch_ticket_to_channel(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"ITSM channel URL blocked by SSRF policy: {exc}",
             ) from exc
+        prefix = _PROVIDER_PREFIX[provider]
+        fallback_key = f"{prefix}-{str(uuid4())[:8].upper()}"
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.post(
                 safe_url,
@@ -1189,10 +1409,14 @@ async def _dispatch_ticket_to_channel(
             resp.raise_for_status()
             ctype = resp.headers.get("content-type", "")
             data = resp.json() if ctype.startswith("application/json") else {}
-            key = str(data.get("key") or data.get("id") or local_key)
+            key = str(data.get("key") or data.get("id") or fallback_key)
             url = str(data.get("url") or safe_url)
             return key, url
-    return local_key, ""
+
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail="no_itsm_connector_configured",
+    )
 
 
 def _actor_label(auth: AuthContext) -> str:
@@ -1264,6 +1488,13 @@ async def get_problem_detail(
     detail = await store.get_problem_detail(auth.tenant_id, incident_id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+    changes = await store.list_changes(auth.tenant_id)
+    incident_obj = detail.get("incident") or {}
+    inc_key = str(incident_obj.get("id") or incident_id)
+    corr_map = correlate_incidents_with_changes([incident_obj], changes)
+    detail["correlated_changes"] = [
+        corr.model_dump() for corr in corr_map.get(inc_key, [])
+    ]
     return detail
 
 
@@ -1478,17 +1709,35 @@ async def approve_incident_ticket(
     store: ProblemDetailStore = Depends(get_problem_store),  # noqa: B008
     audit: AuditLogger = Depends(get_audit_logger),  # noqa: B008
 ) -> dict[str, Any]:
-    # [HUMAN REVIEW] DIFF-02 approval execution + T-30-08 SSRF validation
+    # [HUMAN REVIEW] DIFF-02 atomic approval claim + T-30-08 SSRF validation
     existing = await store.get_ticket(auth.tenant_id, incident_id, ticket_id)
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    if existing.get("status") != "pending_approval":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Ticket cannot be approved from status {existing.get('status')!r}",
+        )
+    idempotency_key = f"ticket:{ticket_id}:{uuid4()}"
+    claimed = await store.claim_ticket_for_dispatch(
+        auth.tenant_id,
+        incident_id,
+        ticket_id,
+        auth.actor_id,
+        idempotency_key,
+    )
+    if claimed is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ticket has already been claimed or approved",
+        )
     ext_key, ext_url = await _dispatch_ticket_to_channel(
         store,
         auth.tenant_id,
         incident_id,
-        str(existing["provider"]),
-        str(existing["title"]),
-        str(existing.get("description") or ""),
+        str(claimed["provider"]),
+        str(claimed["title"]),
+        str(claimed.get("description") or ""),
     )
     approved = await store.approve_ticket(
         auth.tenant_id, incident_id, ticket_id, auth.actor_id, ext_key, ext_url
@@ -1507,6 +1756,7 @@ async def approve_incident_ticket(
             "incident_id": str(incident_id),
             "provider": approved["provider"],
             "external_key": approved["external_key"],
+            "idempotency_key": idempotency_key,
         },
     )
     return approved

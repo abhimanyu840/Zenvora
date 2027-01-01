@@ -14,6 +14,7 @@ progress:
   v2_3_phase_19a: "7/7 plans executed, status: human_needed"
   v2_3_phase_19b: "5/5 plans executed, status: human_needed (uncommitted; CI matrix & live cluster drills deferred)"
   v2_3_phase_19c: "5/5 plans executed, status: human_needed (uncommitted; EGM-reviewed & resolved; CI/human/external gates & PLAT-14 wiring / PLAT-15..16 deferred)"
+  v2_4_phase_20: "6/6 plans executed, status: human_needed (uncommitted; EGM-reviewed & resolved; 92/92 pytest, ruff & docs-link checks pass; [HUMAN REVIEW] & live DB/connector gates deferred)"
   v3_0_phase_54: "7/7 plans executed (54-01..54-07), committed (6178eef, f24793a, 4cbd153, 25d03bd)"
   v3_0_phase_55: "committed (576ba11); human/real-server reviews deferred (merged into register rows 10a..10f)"
   v3_0_phase_56: "committed (e4cd2d8); human/real-server reviews deferred"
@@ -40,6 +41,7 @@ See: `.planning/PROJECT.md` (updated 2026-12-05)
 
 - **Baseline `HEAD`:** `aae43f4` (`docs(planning): record Phases 61-62 plans, EGM review, drift closure, and code review`) on `main` (in sync with `origin/main`).
 - **`v2.3` Track — Phase 19a (Scale & Gateway Design):** `7 of 7` plans executed (`19a-01..07`; `23/23` must-haves verified); `Status: human_needed` (see `19a-VERIFICATION.md`).
+- **`v2.4` Track — Phase 20 (Enterprise Differentiators):** `6 of 6` plans executed (`20-01..20-06`); `92/92` pytest, `ruff`, and `docs/README.md` (`41` links) pass; `Status: human_needed` (see `20-VERIFICATION.md`; `[HUMAN REVIEW]` & live DB/connector gates deferred; uncommitted).
 - **`v3.0` Track — Phase 54 (Stabilization Closeout):** Committed (`6178eef`, `f24793a`, `4cbd153`, `25d03bd`).
 - **`v3_0` Track — Phase 55 (Site Collector & WAN Edge):** Committed (`576ba11`); 6 `[HUMAN REVIEW]` items (`T-55-01..10`) merged into `docs/validation/real-server-validation-register.md` rows `10a..10f` (`DEFERRED_TO_REAL_SERVER_VALIDATION`).
 - **`v3.0` Track — Phase 56 (Storage Reliability):** Committed (`e4cd2d8`); human/real-server reviews deferred.

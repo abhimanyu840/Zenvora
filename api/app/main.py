@@ -28,6 +28,7 @@ from app.routers import connectors_manifests as connectors_manifests_router
 from app.routers import correlation_policies as correlation_policies_router
 from app.routers import dashboards as dashboards_router
 from app.routers import enterprise as enterprise_router
+from app.routers import finops as finops_router
 from app.routers import flows as flows_router
 from app.routers import hosts as hosts_router
 from app.routers import incidents as incidents_router
@@ -38,6 +39,7 @@ from app.routers import profile_packs as profile_packs_router
 from app.routers import promql as promql_router
 from app.routers import rca as rca_router
 from app.routers import reconciliation as reconciliation_router
+from app.routers import remediation as remediation_router
 from app.routers import resolution as resolution_router
 from app.routers import saas_completeness as saas_completeness_router
 from app.routers import service_health as service_health_router
@@ -115,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(connectors_manifests_router.router)
     app.include_router(authority_router.router)
     app.include_router(reconciliation_router.router)
+    app.include_router(remediation_router.router)
+    app.include_router(finops_router.router)
 
     if cfg.agent_dist_dir and Path(cfg.agent_dist_dir).is_dir():
         app.mount(

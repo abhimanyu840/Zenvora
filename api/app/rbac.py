@@ -36,6 +36,9 @@ _VIEWER_PERMISSIONS: frozenset[str] = frozenset(
         "storage:read",
         # [HUMAN REVIEW] Phase 52: read-only webhook catalog & endpoint listing
         "webhooks:read",
+        # [HUMAN REVIEW] Phase 20: read-only remediation and FinOps
+        "remediation:read",
+        "finops:read",
     }
 )
 
@@ -59,6 +62,9 @@ _OPERATOR_PERMISSIONS: frozenset[str] = _VIEWER_PERMISSIONS | frozenset(
         "storage:write",
         # [HUMAN REVIEW] Phase 53: attribute-level authority policies & manual overrides
         "authority:write",
+        # [HUMAN REVIEW] Phase 20: dry-run remediation requests and FinOps authoring/import
+        "remediation:write",
+        "finops:write",
     }
 )
 
@@ -83,6 +89,8 @@ _ADMIN_PERMISSIONS: frozenset[str] = _OPERATOR_PERMISSIONS | _AUDITOR_PERMISSION
         "storage:admin",
         # [HUMAN REVIEW] Phase 53: CMDB writeback (admin-only by default)
         "cmdb:writeback",
+        # [HUMAN REVIEW] Phase 20: remediation dry-run approval (admin-only separation of duties)
+        "remediation:approve",
     }
 )
 

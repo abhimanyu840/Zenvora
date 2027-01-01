@@ -52,7 +52,14 @@
 
 ### ⏸️ v2.4 Enterprise Differentiators (Priority 4 — After Validation)
 
-- [ ] **Phase 20: Change Correlation, Approval-Gated ITSM Write-Back, SLOs & Capacity** (`DIFF-01..07`, `CONN-18`)
+- [ ] **Phase 20: Change Correlation, Approval-Gated ITSM Write-Back, SLOs, Capacity, Remediation & FinOps** (`DIFF-01..07`, `CONN-18`)
+  - **Plans:** 6 plans (3 waves) — `20-CONTEXT.md`, `20-RESEARCH.md`, `20-VALIDATION.md` ready
+    - [x] `20-01-PLAN.md` — `[HUMAN REVIEW]` Migration `00030` (remediation + FinOps RLS schema) & least-privilege RBAC (Wave 1)
+    - [x] `20-02-PLAN.md` — `[HUMAN REVIEW]` ServiceNow `change_request` sync + Jira Cloud/DC client (`CONN-18`) (Wave 1)
+    - [x] `20-03-PLAN.md` — `[HUMAN REVIEW]` CMDB accuracy (`pdf_writer.py` CSV/PDF/JSON), `sync-changes`, `get_problem_detail` `correlated_changes`, Jira hook & ticket approval hardening (Wave 2, depends on `20-02`)
+    - [x] `20-04-PLAN.md` — `[HUMAN REVIEW]` Dry-run remediation runbook catalog & four-eyes approval router (`DIFF-05`) (Wave 2)
+    - [x] `20-05-PLAN.md` — Hybrid FinOps rate cards, bounded FOCUS CSV import & rightsizing (`DIFF-07`) (Wave 2)
+    - [x] `20-06-PLAN.md` — Mount routers in `main.py`, OpenAPI tests, gate doc, register rows `13a`/`13b`, `docs/README.md` (Wave 3)
 
 ### 🚧 v2.5 UI/UX Overhaul — User-First, SaaS-Grade, Pitch-Ready ([03-improvement-ui.md](../ai-workspace/prompts/specs/03-improvement-ui.md))
 

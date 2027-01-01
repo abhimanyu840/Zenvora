@@ -211,3 +211,98 @@ def parse_servicenow_webhook(
                     relationships.append(mapped)
 
     return entities, relationships
+
+
+_CHANGE_EVENT_TYPE_TOKENS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("rollback", ("rollback", "backout", "back-out", "revert")),
+    ("schema", ("schema", "database", "migration")),
+    ("config", ("config", "configuration")),
+    ("deploy", ("deploy", "deployment", "release")),
+    ("maintenance", ("maintenance", "patch", "patching", "upgrade", "reboot")),
+)
+
+
+def _parse_strict_servicenow_timestamp(value: Any) -> datetime | None:
+    """Strictly parse a ServiceNow timestamp into UTC datetime, returning None on failure."""
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    try:
+        dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            dt = datetime.strptime(cleaned, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _map_change_event_type(change_type: str | None, category: str | None) -> str:
+    """Map ServiceNow change_request type/category to change_events.event_type."""
+    for candidate in (category, change_type):
+        if not candidate:
+            continue
+        lowered = candidate.strip().lower()
+        for event_type, tokens in _CHANGE_EVENT_TYPE_TOKENS:
+            if any(token in lowered for token in tokens):
+                return event_type
+    return "other"
+
+
+def map_change_request_to_change_event(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Map a ServiceNow change_request record into a change_events row dict.
+
+    Returns None when sys_id is missing or neither start_date nor sys_updated_on
+    contains a parseable timestamp.
+    """
+    sys_id = _extract_ref_value(row.get("sys_id"))
+    if not sys_id:
+        return None
+
+    start_date_raw = _extract_ref_value(row.get("start_date"))
+    updated_on_raw = _extract_ref_value(row.get("sys_updated_on"))
+    occurred_at = _parse_strict_servicenow_timestamp(
+        start_date_raw
+    ) or _parse_strict_servicenow_timestamp(updated_on_raw)
+    if occurred_at is None:
+        return None
+
+    number = _extract_ref_value(row.get("number")) or ""
+    short_description = _extract_ref_value(row.get("short_description")) or ""
+    change_type = _extract_ref_value(row.get("type"))
+    category = _extract_ref_value(row.get("category"))
+    state = _extract_ref_value(row.get("state"))
+    end_date_raw = _extract_ref_value(row.get("end_date"))
+    assigned_to = _extract_ref_value(row.get("assigned_to")) or ""
+    cmdb_ci = _extract_ref_value(row.get("cmdb_ci"))
+    environment = _extract_ref_value(row.get("environment")) or ""
+
+    metadata: dict[str, Any] = {
+        "sys_id": sys_id,
+        "number": number,
+        "state": state,
+        "cmdb_ci": cmdb_ci,
+    }
+    if change_type is not None:
+        metadata["type"] = change_type
+    if category is not None:
+        metadata["category"] = category
+    if end_date_raw is not None:
+        metadata["end_date"] = end_date_raw
+    if updated_on_raw is not None:
+        metadata["sys_updated_on"] = updated_on_raw
+
+    return {
+        "event_type": _map_change_event_type(change_type, category),
+        "title": short_description or number or sys_id,
+        "version": number,
+        "source": "servicenow",
+        "actor": assigned_to,
+        "environment": environment,
+        "occurred_at": occurred_at,
+        "metadata": metadata,
+    }

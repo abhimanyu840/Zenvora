@@ -18,6 +18,7 @@ from connectors.canonical.models import (
 )
 from connectors.servicenow.client import ServiceNowClient
 from connectors.servicenow.mapper import (
+    map_change_request_to_change_event,
     map_cmdb_ci,
     map_cmdb_rel_ci,
     parse_servicenow_webhook,
@@ -33,6 +34,18 @@ class ServiceNowSyncResult:
     cis_created_or_updated: int
     relationships_upserted: int
     new_watermark: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceNowChangeSyncResult:
+    """Summary of a ServiceNow change_request sync run."""
+
+    fetched: int
+    inserted: int
+    updated: int
+    skipped: int
+    new_watermark: str | None = None
+    truncated: bool = False
 
 
 def _format_watermark(value: Any) -> str | None:
@@ -290,4 +303,119 @@ def ingest_servicenow_webhook(
         cis_created_or_updated=cis_created_or_updated,
         relationships_upserted=relationships_upserted,
         new_watermark=None,
+    )
+
+
+async def sync_servicenow_changes(
+    conn: Any,
+    tenant_id: UUID,
+    client: ServiceNowClient,
+    *,
+    connector_name: str = "servicenow-default",
+    watermark: str | None = None,
+    limit: int | None = None,
+    max_pages: int | None = None,
+) -> ServiceNowChangeSyncResult:
+    """Incrementally poll ServiceNow change_request rows into change_events under RLS."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant_id),))
+        cur.execute(
+            "SELECT last_watermark FROM connector_watermarks "
+            "WHERE tenant_id = %s AND connector_kind = %s AND connector_name = %s",
+            (str(tenant_id), "servicenow_changes", connector_name),
+        )
+        wm_row = cur.fetchone()
+        persisted_watermark = _format_watermark(wm_row[0]) if wm_row else None
+
+    effective_watermark = watermark if watermark is not None else persisted_watermark
+    rows = await client.fetch_changes(
+        watermark=effective_watermark,
+        limit=limit,
+        max_pages=max_pages,
+    )
+
+    page_size = min(limit or client.config.page_limit, 1000)
+    page_cap = max_pages or client.config.max_pages
+    truncated = len(rows) >= page_size * page_cap
+
+    events: list[dict[str, Any]] = []
+    skipped = 0
+    for row in rows:
+        mapped = map_change_request_to_change_event(row)
+        if mapped is None:
+            skipped += 1
+            continue
+        events.append(mapped)
+
+    updated_values = [
+        str(row["sys_updated_on"]).strip()
+        for row in rows
+        if isinstance(row.get("sys_updated_on"), str) and str(row["sys_updated_on"]).strip()
+    ]
+    new_watermark = (
+        effective_watermark
+        if truncated
+        else (max(updated_values) if updated_values else effective_watermark)
+    )
+
+    inserted = 0
+    updated = 0
+    with conn.cursor() as cur:
+        cur.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant_id),))
+        for event in events:
+            cur.execute(
+                "INSERT INTO change_events ("
+                "tenant_id, event_type, title, version, source, "
+                "actor, environment, occurred_at, metadata"
+                ") VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) "
+                "ON CONFLICT (tenant_id, source, (metadata->>'sys_id')) "
+                "WHERE source = 'servicenow' AND metadata ? 'sys_id' "
+                "DO UPDATE SET "
+                "event_type = EXCLUDED.event_type, "
+                "title = EXCLUDED.title, "
+                "version = EXCLUDED.version, "
+                "actor = EXCLUDED.actor, "
+                "environment = EXCLUDED.environment, "
+                "occurred_at = EXCLUDED.occurred_at, "
+                "metadata = EXCLUDED.metadata "
+                "RETURNING (xmax = 0)",
+                (
+                    str(tenant_id),
+                    event["event_type"],
+                    event["title"],
+                    event["version"],
+                    event["source"],
+                    event["actor"],
+                    event["environment"],
+                    event["occurred_at"],
+                    json.dumps(event["metadata"]),
+                ),
+            )
+            res = cur.fetchone()
+            if res is None or bool(res[0]):
+                inserted += 1
+            else:
+                updated += 1
+
+        if not truncated and new_watermark is not None:
+            cur.execute(
+                "INSERT INTO connector_watermarks (tenant_id, connector_kind, connector_name, "
+                "last_watermark, last_synced_at, records_synced, updated_at) "
+                "VALUES (%s, %s, %s, %s, now(), %s, now()) "
+                "ON CONFLICT (tenant_id, connector_kind, connector_name) DO UPDATE "
+                "SET last_watermark = EXCLUDED.last_watermark, "
+                "last_synced_at = now(), "
+                "records_synced = EXCLUDED.records_synced, "
+                "updated_at = now()",
+                (str(tenant_id), "servicenow_changes", connector_name, new_watermark, len(events)),
+            )
+
+    conn.commit()
+    return ServiceNowChangeSyncResult(
+        fetched=len(rows),
+        inserted=inserted,
+        updated=updated,
+        skipped=skipped,
+        new_watermark=new_watermark,
+        truncated=truncated,
     )

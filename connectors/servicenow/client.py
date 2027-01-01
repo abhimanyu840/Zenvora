@@ -45,6 +45,21 @@ DEFAULT_REL_FIELDS: tuple[str, ...] = (
     "sys_updated_on",
 )
 
+DEFAULT_CHANGE_FIELDS: tuple[str, ...] = (
+    "sys_id",
+    "number",
+    "short_description",
+    "type",
+    "category",
+    "state",
+    "start_date",
+    "end_date",
+    "sys_updated_on",
+    "assigned_to",
+    "cmdb_ci",
+    "environment",
+)
+
 
 class ServiceNowSSRFError(ValueError):
     """Raised when a ServiceNow instance URL fails SSRF validation."""
@@ -103,8 +118,8 @@ def _fallback_validate_url(url: str, *, allow_private: bool) -> str:
     hostname = parsed.hostname
     if not hostname:
         raise ServiceNowSSRFError("ServiceNow URL must include a hostname")
-    if allow_private:
-        return raw
+    if parsed.username is not None or parsed.password is not None:
+        raise ServiceNowSSRFError("ServiceNow URL must not contain embedded credentials")
     port = parsed.port or (443 if scheme == "https" else 80)
     try:
         addr_infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
@@ -119,14 +134,12 @@ def _fallback_validate_url(url: str, *, allow_private: bool) -> str:
         ip_obj = ipaddress.ip_address(ip_str)
         if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
             ip_obj = ip_obj.ipv4_mapped
-        if (
-            ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_private
-            or ip_obj.is_unspecified
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
-        ):
+        # Always block metadata/link-local, unspecified (0.0.0.0/8), and multicast/reserved
+        if ip_obj.is_link_local or ip_obj.is_unspecified or ip_obj.is_multicast:
+            raise ServiceNowSSRFError(
+                f"ServiceNow target {hostname!r} resolves to disallowed IP {ip_obj}"
+            )
+        if not allow_private and (ip_obj.is_loopback or ip_obj.is_private or ip_obj.is_reserved):
             raise ServiceNowSSRFError(
                 f"ServiceNow target {hostname!r} resolves to disallowed IP {ip_obj}"
             )
@@ -457,6 +470,22 @@ class ServiceNowClient:
             "cmdb_rel_ci",
             watermark=watermark,
             fields=DEFAULT_REL_FIELDS,
+            limit=limit,
+            max_pages=max_pages,
+        )
+
+    async def fetch_changes(
+        self,
+        watermark: str | None = None,
+        *,
+        limit: int | None = None,
+        max_pages: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch incremental change_request records."""
+        return await self.fetch_table_incremental(
+            "change_request",
+            watermark=watermark,
+            fields=DEFAULT_CHANGE_FIELDS,
             limit=limit,
             max_pages=max_pages,
         )

@@ -7,7 +7,9 @@ from pathlib import Path
 from app.schema_compat import CURRENT_PG_SCHEMA_HEAD
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MIGRATION_PATH = REPO_ROOT / "storage" / "postgres" / "migrations" / "00029_dashboards_v2_schema.sql"
+MIGRATION_PATH = (
+    REPO_ROOT / "storage" / "postgres" / "migrations" / "00029_dashboards_v2_schema.sql"
+)
 
 
 def _split_up_down(sql: str) -> tuple[str, str]:
@@ -25,7 +27,7 @@ def _strip_comments(sql: str) -> str:
 
 
 def test_schema_compat_head_matches_00029() -> None:
-    assert CURRENT_PG_SCHEMA_HEAD == 29
+    assert CURRENT_PG_SCHEMA_HEAD >= 29
 
 
 def test_migration_00029_up_adds_expected_columns_and_reuses_template_key() -> None:

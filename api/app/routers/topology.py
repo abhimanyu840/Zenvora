@@ -10,17 +10,24 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Any, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.audit import AuditLogger, PostgresAuditLogger, get_audit_logger
 from app.auth import AuthContext
+from app.cmdb_accuracy import (
+    build_cmdb_accuracy_csv_bytes,
+    build_cmdb_accuracy_pdf_bytes,
+    compute_cmdb_accuracy,
+)
 from app.config import Settings, get_settings
 from app.rbac import require_permission
+from app.secrets import resolve_secret_value, validate_secret_ref
 from app.ssrf import SSRFValidationError, validate_webhook_url
 
 router = APIRouter(prefix="/api/v1", tags=["topology"])
@@ -156,6 +163,20 @@ class ServiceNowSyncRequest(BaseModel):
     bearer_token: str | None = None
     connector_name: str = Field(default="servicenow-default", min_length=1, max_length=128)
     allow_private: bool = False
+
+
+class ServiceNowChangeSyncRequest(BaseModel):
+    """Request body for POST /connectors/servicenow/sync-changes.
+
+    Rejects extra fields so callers cannot supply allow_private or raw credentials.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    connector_name: str = Field(default="servicenow-default", min_length=1, max_length=128)
+    secret_ref: str | None = Field(default=None, max_length=256)
+    watermark: str | None = Field(default=None, max_length=128)
+    limit: int | None = Field(default=None, ge=1, le=5000)
 
 
 class CreateCmdbRecordRequest(BaseModel):
@@ -874,6 +895,78 @@ async def get_cmdb_diff(
     return await store.get_cmdb_diff(auth.tenant_id)
 
 
+@router.get("/topology/cmdb-accuracy")
+async def get_cmdb_accuracy(
+    stale_after_days: int = Query(default=7, ge=0, le=365),
+    auth: AuthContext = Depends(require_permission("topology:read")),  # noqa: B008
+    store: TopologyStore = Depends(get_topology_store),  # noqa: B008
+) -> dict[str, Any]:
+    diff = await store.get_cmdb_diff(auth.tenant_id)
+    metrics = compute_cmdb_accuracy(
+        diff.matched_count,
+        diff.monitored_missing_from_cmdb,
+        diff.cmdb_unmonitored,
+        stale_after_days=stale_after_days,
+    )
+    return {
+        "tenant_id": str(auth.tenant_id),
+        **metrics,
+    }
+
+
+@router.get("/topology/cmdb-accuracy/export")
+async def export_cmdb_accuracy(
+    format: Literal["csv", "pdf", "json"] = Query(default="csv"),
+    stale_after_days: int = Query(default=7, ge=0, le=365),
+    auth: AuthContext = Depends(require_permission("topology:read")),  # noqa: B008
+    store: TopologyStore = Depends(get_topology_store),  # noqa: B008
+) -> Response:
+    diff = await store.get_cmdb_diff(auth.tenant_id)
+    metrics = compute_cmdb_accuracy(
+        diff.matched_count,
+        diff.monitored_missing_from_cmdb,
+        diff.cmdb_unmonitored,
+        stale_after_days=stale_after_days,
+    )
+    tenant_str = str(auth.tenant_id)
+    if format == "csv":
+        payload = build_cmdb_accuracy_csv_bytes(
+            metrics,
+            monitored_missing_from_cmdb=diff.monitored_missing_from_cmdb,
+            cmdb_unmonitored=diff.cmdb_unmonitored,
+            tenant_id=tenant_str,
+        )
+        return Response(
+            content=payload,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="cmdb-accuracy.csv"'},
+        )
+    if format == "pdf":
+        payload = build_cmdb_accuracy_pdf_bytes(
+            metrics,
+            monitored_missing_from_cmdb=diff.monitored_missing_from_cmdb,
+            cmdb_unmonitored=diff.cmdb_unmonitored,
+            tenant_id=tenant_str,
+        )
+        return Response(
+            content=payload,
+            media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="cmdb-accuracy.pdf"'},
+        )
+    body = {
+        "tenant_id": tenant_str,
+        **metrics,
+        "monitored_missing_from_cmdb": [
+            e.model_dump(mode="json") for e in diff.monitored_missing_from_cmdb
+        ],
+        "cmdb_unmonitored": [e.model_dump(mode="json") for e in diff.cmdb_unmonitored],
+    }
+    return Response(
+        content=json.dumps(body),
+        media_type="application/json",
+    )
+
+
 # [HUMAN REVIEW] Tenant-scoped bidirectional blast-radius endpoint guarded by topology:read.
 @router.get("/topology/blast-radius", response_model=BlastRadiusResponse)
 async def get_topology_blast_radius(
@@ -948,6 +1041,105 @@ def _resolve_servicenow_bearer_token(secret_ref: str) -> str | None:
         val = os.environ.get(secret_ref[4:], "").strip()
         return val or None
     return None
+
+
+def _validate_and_resolve_secret_ref(raw_ref: str) -> str | None:
+    """Validate pointer-only secret_ref and resolve env:ZENVORA_* or vault:// fail-closed."""
+    try:
+        validated = validate_secret_ref(raw_ref)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid secret_ref: {exc}",
+        ) from exc
+    if not validated:
+        return None
+    try:
+        return resolve_secret_value(validated)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+# [HUMAN REVIEW] ServiceNow change sync endpoint: connectors:sync RBAC, pointer-only
+# secret_ref (env:ZENVORA_* / vault://), admin-owned allow_private, SSRF validation.
+@router.post("/connectors/servicenow/sync-changes")
+async def trigger_servicenow_change_sync(
+    body: ServiceNowChangeSyncRequest,
+    auth: AuthContext = Depends(require_permission("connectors:sync")),  # noqa: B008
+    store: TopologyStore = Depends(get_topology_store),  # noqa: B008
+) -> dict[str, Any]:
+    if body.secret_ref is not None:
+        try:
+            validate_secret_ref(body.secret_ref)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid secret_ref: {exc}",
+            ) from exc
+
+    from connectors.servicenow.client import ServiceNowClient, ServiceNowConfig
+    from connectors.servicenow.sync import sync_servicenow_changes
+
+    async def _sync(conn: Any) -> tuple[str, Any]:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, name, base_url, secret_ref, allow_private
+                FROM connector_configs
+                WHERE kind = 'servicenow' AND enabled = true AND name = %s
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                (body.connector_name,),
+            )
+            conn_row = cur.fetchone()
+            if conn_row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="No ServiceNow CMDB connector configured",
+                )
+
+        connector_name = str(conn_row[1])
+        raw_url = str(conn_row[2])
+        db_secret_ref = str(conn_row[3] or "")
+        allow_private = bool(conn_row[4])
+
+        try:
+            safe_url = validate_webhook_url(raw_url, allow_private=allow_private)
+        except SSRFValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+
+        effective_ref = body.secret_ref if body.secret_ref is not None else db_secret_ref
+        bearer_token = await asyncio.to_thread(_validate_and_resolve_secret_ref, effective_ref)
+
+        config = ServiceNowConfig(
+            instance_url=safe_url,
+            bearer_token=bearer_token,
+            allow_private=allow_private,
+        )
+        async with ServiceNowClient(config) as client:
+            result = await sync_servicenow_changes(
+                conn,
+                auth.tenant_id,
+                client,
+                connector_name=connector_name,
+                watermark=body.watermark,
+                limit=body.limit,
+            )
+        return connector_name, result
+
+    connector_name, result = await store.run_async_in_tx(auth.tenant_id, _sync)
+    return {
+        "tenant_id": str(auth.tenant_id),
+        "connector_name": connector_name,
+        "result": result,
+    }
 
 
 # [HUMAN REVIEW] Opt-in audited CMDB CI write-back: enforces connectors:sync RBAC,

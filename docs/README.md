@@ -17,7 +17,7 @@ Canonical entry point for Zenvora architecture, security, deployment, operations
 | **Operations** | [operations/](operations/) | Hosted `lite` deployment guide ([hosted-lite-deployment-guide.md](operations/hosted-lite-deployment-guide.md)) and startup guide ([startup-guide.md](operations/startup-guide.md)) |
 | **Runbooks** | [runbooks/](runbooks/) | Platform self-monitoring runbook ([platform-self-monitoring.md](runbooks/platform-self-monitoring.md)) |
 | **Security** | [security/](security/) | Threat model ([threat-model.md](security/threat-model.md)), pen-test scope ([pen-test-scope.md](security/pen-test-scope.md)), agent `unsafe` audit ([agent-unsafe-audit.md](security/agent-unsafe-audit.md)), SSRF & `cel-go` sandbox ([phase13-14-sandbox-design.md](security/phase13-14-sandbox-design.md)) |
-| **Validation & Status** | [validation/](validation/) | Current status, engineering stabilization report, real-server validation register, pilot/benchmark reports |
+| **Validation & Status** | [validation/](validation/) | Current status, engineering stabilization report, real-server validation register, pilot/benchmark reports, Phase 20 differentiators gate ([phase-20-differentiators-gate.md](validation/phase-20-differentiators-gate.md)) |
 
 ---
 

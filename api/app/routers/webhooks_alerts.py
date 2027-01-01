@@ -8,12 +8,10 @@ import hashlib
 import hmac
 import ipaddress
 import json
-import os
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-import httpx
 import psycopg
 from ai.correlation.models import WebhookContext
 from ai.correlation.normalizers import (
@@ -29,7 +27,7 @@ from app.audit import AuditLogger, get_audit_logger
 from app.auth import AuthContext
 from app.config import Settings, get_settings
 from app.rbac import require_permission
-from app.secrets import validate_secret_ref
+from app.secrets import resolve_secret_value, validate_secret_ref
 
 MAX_WEBHOOK_BODY_BYTES = 1_048_576
 WEBHOOK_REPLAY_WINDOW_SECONDS = 300
@@ -112,59 +110,6 @@ class WebhookEndpointUpdate(BaseModel):
         if value is None:
             return None
         return WebhookEndpointCreate._validate_allowed_ips(value)
-
-
-def resolve_secret_value(secret_ref: str) -> str:
-    """Resolve a validated env:ZENVORA_* or Vault KV secret_ref without logging secrets."""
-    cleaned = validate_secret_ref(secret_ref)
-    if not cleaned:
-        raise ValueError("Empty secret_ref")
-
-    if cleaned.startswith("env:"):
-        env_key = cleaned[len("env:") :]
-        secret_val = os.environ.get(env_key, "")
-        if not secret_val:
-            raise RuntimeError("Configured environment secret is missing")
-        return secret_val
-
-    vault_addr = os.environ.get("VAULT_ADDR", "").strip().rstrip("/")
-    vault_token = os.environ.get("VAULT_TOKEN", "").strip()
-    if not vault_addr or not vault_token:
-        raise RuntimeError("Vault configuration missing for secret_ref resolution")
-
-    vault_path = cleaned[len("vault://") :] if cleaned.startswith("vault://") else cleaned
-    field_name: str | None = None
-    if "#" in vault_path:
-        vault_path, field_name = vault_path.split("#", 1)
-
-    resp = httpx.get(
-        f"{vault_addr}/v1/{vault_path}",
-        headers={"X-Vault-Token": vault_token},
-        timeout=3.0,
-    )
-    resp.raise_for_status()
-    body = resp.json()
-    data = body.get("data", {})
-    if isinstance(data, dict) and isinstance(data.get("data"), dict):
-        data = data["data"]
-    if not isinstance(data, dict):
-        raise RuntimeError("Invalid Vault KV response structure")
-
-    if field_name:
-        val = data.get(field_name)
-        if not isinstance(val, str) or not val:
-            raise RuntimeError("Requested field missing in Vault secret")
-        return val
-
-    for candidate in ("secret", "token", "value", "password"):
-        val = data.get(candidate)
-        if isinstance(val, str) and val:
-            return val
-    if len(data) == 1:
-        only_val = next(iter(data.values()))
-        if isinstance(only_val, str) and only_val:
-            return only_val
-    raise RuntimeError("Unable to extract secret field from Vault response")
 
 
 def _ip_is_allowed(client_ip: str, allowed_ips: list[str]) -> bool:

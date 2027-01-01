@@ -122,6 +122,8 @@ class InMemoryProblemDetailStore:
         self.tickets: dict[str, list[dict[str, Any]]] = {str(INCIDENT_1): []}
         self.feedback: list[dict[str, Any]] = []
         self.channels: dict[str, dict[str, Any]] = {}
+        self.jira_connector: dict[str, Any] | None = None
+        self.changes: list[dict[str, Any]] = []
         self.rca: dict[str, dict[str, Any]] = {
             str(INCIDENT_1): {
                 "id": str(RCA_1),
@@ -345,6 +347,33 @@ class InMemoryProblemDetailStore:
         self, tenant_id: UUID, provider: str
     ) -> dict[str, Any] | None:
         return self.channels.get(provider)
+
+    async def get_jira_connector_config(
+        self, tenant_id: UUID
+    ) -> dict[str, Any] | None:
+        return self.jira_connector
+
+    async def list_changes(
+        self, tenant_id: UUID, *, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        return list(self.changes[:limit])
+
+    async def claim_ticket_for_dispatch(
+        self,
+        tenant_id: UUID,
+        incident_id: UUID,
+        ticket_id: UUID,
+        approved_by: UUID | None,
+        idempotency_key: str,
+    ) -> dict[str, Any] | None:
+        ticket = await self.get_ticket(tenant_id, incident_id, ticket_id)
+        if ticket is None or ticket["status"] != "pending_approval":
+            return None
+        ticket["status"] = "dispatching"
+        ticket["idempotency_key"] = idempotency_key
+        ticket["approved_by"] = str(approved_by) if approved_by else None
+        ticket["approved_at"] = datetime.now(UTC).isoformat()
+        return ticket
 
     async def create_ticket(
         self,
@@ -590,7 +619,9 @@ def test_comments_extract_mentions() -> None:
     assert any(ev["action"] == "incident.comment" for ev in audit.events)
 
 
-def test_ticket_approval_gate_diff_02() -> None:
+def test_ticket_approval_gate_diff_02(monkeypatch: Any) -> None:
+    import httpx
+
     client, store, audit = _build_client()
     op_headers = {"Authorization": "Bearer tok-operator"}
 
@@ -601,13 +632,43 @@ def test_ticket_approval_gate_diff_02() -> None:
             "provider": "servicenow",
             "title": "API CPU saturation",
             "description": "Needs approval before dispatch",
-            "requires_approval": True,
         },
     )
     assert create_resp.status_code == 201
     ticket = create_resp.json()
     assert ticket["status"] == "pending_approval"
     assert ticket["requires_approval"] is True
+
+    # Unconfigured provider fails closed with 422 instead of fabricating SN-* keys.
+    unconfigured_resp = client.post(
+        f"/api/v1/incidents/{INCIDENT_1}/tickets/{ticket['id']}/approve",
+        headers=op_headers,
+    )
+    assert unconfigured_resp.status_code == 422
+    assert unconfigured_resp.json()["detail"] == "no_itsm_connector_configured"
+
+    # Reset ticket to pending_approval and configure a valid public webhook channel.
+    store.tickets[str(INCIDENT_1)][0]["status"] = "pending_approval"
+    store.channels["servicenow"] = {
+        "id": str(uuid4()),
+        "name": "sn-webhook",
+        "url": "https://servicenow.example.com/api/tickets",
+        "channel_type": "servicenow",
+    }
+
+    async def _fake_post(self: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+        return httpx.Response(
+            201,
+            json={"key": "INC0012345", "url": "https://servicenow.example.com/browse/INC0012345"},
+            headers={"content-type": "application/json"},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(
+        "app.routers.incidents.validate_webhook_url",
+        lambda u, allow_private=False: u,
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "post", _fake_post)
 
     approve_resp = client.post(
         f"/api/v1/incidents/{INCIDENT_1}/tickets/{ticket['id']}/approve",
@@ -616,10 +677,20 @@ def test_ticket_approval_gate_diff_02() -> None:
     assert approve_resp.status_code == 200
     approved = approve_resp.json()
     assert approved["status"] == "created"
-    assert approved["external_key"].startswith("SN-")
+    assert approved["external_key"] == "INC0012345"
     assert any(ev["action"] == "incident.ticket.approve" for ev in audit.events)
 
-    # SSRF guard check when a private webhook channel is configured
+    # Replaying approval is rejected with 409 Conflict.
+    replay_resp = client.post(
+        f"/api/v1/incidents/{INCIDENT_1}/tickets/{ticket['id']}/approve",
+        headers=op_headers,
+    )
+    assert replay_resp.status_code == 409
+
+    # SSRF guard check when a private webhook channel is configured.
+    from app.ssrf import validate_webhook_url as real_validate_webhook_url
+
+    monkeypatch.setattr("app.routers.incidents.validate_webhook_url", real_validate_webhook_url)
     store.channels["jira"] = {
         "id": str(uuid4()),
         "name": "jira-ssrf",
